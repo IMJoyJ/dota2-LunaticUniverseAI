@@ -58,11 +58,11 @@ sRoleItemsBuyList['pos_1'] = {
     "item_black_king_bar",--
     "item_ultimate_scepter",
     "item_skadi",--
+    "item_ultimate_scepter_2",
     "item_bloodthorn",--
     "item_travel_boots_2",--
     "item_aghanims_shard",
     "item_moon_shard",
-    "item_ultimate_scepter_2",
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -82,12 +82,12 @@ sRoleItemsBuyList['pos_2'] = {
     "item_blink",
     "item_harpoon",--
     "item_black_king_bar",--
+    "item_ultimate_scepter_2",
     "item_assault",--
     "item_travel_boots",
     "item_overwhelming_blink",--
     "item_travel_boots_2",--
     "item_aghanims_shard",
-    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -102,14 +102,14 @@ sRoleItemsBuyList['pos_3'] = {
     "item_phase_boots",
     "item_ultimate_scepter",
     "item_blink",
-    "item_vladmir",--
+    "item_vladmir",
     "item_ristuls_devotion",--
     "item_octarine_core",--
     "item_assault",--
+    "item_ultimate_scepter_2",
     nUtility,--
     "item_travel_boots",
     "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
     "item_travel_boots_2",--
     "item_aghanims_shard",
     "item_moon_shard",
@@ -123,31 +123,31 @@ sRoleItemsBuyList['pos_4'] = {
     "item_null_talisman",
     "item_magic_wand",
     "item_arcane_boots",
-    "item_vladmir",--
+    "item_vladmir",
     "item_ultimate_scepter",
-    "item_blink",
+    "item_blink",--
     "item_glimmer_cape",--
     "item_ristuls_devotion",--
+    "item_ultimate_scepter_2",
     "item_octarine_core",--
     "item_sheepstick",--
     "item_travel_boots",
-    "item_ultimate_scepter_2",
     "item_travel_boots_2",--
     "item_aghanims_shard",
 }
 
 sRoleItemsBuyList['pos_5'] = {
     'item_mage_outfit',
-    "item_vladmir",--
+    "item_vladmir",
     "item_glimmer_cape",--
     "item_boots_of_bearing",--
     "item_ultimate_scepter",
     "item_pipe",--
     "item_force_staff",--
+    "item_ultimate_scepter_2",
     "item_octarine_core",--
     "item_sheepstick",--
     "item_aghanims_shard",
-    "item_ultimate_scepter_2",
 }
 
 
@@ -160,6 +160,9 @@ X['sSellList'] = {
 
     "item_blink",
     "item_wraith_band",
+
+    "item_blink",
+    "item_bottle",
 
     "item_vladmir",
     "item_null_talisman",
@@ -177,7 +180,10 @@ X['sSellList'] = {
     "item_orb_of_corrosion",
 
     "item_assault",
-    "item_bottle",
+    "item_vladmir",
+
+    "item_sheepstick",
+    "item_vladmir",
 
     "item_pipe",
     "item_magic_wand",
@@ -230,7 +236,7 @@ function X.SkillsComplement()
 end
 
 function X.ConsiderMistCoil()
-    if not MistCoil:IsFullyCastable()
+    if not J.CanCastAbility(MistCoil)
     then
 		return BOT_ACTION_DESIRE_NONE, nil
 	end
@@ -272,7 +278,6 @@ function X.ConsiderMistCoil()
                 end
 
                 if not allyHero:HasModifier('modifier_legion_commander_press_the_attack')
-                and not allyHero:IsMagicImmune()
                 then
                     if bCanSaveAlly
                     and ((J.IsRetreating(allyHero) and J.GetHP(allyHero) < 0.6)
@@ -313,7 +318,7 @@ function X.ConsiderMistCoil()
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
                 local nKillDamage = enemyHero:GetActualIncomingDamage(nDamage, nDamageType)
-                if bHasScepter
+                if bHasScepter and not enemyHero:IsAttackImmune()
                 then
                     nKillDamage = nKillDamage + enemyHero:GetActualIncomingDamage(bot:GetAttackDamage(), DAMAGE_TYPE_PHYSICAL)
                 end
@@ -373,7 +378,6 @@ function X.ConsiderMistCoil()
                 if J.IsValidHero(allyHero)
                 and J.IsNotSelf(bot, allyHero)
                 and J.IsInRange(bot, allyHero, nCastRange)
-                and not allyHero:IsMagicImmune()
                 and not allyHero:IsInvulnerable()
                 and not allyHero:IsIllusion()
                 and allyHero:CanBeSeen()
@@ -422,24 +426,15 @@ function X.ConsiderMistCoil()
     and nEnemyHeroes ~= nil
     and J.IsValidHero(nEnemyHeroes[1])
     and J.IsInRange(bot, nEnemyHeroes[1], nCastRange)
+    and J.GetHP(bot) > 0.6
     and J.GetMP(bot) > 0.25
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot, nCastRange + 200, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
-
-        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-        and ((#nInRangeAlly == 0 and #nInRangeEnemy >= 1)
-            or (#nInRangeAlly >= 1
-                and J.GetHP(bot) < 0.25
-                and bot:WasRecentlyDamagedByAnyHero(1)
-                and not bHasBorrowedTime))
-        and J.IsValidHero(nInRangeEnemy[1])
-        and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
-        and J.CanCastOnTargetAdvanced(nInRangeEnemy[1])
-        and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-        and not J.IsDisabled(nInRangeEnemy[1])
+        if J.CanCastOnNonMagicImmune(nEnemyHeroes[1])
+        and J.CanCastOnTargetAdvanced(nEnemyHeroes[1])
+        and not J.IsSuspiciousIllusion(nEnemyHeroes[1])
+        and not J.IsDisabled(nEnemyHeroes[1])
         then
-            return BOT_ACTION_DESIRE_HIGH, nInRangeEnemy[1]
+            return BOT_ACTION_DESIRE_HIGH, nEnemyHeroes[1]
         end
 	end
 
