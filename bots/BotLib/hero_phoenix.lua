@@ -34,7 +34,6 @@ sRoleItemsBuyList['pos_4'] = {
     "item_urn_of_shadows",
     "item_spirit_vessel",--
     "item_aghanims_shard",
-    "item_veil_of_discord",
     "item_shivas_guard",--
     "item_boots_of_bearing",--
     "item_refresher",--
@@ -60,7 +59,6 @@ sRoleItemsBuyList['pos_5'] = {
     "item_shivas_guard",--
     "item_refresher",--
     "item_aeon_disk",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_moon_shard",
 }
@@ -96,7 +94,7 @@ X['sSellList'] = {
     "item_shivas_guard",
     "item_bracer",
 
-    "item_heart",
+    "item_shivas_guard",
     "item_hand_of_midas",
 
     "item_travel_boots",
@@ -169,7 +167,9 @@ function X.SkillsComplement()
             return
         else
             -- use Fire Spirits before exploding
-            if J.CanCastAbility(FireSpirits) then
+            if J.CanCastAbility(FireSpirits)
+            and bot:GetMana() >= FireSpirits:GetManaCost() + Supernova:GetManaCost()
+            then
                 bot:ActionQueue_UseAbility(FireSpirits)
 
                 local tEnemyHeroes = bot:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
