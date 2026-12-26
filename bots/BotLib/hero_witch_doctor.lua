@@ -47,10 +47,10 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_guardian_greaves",--
 	"item_force_staff",--
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_cyclone",
 	"item_black_king_bar",--
 	"item_wind_waker",--
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
@@ -70,9 +70,9 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_blink",--
 	"item_guardian_greaves",--
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_cyclone",
 	"item_wind_waker",--
-	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
 
@@ -85,13 +85,12 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_arcane_boots",
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_veil_of_discord",
 	"item_shivas_guard",--
 	"item_blink",--
 	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
 	"item_black_king_bar",--
 	"item_guardian_greaves",--
-	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_moon_shard",
 }
@@ -788,9 +787,7 @@ end
 
 function X.ConsiderAS()
 
-	if abilityAS == nil
-		or not abilityAS:IsTrained()
-		or not abilityAS:IsFullyCastable()
+	if not J.CanCastAbility( abilityAS )
 	then
 		return BOT_ACTION_DESIRE_NONE, ''
 	end
@@ -855,7 +852,7 @@ function X.ConsiderAS()
 		end
 	end
 
-	return BOT_ACTION_DESIRE_NONE, 0
+	return BOT_ACTION_DESIRE_NONE, ''
 
 end
 
