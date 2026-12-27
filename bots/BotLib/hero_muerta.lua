@@ -67,6 +67,7 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
 	"item_force_staff",--
+	"item_solar_crest",--
 	"item_sheepstick",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
@@ -518,9 +519,8 @@ end
 
 function X.ConsiderAS()
 
-	if not bot:HasScepter()
-		or not J.CanCastAbility(abilityAS)
-		or not abilityAS:IsFullyCastable()
+	if not J.HasAghanimsShard( bot )
+		or not J.CanCastAbility( abilityAS )
 	then
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
@@ -545,7 +545,7 @@ function X.ConsiderAS()
 		end
 	end
 
-	-- Self-peel when retreating (knockback + 30% slow + 20% spell damage reduction)
+	-- Self-peel when retreating (knockback + 30% slow + ethereal disarm)
 	if J.IsRetreating( bot )
 		and ( bot:WasRecentlyDamagedByAnyHero( 3.0 ) or bot:GetActiveModeDesire() > 0.7 )
 	then
@@ -562,7 +562,7 @@ function X.ConsiderAS()
 		end
 	end
 
-	-- Teamfight: debuff highest-threat enemy (prioritizing spell damage dealers for -20% spell damage reduction)
+	-- Teamfight: ethereal-disarm highest physical-threat enemy
 	if J.IsInTeamFight( bot, 1200 )
 	then
 		local npcStrongestEnemy = nil
@@ -577,14 +577,13 @@ function X.ConsiderAS()
 			then
 				nEnemyCount = nEnemyCount + 1
 				if J.CanCastOnTargetAdvanced( npcEnemy )
+					and not npcEnemy:IsDisarmed()
 					and not J.IsSuspiciousIllusion( npcEnemy )
 				then
-					local nMagicPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 5.0, DAMAGE_TYPE_MAGICAL )
-					local nTotalPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 5.0, DAMAGE_TYPE_ALL )
-					local npcEnemyPower = nTotalPower + nMagicPower * 0.5
-					if npcEnemyPower > nStrongestPower
+					local nPhysicalPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 5.0, DAMAGE_TYPE_PHYSICAL )
+					if nPhysicalPower > nStrongestPower
 					then
-						nStrongestPower = npcEnemyPower
+						nStrongestPower = nPhysicalPower
 						npcStrongestEnemy = npcEnemy
 					end
 				end
