@@ -375,7 +375,7 @@ function X.ConsiderSunder()
 	local nCastRange = Sunder:GetCastRange()
 
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
-	local nSunderTarget = J.GetMostHPPercent(nEnemyHeroes, true)
+	local nSunderTarget = J.GetMostHPPercent(nEnemyHeroes, false)
 
 	if J.GetHP(bot) < 0.35
 	and J.IsValidHero(nSunderTarget)
@@ -398,11 +398,12 @@ function X.ConsiderDemonZeal()
 	end
 
     local nHealthCost = bot:GetHealth() * (DemonZeal:GetSpecialValueFloat('health_cost_pct') / 100)
-    local nRadius = bot:GetAttackRange() + (Metamorphosis ~= nil and not Metamorphosis:IsNull() and Metamorphosis:GetSpecialValueInt('bonus_range') or 0)
+    local nRadius = bot:GetAttackRange() + 300
 	local botTarget = J.GetProperTarget(bot)
 
 	if (((bot:GetHealth() - nHealthCost) / bot:GetMaxHealth()) > 0.5)
-	and bot:HasModifier('modifier_terrorblade_metamorphosis')
+	and not bot:HasModifier('modifier_terrorblade_metamorphosis')
+	and not bot:HasModifier('modifier_terrorblade_metamorphosis_transform')
 	then
 		if J.IsInTeamFight(bot, 1200)
 		then
