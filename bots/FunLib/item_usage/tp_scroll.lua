@@ -268,6 +268,7 @@ function M.Register( X, state )
 
 		if nMode == BOT_MODE_LANING and not J.IsInLaningPhase()
 		then
+			local shouldTp
 			hEffectTarget, shouldTp = X.GetLaningTPLocation(bot, nMinTPDistance, botLocation)
 			sCastMotive = '出去发育'
 			if shouldTp
@@ -697,7 +698,7 @@ function M.Register( X, state )
 
 			if mostFarmDesire > 0.1
 			then
-				farmTpLoc = GetLaneFrontLocation( team, mostFarmDesireLane, 0 )
+				local farmTpLoc = GetLaneFrontLocation( team, mostFarmDesireLane, 0 )
 				local bestTpLoc = J.GetNearbyLocationToTp( farmTpLoc )
 				if bestTpLoc ~= nil and farmTpLoc ~= nil
 					and J.IsLocHaveTower( 2000, false, farmTpLoc )

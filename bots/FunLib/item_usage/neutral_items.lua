@@ -1698,7 +1698,7 @@ function M.Register( X, state )
 				return BOT_ACTION_DESIRE_HIGH, bot, 'none', nil
 			end
 
-	        nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 600)
+	        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 600)
 			if bot:IsSilenced()
 	        and #nInRangeEnemy >= 2
 	        and not bot:HasModifier('modifier_item_mask_of_madness_berserk')

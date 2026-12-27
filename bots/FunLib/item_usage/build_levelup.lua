@@ -1,5 +1,6 @@
 -- Build loading, ARDM handle refresh, and ability level-up logic.
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local GAMEMODE_ARDM = GAMEMODE_ARDM or 20
 
 local M = {}
 

@@ -592,6 +592,7 @@ function M.Register( X, state )
 			and not J.HasInvisCounterBuff(enemyHero)
 			and not J.IsSuspiciousIllusion(enemyHero)
 			then
+				local hEffectTarget = nil
 				if hItem:GetName() == "item_gungir" then hEffectTarget = enemyHero:GetLocation() end
 				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, 'unit', 'Stop invis'
 			end	

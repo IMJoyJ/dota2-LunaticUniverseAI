@@ -1,6 +1,7 @@
 -- Courier delivery, secret shop, and survival logic.
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local Utils = require( GetScriptDirectory()..'/FunLib/utils' )
+local GAMEMODE_TURBO = GAMEMODE_TURBO or 23
 
 local M = {}
 

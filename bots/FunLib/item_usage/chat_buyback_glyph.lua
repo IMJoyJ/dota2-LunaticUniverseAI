@@ -2,6 +2,7 @@
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 local Localization = require( GetScriptDirectory()..'/FunLib/localization' )
 local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
+local GAMEMODE_TURBO = GAMEMODE_TURBO or 23
 
 local M = {}
 
