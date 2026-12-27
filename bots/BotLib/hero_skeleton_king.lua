@@ -92,10 +92,7 @@ X['sSellList'] = {
 	"item_radiance", "item_quelling_blade",
 	"item_black_king_bar", "item_bracer",
 	"item_black_king_bar", "item_magic_wand",
-	"item_assault", "item_magic_wand",
-	"item_abyssal_blade", "item_armlet",
-	"item_travel_boots", "item_phase_boots",
-	"item_travel_boots_2", "item_phase_boots",
+	"item_overwhelming_blink", "item_armlet",
 }
 
 if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList'] = { 'PvN_tank' }, {"item_heavens_halberd", 'item_quelling_blade'} end
