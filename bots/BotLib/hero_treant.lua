@@ -88,19 +88,24 @@ sRoleItemsBuyList['pos_3'] = {
 }
 
 sRoleItemsBuyList['pos_1'] = {
-    
-	"item_bristleback_outfit",
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_maelstrom",
+	"item_echo_sabre",
+	"item_harpoon",
+	"item_black_king_bar",
+	"item_mjollnir",
+	"item_assault",
 	"item_aghanims_shard",
-	"item_blade_mail",--
-	"item_heavens_halberd",--
-	"item_lotus_orb",--
-	"item_black_king_bar",--
-	"item_travel_boots",
-	-- "item_abyssal_blade",
-	"item_heart",--
+	"item_abyssal_blade",
+	"item_satanic",
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
-	"item_travel_boots_2",--
-
+	"item_travel_boots",
+	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
@@ -108,10 +113,13 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_harpoon", "item_quelling_blade",
     "item_blade_mail", "item_quelling_blade",
     "item_crimson_guard", "item_quelling_blade",
     "item_heavens_halberd", "item_bracer",
+    "item_black_king_bar", "item_quelling_blade",
     "item_black_king_bar", "item_magic_wand",
+    "item_assault", "item_magic_wand",
     "item_pipe", "item_magic_wand",
     "item_pipe", "item_ring_of_basilius",
     "item_glimmer_cape", "item_magic_wand",
@@ -236,14 +244,7 @@ function X.ConsiderNaturesGrasp()
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         and not J.IsLocationInChrono(botTarget:GetLocation())
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nTargetInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-            and #nInRangeAlly >= #nTargetInRangeAlly
-            then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
-            end
+            return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
 		end
 	end
 
@@ -388,13 +389,9 @@ function X.ConsiderLeechSeed()
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             and not enemyHero:HasModifier('modifier_treant_natures_grasp_damage')
             then
-                local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-                local nTargetInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
                 local currDmg = enemyHero:GetEstimatedDamageToTarget(false, bot, 5, DAMAGE_TYPE_ALL)
 
-                if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-                and #nInRangeAlly >= #nTargetInRangeAlly
-                and currDmg > dmg
+                if currDmg > dmg
                 then
                     dmg = currDmg
                     target = enemyHero

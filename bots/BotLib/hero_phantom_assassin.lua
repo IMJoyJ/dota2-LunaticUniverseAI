@@ -606,7 +606,17 @@ function X.ConsiderW()
 			local tableNearbyEnemyHeroes = J.GetNearbyHeroes(npcTarget, 800, false, BOT_MODE_NONE )
 			local tableNearbyAllyHeroes = J.GetNearbyHeroes(npcTarget, 800, true, BOT_MODE_NONE )
 			local tableAllEnemyHeroes = J.GetNearbyHeroes(npcTarget, 1600, false, BOT_MODE_NONE )
-			if ( J.WillKillTarget( npcTarget, nAttackDamage * 3, DAMAGE_TYPE_PHYSICAL, 1.0 ) )
+			local bCanKillTarget = J.WillKillTarget( npcTarget, nAttackDamage * 3, DAMAGE_TYPE_PHYSICAL, 1.0 )
+			if not J.IsCore( bot ) then
+				-- Role-swapped Pos 4/5 support PA: never blink straight into healthy 2v2 lanes or towers!
+				if bCanKillTarget
+					or ( J.GetHP( npcTarget ) < 0.30 and #tableNearbyEnemyHeroes <= #tableNearbyAllyHeroes )
+					or ( #tableNearbyAllyHeroes > #tableNearbyEnemyHeroes and nHP >= 0.55 and #nEnemysTowers == 0 )
+					or ( #tableAllEnemyHeroes <= 1 and J.GetHP( npcTarget ) < 0.55 and nHP >= 0.65 and #nEnemysTowers == 0 )
+				then
+					return BOT_ACTION_DESIRE_HIGH, npcTarget
+				end
+			elseif bCanKillTarget
 				or ( #tableNearbyEnemyHeroes <= #tableNearbyAllyHeroes )
 				or ( #tableAllEnemyHeroes <= 1 )
 				or GetUnitToUnitDistance( bot, npcTarget ) <= 400

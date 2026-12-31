@@ -580,8 +580,10 @@ function X.ConsiderR()
 			
 			local allyDamage = X.GetAllyToTargetDamage( botTarget, nDuration ) 
 			local totallyDamage = attackDamage * 0.8 + allyDamage * 1.2
+			local bSupportDuelSafe = J.IsCore( bot )
+				or ( J.GetHP( bot ) >= 0.45 and ( J.GetHP( botTarget ) <= 0.45 or allyDamage >= botTarget:GetHealth() * 0.72 ) )
 			
-			if totallyDamage > botTarget:GetHealth() + botTarget:GetHealthRegen() * nDuration
+			if bSupportDuelSafe and totallyDamage > botTarget:GetHealth() + botTarget:GetHealthRegen() * nDuration
 			then						
 				hCastTarget = botTarget
 				sCastMotive = 'R-激进的决斗:'..J.Chat.GetNormName( hCastTarget ).." 攻击:"..attackDamage.."队友:"..allyDamage
@@ -625,8 +627,10 @@ function X.ConsiderR()
 			
 			local allyDamage = X.GetAllyToTargetDamage( npcEnemy, nDuration ) 
 			local totallyDamage = attackDamage * 0.6 + allyDamage * 0.9
+			local bSupportSafe2 = J.IsCore( bot )
+				or ( J.GetHP( bot ) >= 0.45 and ( J.GetHP( npcEnemy ) <= 0.42 or allyDamage >= npcEnemy:GetHealth() * 0.75 ) )
 			
-			if totallyDamage > npcEnemy:GetHealth()
+			if bSupportSafe2 and totallyDamage > npcEnemy:GetHealth()
 			then
 				local ememyPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 3.0, DAMAGE_TYPE_PHYSICAL )
 				local botPower = bot:GetEstimatedDamageToTarget( true, npcEnemy, 3.0, DAMAGE_TYPE_PHYSICAL )

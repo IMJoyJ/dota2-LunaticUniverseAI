@@ -34,19 +34,22 @@ local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
-	"item_hand_of_midas",
-	"item_kaya",
-	"item_blink",
-	"item_kaya_and_sange",
-	"item_aghanims_shard",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_maelstrom",
 	"item_black_king_bar",
+	"item_mjollnir",
+	"item_monkey_king_bar",
+	"item_aghanims_shard",
+	"item_hurricane_pike",
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
-	"item_travel_boots",
-	"item_shivas_guard",
-	"item_sheepstick",
+	"item_satanic",
 	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",
 }
 
@@ -55,35 +58,39 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_double_branches",
 	"item_faerie_fire",
 	"item_bottle",
-	"item_null_talisman",
 	"item_magic_wand",
-	"item_arcane_boots",
-	"item_kaya",
-	"item_blink",
-	"item_kaya_and_sange",
-	"item_aghanims_shard",
+	"item_power_treads",
+	"item_maelstrom",
 	"item_black_king_bar",
+	"item_mjollnir",
+	"item_monkey_king_bar",
+	"item_aghanims_shard",
+	"item_hurricane_pike",
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
-	"item_travel_boots",
-	"item_octarine_core",
-	"item_sheepstick",
+	"item_satanic",
 	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",
 }
 
 sRoleItemsBuyList['pos_3'] = {
-	"item_crystal_maiden_outfit",
-	"item_blink",
-	"item_aghanims_shard",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_maelstrom",
 	"item_black_king_bar",
-	"item_shivas_guard",
+	"item_mjollnir",
+	"item_monkey_king_bar",
+	"item_aghanims_shard",
+	"item_hurricane_pike",
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
-	"item_travel_boots",
-	"item_octarine_core",
-	"item_sheepstick",
+	"item_satanic",
 	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",
 }
 
@@ -130,13 +137,15 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-	"item_blink", "item_magic_wand",
-	"item_kaya_and_sange", "item_bottle",
-	"item_kaya_and_sange", "item_null_talisman",
+	"item_black_king_bar", "item_bottle",
 	"item_black_king_bar", "item_null_talisman",
+	"item_mjollnir", "item_magic_wand",
+	"item_monkey_king_bar", "item_magic_wand",
+	"item_monkey_king_bar", "item_null_talisman",
+	"item_hurricane_pike", "item_magic_wand",
 	"item_ultimate_scepter", "item_null_talisman",
 	"item_shivas_guard", "item_aether_lens",
-	"item_shivas_guard", "item_hand_of_midas",
+	"item_travel_boots", "item_power_treads",
 	"item_travel_boots", "item_arcane_boots",
 	"item_travel_boots", "item_tranquil_boots",
 }
@@ -216,7 +225,7 @@ function X.SkillsComplement()
 
 	if J.CanNotUseAbility( bot ) or bot:IsInvisible() then return end
 
-	nKeepMana = 400
+	nKeepMana = J.IsCore( bot ) and 240 or 400
 	nLV = bot:GetLevel()
 	nMP = bot:GetMana() / bot:GetMaxMana()
 	nHP = bot:GetHealth() / bot:GetMaxHealth()
@@ -226,7 +235,17 @@ function X.SkillsComplement()
 
 	if (talent7 ~= nil and not talent7:IsNull() and talent7:IsTrained()) then talent7Damage = talent7:GetSpecialValueInt( "value" ) end
 
-	
+	-- Physical Core Bane prioritizes Nightmare (E) FIRST on engage to instantly lock high-threat targets and right-click freely!
+	if J.IsCore( bot ) then
+		castEDesire, castETarget, sMotive = X.ConsiderE()
+		if castEDesire > 0 then
+			J.SetReportMotive( bDebugMode, sMotive )
+			J.SetQueuePtToINT( bot, true )
+			bot:ActionQueue_UseAbilityOnEntity( abilityE, castETarget )
+			return
+		end
+	end
+
 	castQDesire, castQTarget, sMotive = X.ConsiderQ()
 	if castQDesire > 0
 	then
@@ -257,6 +276,17 @@ function X.SkillsComplement()
 	end
 
 
+	castEDesire, castETarget, sMotive = X.ConsiderE()
+	if castEDesire > 0
+	then
+		J.SetReportMotive( bDebugMode, sMotive )
+
+		J.SetQueuePtToINT( bot, true )
+
+		bot:ActionQueue_UseAbilityOnEntity( abilityE, castETarget )
+		return
+	end
+
 	castRDesire, castRTarget, sMotive = X.ConsiderR()
 	if castRDesire > 0
 	then
@@ -267,18 +297,6 @@ function X.SkillsComplement()
 		J.SetQueueToInvisible( bot )
 
 		bot:ActionQueue_UseAbilityOnEntity( abilityR, castRTarget )
-		return
-	end
-
-	
-	castEDesire, castETarget, sMotive = X.ConsiderE()
-	if castEDesire > 0
-	then
-		J.SetReportMotive( bDebugMode, sMotive )
-
-		J.SetQueuePtToINT( bot, true )
-
-		bot:ActionQueue_UseAbilityOnEntity( abilityE, castETarget )
 		return
 	end
 	
@@ -342,6 +360,50 @@ function X.ConsiderE()
 		end
 	end
 
+
+	local function HasMeleeAllyAttackingTarget( target )
+		for _, ally in pairs( hAllyList ) do
+			if ally ~= bot and J.IsValidHero( ally ) and not ally:IsIllusion()
+				and (ally:GetAttackRange() or 150) <= 325
+				and GetUnitToUnitDistance( ally, target ) <= 360
+				and ally:GetAttackTarget() == target
+			then
+				return true
+			end
+		end
+		return false
+	end
+
+	--物理核心 Bane 核心机制：攻击自己噩梦睡住的目标不会醒！主动睡掉高威胁目标然后开大雷锤/金箍棒/BKB疯狂白嫖平A！
+	if J.IsCore( bot ) and ( J.IsGoingOnSomeone( bot ) or J.IsInTeamFight( bot, 1200 ) )
+	then
+		local bestThreat = nil
+		local bestThreatPow = 0
+		for _, npcEnemy in pairs( nInBonusEnemyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and J.CanCastOnTargetAdvanced( npcEnemy )
+				and not npcEnemy:HasModifier( 'modifier_bane_nightmare' )
+				and not J.IsDisabled( npcEnemy )
+				and J.GetHP( npcEnemy ) > 0.18
+				and not HasMeleeAllyAttackingTarget( npcEnemy )
+			then
+				local pow = npcEnemy:GetEstimatedDamageToTarget( true, bot, 5.0, DAMAGE_TYPE_ALL )
+				if npcEnemy == botTarget then pow = pow * 1.25 end
+				if pow > bestThreatPow then
+					bestThreatPow = pow
+					bestThreat = npcEnemy
+				end
+			end
+		end
+		if bestThreat ~= nil and J.IsInRange( bot, bestThreat, nCastRange + 120 ) then
+			hCastTarget = bestThreat
+			sCastMotive = 'E-物理核心睡高威胁平A:'..J.Chat.GetNormName( hCastTarget )
+			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+		end
+	end
 
 	--团战中对最能输出的人使用
 	if J.IsInTeamFight( bot, 1200 ) 
@@ -488,8 +550,9 @@ function X.ConsiderW()
 			end
 		end
 
+		local ultReserve = (abilityR ~= nil and not abilityR:IsNull() and abilityR:IsTrained() and abilityR:GetCooldownTimeRemaining() <= 12) and (abilityR:GetManaCost() * 0.80) or 0
 		if bCore
-			and ( nMP > 0.40 or nLostHealth >= nDamage * 0.55 )
+			and ( (nMP > 0.45 and bot:GetMana() - nManaCost >= ultReserve) or (nHP < 0.55 and nLostHealth >= nDamage * 0.55) )
 		then
 			for _, npcEnemy in pairs( nInRangeEnemyList )
 			do
@@ -813,6 +876,24 @@ function X.ConsiderR()
 	local hCastTarget = nil
 	local sCastMotive = nil
 
+	-- Physical Core Bane mid/late-game discipline:
+	-- Once right-click DPS scales (Lv>=11 or Maelstrom/Mjollnir/MKB) and WITHOUT Aghanim's Scepter,
+	-- channeling Fiend's Grip with >1 visible enemy nearby deals LESS DPS than Nightmare + Mjollnir/MKB attacks
+	-- and turns Bane into a stationary target! Only channel to interrupt critical enemy channels, or 1v1 solo kills, or with Scepter!
+	local bHasPhysScale = J.IsCore( bot ) and (
+		nLV >= 11
+		or J.HasItem( bot, 'item_maelstrom' )
+		or J.HasItem( bot, 'item_mjollnir' )
+		or J.HasItem( bot, 'item_monkey_king_bar' )
+	)
+	local nRealEnemiesNear = 0
+	for _, npcEnemy in pairs( hEnemyList ) do
+		if J.IsValidHero( npcEnemy ) and not J.IsSuspiciousIllusion( npcEnemy ) and J.IsInRange( bot, npcEnemy, 1250 ) then
+			nRealEnemiesNear = nRealEnemiesNear + 1
+		end
+	end
+	local bSkipMultiEnemyChannelR = bHasPhysScale and ( not bot:HasScepter() ) and ( nRealEnemiesNear > 1 )
+
 	--打断和击杀
 	for _, npcEnemy in pairs( nInBonusEnemyList )
 	do
@@ -827,7 +908,8 @@ function X.ConsiderR()
 				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
 			end
 
-			if J.IsInRange( bot, npcEnemy, nCastRange + 80 )
+			if not bSkipMultiEnemyChannelR
+				and J.IsInRange( bot, npcEnemy, nCastRange + 80 )
 				and J.CanKillTarget( npcEnemy, nDamage, nDamageType )
 			then
 				hCastTarget = npcEnemy
@@ -836,6 +918,10 @@ function X.ConsiderR()
 			end
 
 		end
+	end
+
+	if bSkipMultiEnemyChannelR then
+		return BOT_ACTION_DESIRE_NONE
 	end
 
 

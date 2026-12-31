@@ -58,20 +58,20 @@ sRoleItemsBuyList['pos_5'] = {
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
-	"item_blight_stone",
-	"item_tranquil_boots",
+	"item_faerie_fire",
 	"item_magic_wand",
-	"item_mage_slayer",
+	"item_power_treads",
 	"item_maelstrom",
-	"item_force_staff",
+	"item_dragon_lance",
+	"item_black_king_bar",
 	"item_mjollnir",
-	"item_boots_of_bearing",
+	"item_force_staff",
 	"item_hurricane_pike",
 	"item_aghanims_shard",
+	"item_greater_crit",
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",
-	"item_greater_crit",
 	"item_moon_shard",
 }
 
@@ -288,8 +288,6 @@ function X.ConsiderAcornShot()
         and not J.IsSuspiciousIllusion(botTarget)
 		and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-        and #nInRangeAlly >= #nInRangeEnemy
 		then
 			local nDelay = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint
             return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nDelay)
@@ -634,29 +632,31 @@ function X.ConsiderScurry()
         return BOT_ACTION_DESIRE_NONE
     end
 
+	local nInRangeEnemy = J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE)
 	if J.IsRetreating(bot)
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,600, true, BOT_MODE_NONE)
+        local nInRangeAlly = J.GetNearbyHeroes(bot, 900, false, BOT_MODE_NONE)
         local loc = J.GetEscapeLoc()
 
-        if bot:IsFacingLocation(loc, 30)
+        if nInRangeAlly ~= nil and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        and J.IsValidHero(nInRangeEnemy[1])
+        and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
+        and (bot:WasRecentlyDamagedByAnyHero(2.5)
+            or (bot:IsFacingLocation(loc, 95) and (#nInRangeEnemy > #nInRangeAlly or J.GetHP(bot) < 0.62)))
         then
-            if nInRangeAlly ~= nil and nInRangeEnemy
-            and ((#nInRangeEnemy > #nInRangeAlly)
-                or (J.GetHP(bot) < 0.55 and bot:WasRecentlyDamagedByAnyHero(2)))
-            and J.IsValidHero(nInRangeEnemy[1])
-            and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-            and not J.IsDisabled(nInRangeEnemy[1])
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
-
-            if J.GetHP(bot) < 0.55 and bot:WasRecentlyDamagedByTower(2.5)
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            end
+            return BOT_ACTION_DESIRE_HIGH
         end
+
+        if J.GetHP(bot) < 0.60 and bot:WasRecentlyDamagedByTower(2.5)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+	end
+
+	-- Emergency Scurry free-pathing out of tree traps (e.g. Sprout) or heavy burst while taking hero damage!
+	if bot:WasRecentlyDamagedByAnyHero(2.0) and J.GetHP(bot) < 0.55 and nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+	then
+		return BOT_ACTION_DESIRE_HIGH
 	end
 
     return BOT_ACTION_DESIRE_NONE

@@ -10,17 +10,70 @@ local nLanes = {
     LANE_BOT,
 }
 
-local nNextMoveTime = 0
+local AURA_PROTECT_CREEPS = {
+    npc_dota_neutral_alpha_wolf = true,
+    npc_dota_neutral_granite_golem = true,
+}
+
+local STOMP_INITIATOR_ABILITIES = {
+    centaur_khan_war_stomp = 230,
+    polar_furbolg_ursa_warrior_thunder_clap = 270,
+}
+
+local function TryEngageStompMinion(ownerBot, hMinionUnit)
+    if U.CantMove(hMinionUnit) or hMinionUnit:IsIllusion() then return false end
+    local stompRange = nil
+    for abName, rad in pairs(STOMP_INITIATOR_ABILITIES) do
+        local ab = hMinionUnit:GetAbilityByName(abName)
+        if ab ~= nil and not ab:IsNull() and ab:IsFullyCastable() then
+            stompRange = rad
+            break
+        end
+    end
+    if stompRange == nil then return false end
+    local tgt = J.GetProperTarget(ownerBot)
+    if not J.IsValidHero(tgt) or not J.CanCastOnNonMagicImmune(tgt) then
+        tgt = U.GetWeakestHero(1100, hMinionUnit)
+    end
+    if J.IsValidHero(tgt) and J.CanCastOnNonMagicImmune(tgt) then
+        local d = GetUnitToUnitDistance(hMinionUnit, tgt)
+        if d > stompRange and d <= 1050 and not X.IsTargetUnderEnemyTower(hMinionUnit, tgt) then
+            hMinionUnit:Action_MoveToLocation(tgt:GetLocation())
+            return true
+        end
+    end
+    return false
+end
 
 function X.Think(ownerBot, hMinionUnit)
     if not U.IsValidUnit(hMinionUnit) then return end
 
     bot = ownerBot
+    local unitName = hMinionUnit:GetUnitName() or ''
 
     if hMinionUnit.isIllusion then
         if X.ConfuseEnemyWithIllusions(ownerBot, hMinionUnit) > 0 then
             return
         end
+    end
+
+    -- Aura carriers (Alpha Wolf +30% dmg, Ancient Granite Golem +15% HP) stay safely near owner/cores and retreat early (<45% HP) to keep auras alive!
+    if AURA_PROTECT_CREEPS[unitName] and not hMinionUnit:IsIllusion() then
+        local mHp = J.GetHP(hMinionUnit)
+        if mHp < 0.45 and (hMinionUnit:WasRecentlyDamagedByAnyHero(2.5) or U.IsTargetedByTower(hMinionUnit) or mHp < 0.30) then
+            local safeBack = J.VectorTowards(hMinionUnit:GetLocation(), J.GetTeamFountain(), 700)
+            hMinionUnit:Action_MoveToLocation(safeBack)
+            return
+        end
+        if bot:IsAlive() and GetUnitToUnitDistance(hMinionUnit, bot) > 620 and not J.IsPushing(bot) then
+            hMinionUnit:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 220))
+            return
+        end
+    end
+
+    -- Stomp-ready initiator minions (Centaur Khan / Hellbear) actively close into War Stomp range during fights!
+    if (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200)) and TryEngageStompMinion(bot, hMinionUnit) then
+        return
     end
 
 	hMinionUnit.attack_desire, hMinionUnit.attack_target = X.ConsiderAttack(hMinionUnit)
@@ -33,7 +86,8 @@ function X.Think(ownerBot, hMinionUnit)
         end
     end
 
-    if DotaTime() >= nNextMoveTime then
+    local nextMove = hMinionUnit._nextMoveTime or 0
+    if DotaTime() >= nextMove then
         hMinionUnit.move_desire, hMinionUnit.move_location = X.ConsiderMove(hMinionUnit)
         if hMinionUnit.move_desire > 0 then
             if GetUnitToLocationDistance(hMinionUnit, hMinionUnit.move_location) > 400 then
@@ -41,18 +95,18 @@ function X.Think(ownerBot, hMinionUnit)
             else
                 hMinionUnit:Action_AttackMove(J.GetRandomLocationWithinDist(hMinionUnit.move_location, 0, 300))
             end
-            nNextMoveTime = DotaTime() + 0.2
+            hMinionUnit._nextMoveTime = DotaTime() + 0.25
             return
         end
 
         -- Default
         if bot:IsAlive()
         then
-            hMinionUnit:Action_MoveToLocation(J.GetRandomLocationWithinDist(bot:GetLocation(), 400, 800))
+            hMinionUnit:Action_MoveToLocation(J.GetRandomLocationWithinDist(bot:GetLocation(), 320, 620))
         else
             hMinionUnit:Action_MoveToLocation(J.GetClosestTeamLane(hMinionUnit))
         end
-        nNextMoveTime = DotaTime() + 0.2
+        hMinionUnit._nextMoveTime = DotaTime() + 0.25
     end
 end
 
@@ -148,7 +202,17 @@ function X.GetAttackTarget(hMinionUnit)
     if GetUnitToUnitDistance(bot, hMinionUnit) < 1600
     then
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
-        if #nInRangeEnemy > 0 then target = bot:GetAttackTarget() end
+        if J.IsPushing(bot) then
+            local closeHero = U.GetWeakestHero(550, hMinionUnit)
+            local pushTower = U.GetWeakestTower(1200, hMinionUnit)
+            if pushTower ~= nil and closeHero == nil then
+                target = pushTower
+            elseif #nInRangeEnemy > 0 then
+                target = bot:GetAttackTarget()
+            end
+        elseif #nInRangeEnemy > 0 then
+            target = bot:GetAttackTarget()
+        end
     end
 
 	if target == nil

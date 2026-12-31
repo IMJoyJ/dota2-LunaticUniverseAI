@@ -37,8 +37,6 @@ local sRoleItemsBuyList = {}
 sRoleItemsBuyList['pos_1'] = {
 	"item_tango",
 	"item_double_branches",
-	"item_slippers",
-	"item_circlet",
 	"item_quelling_blade",
 
 	"item_wraith_band",
@@ -56,9 +54,44 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
 
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
+	"item_bottle",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_maelstrom",
+	"item_manta",--
+	"item_aghanims_shard",
+	"item_mjollnir",--
+	"item_butterfly",--
+	"item_skadi",--
+	"item_abyssal_blade",--
+	"item_travel_boots_2",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
+
+sRoleItemsBuyList['pos_3'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_maelstrom",
+	"item_manta",--
+	"item_aghanims_shard",
+	"item_mjollnir",--
+	"item_butterfly",--
+	"item_skadi",--
+	"item_abyssal_blade",--
+	"item_travel_boots_2",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",
@@ -107,11 +140,20 @@ X['sSellList'] = {
 	"item_manta",
 	"item_wraith_band",
 
+	"item_manta",
+	"item_quelling_blade",
+
+	"item_mjollnir",
+	"item_magic_wand",
+
 	"item_butterfly",
 	"item_magic_wand",
 
 	"item_travel_boots_2",
 	"item_power_treads",
+
+	"item_travel_boots_2",
+	"item_phase_boots",
 
 	"item_lotus_orb",
 	"item_blood_grenade",
@@ -239,6 +281,9 @@ function X.SkillsComplement()
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
 
+		if J.IsValidHero( botTarget ) then
+			bot:SetTarget( botTarget )
+		end
 		J.SetQueuePtToINT( bot, true )
 
 		bot:ActionQueue_UseAbility( abilityQ )

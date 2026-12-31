@@ -109,32 +109,65 @@ end
 function X.ConsiderSpellBehavior(ability, props)
     if not props.isReady then return BOT_ACTION_DESIRE_NONE end
 
-    local nCastRange = props.castRange + 200
     local nManaCost = props.manaCost
-    local nRadius = 250 -- Optional: Adjust based on ability specifics
+    local specRadius = 0
+    if ability.GetSpecialValueInt ~= nil then
+        specRadius = math.max(ability:GetSpecialValueInt('radius') or 0, ability:GetSpecialValueInt('area_of_effect') or 0)
+    end
+    local effRadius = math.max(props.aoeRadius or 0, specRadius, 280)
+    local nCastRange = props.castRange > 0 and (props.castRange + 200) or math.max(effRadius, 550)
 
-    -- Determine target for enemy abilities
+    -- Handle TOGGLE AoE spells cleanly (e.g. Pulse Nova, Rot): toggle ON near enemies, OFF when clear/low MP
+    if props.isToggle then
+        local nearEn = J.GetNearbyHeroes(bot, math.max(effRadius + 100, 520), true, BOT_MODE_NONE)
+        local isOn = ability.GetToggleState ~= nil and ability:GetToggleState() or false
+        if not isOn and #nearEn >= 1 and J.GetMP(bot) > 0.25 then
+            return BOT_ACTION_DESIRE_HIGH, nil, "开关技能开"
+        elseif isOn and (#nearEn == 0 or J.GetMP(bot) < 0.12) then
+            return BOT_ACTION_DESIRE_HIGH, nil, "开关技能关"
+        end
+        return BOT_ACTION_DESIRE_NONE
+    end
+
+    -- Determine target for enemy abilities (use botTarget OR nearest valid enemy in fight so Rubick spams stolen spells!)
     if props.isForTargetEnemy or not props.isForTargetAllies then
+        local candTarget = nil
         if J.IsValidHero(botTarget)
             and X.CanCastAbilityROnTarget(botTarget)
-            and J.IsInRange(botTarget, bot, nCastRange)
-            and J.IsAllowedToSpam(bot, nManaCost * 0.5) then
+            and J.IsInRange(botTarget, bot, nCastRange) then
+            candTarget = botTarget
+        else
+            local nearEnemies = J.GetNearbyHeroes(bot, math.min(nCastRange, 1600), true, BOT_MODE_NONE)
+            local bestDist = 99999
+            for _, en in ipairs(nearEnemies) do
+                if J.IsValidHero(en) and X.CanCastAbilityROnTarget(en) then
+                    local d = GetUnitToUnitDistance(bot, en)
+                    if d < bestDist then
+                        bestDist = d
+                        candTarget = en
+                    end
+                end
+            end
+        end
 
+        if candTarget ~= nil and J.IsAllowedToSpam(bot, nManaCost * 0.4) then
             if props.isForAOE and not props.isForUnitTarget and not props.isForNoTarget then
-                local aoeRadius = props.aoeRadius > 0 and props.aoeRadius or nRadius
-                local nCanHurtEnemyAoE = bot:FindAoELocation(true, true, bot:GetLocation(), math.min(nCastRange, 1600), aoeRadius, 0, 0)
+                local nCanHurtEnemyAoE = bot:FindAoELocation(true, true, bot:GetLocation(), math.min(nCastRange, 1600), effRadius, 0, 0)
                 if nCanHurtEnemyAoE.count >= 2 then
                     return BOT_ACTION_DESIRE_HIGH, nCanHurtEnemyAoE.targetloc, "打架"
                 end
             end
             if not props.isForUnitTarget and not props.isForNoTarget and (props.isForSinglePoint or props.isForAOE) then
-                return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), "打架"
+                return BOT_ACTION_DESIRE_HIGH, candTarget:GetLocation(), "打架"
             end
             if props.isForUnitTarget then
-                return BOT_ACTION_DESIRE_HIGH, botTarget, "打架"
+                return BOT_ACTION_DESIRE_HIGH, candTarget, "打架"
             end
             if props.isForNoTarget then
-                return BOT_ACTION_DESIRE_HIGH, nil, "打架"
+                -- For NO_TARGET spells (Eclipse, Diabolic Edict, Ravage, Echo Slam), require enemy within effective radius
+                if GetUnitToUnitDistance(bot, candTarget) <= math.max(effRadius, 550) then
+                    return BOT_ACTION_DESIRE_HIGH, nil, "打架"
+                end
             end
         end
     end
@@ -199,7 +232,8 @@ function X.LoadAbilityProperties(ability)
         isForUnitTarget = bit.band(DOTA_ABILITY_BEHAVIOR_UNIT_TARGET, behavior) ~= 0,
         isForSinglePoint = bit.band(DOTA_ABILITY_BEHAVIOR_POINT, behavior) ~= 0,
         isForNoTarget = bit.band(DOTA_ABILITY_BEHAVIOR_NO_TARGET, behavior) ~= 0,
-        isForAOE = bit.band(DOTA_ABILITY_BEHAVIOR_AOE, behavior) ~= 0
+        isForAOE = bit.band(DOTA_ABILITY_BEHAVIOR_AOE, behavior) ~= 0,
+        isToggle = bit.band(DOTA_ABILITY_BEHAVIOR_TOGGLE or 512, behavior) ~= 0
     }
 end
 

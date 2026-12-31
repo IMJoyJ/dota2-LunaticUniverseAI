@@ -33,20 +33,21 @@ sRoleItemsBuyList['pos_2'] = {
     "item_faerie_fire",
 
     "item_bottle",
-    "item_boots",
     "item_magic_wand",
-    "item_essence_distiller",
-    "item_blink",
+    "item_arcane_boots",
     "item_aether_lens",
-    "item_travel_boots",
-    "item_cyclone",
-    "item_aghanims_shard",
+    "item_blink",
     "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
+    "item_aghanims_shard",
+    "item_rod_of_atos",
+    "item_cyclone",
+    "item_sheepstick",--
     "item_octarine_core",--
-    "item_shivas_guard",
-    "item_travel_boots_2",--
     "item_wind_waker",--
+    "item_arcane_blink",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_travel_boots_2",--
     "item_moon_shard",
 }
 
@@ -99,20 +100,21 @@ sRoleItemsBuyList['pos_1'] = {
     "item_double_branches",
     "item_faerie_fire",
 
-    "item_boots",
     "item_magic_wand",
-    "item_dagon_2",
-    "item_travel_boots",
-    "item_cyclone",
+    "item_arcane_boots",
+    "item_aether_lens",
+    "item_blink",
     "item_ultimate_scepter",
-    "item_octarine_core",--
-    "item_dagon_5",--
     "item_aghanims_shard",
-    "item_ultimate_scepter_2",
-    "item_shivas_guard",--
+    "item_rod_of_atos",
+    "item_cyclone",
     "item_sheepstick",--
-    "item_travel_boots_2",--
+    "item_octarine_core",--
     "item_wind_waker",--
+    "item_arcane_blink",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_travel_boots_2",--
     "item_moon_shard",
 }
 
@@ -144,6 +146,15 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_travel_boots",
 	"item_bottle",
+
+	"item_travel_boots",
+	"item_power_treads",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_ultimate_scepter",
+	"item_magic_wand",
 
 	"item_consecrated_wraps",
 	"item_magic_wand",
@@ -223,11 +234,24 @@ function X.SkillsComplement()
     StolenSpell1 = bot:GetAbilityInSlot(3)
     StolenSpell2 = bot:GetAbilityInSlot(4)
 
-    -- consider using whatever it has first
+    -- Immediately aim Telekinesis landing stun before casting other spells
+    TelekinesisLandDesire, TelekinesisLandLocation = X.ConsiderTelekinesisLand()
+    if TelekinesisLandDesire > 0
+    then
+        bot:Action_UseAbilityOnLocation(TelekinesisLand, TelekinesisLandLocation)
+        bot.isChannelLand = false
+        bot.isSaveUltLand= false
+        bot.isEngagingLand = false
+        bot.isRetreatLand = false
+        bot.isSaveAllyLand = false
+        return
+    end
+
+    -- consider using stolen spells first (core Rubick cycles stolen spells non-stop!)
     if X.ConsiderStolenSpell1() then return end
     if X.ConsiderStolenSpell2() then return end
 
-    -- consdier stealing
+    -- consider stealing fresh spells whenever a slot is empty or on cooldown
     SpellStealDesire, SpellStealTarget = X.ConsiderSpellSteal()
     if SpellStealDesire > 0
     then
@@ -241,18 +265,6 @@ function X.SkillsComplement()
     then
         bot.teleTarget = TelekinesisTarget
         bot:Action_UseAbilityOnEntity(Telekinesis, TelekinesisTarget)
-        return
-    end
-
-    TelekinesisLandDesire, TelekinesisLandLocation = X.ConsiderTelekinesisLand()
-    if TelekinesisLandDesire > 0
-    then
-        bot:Action_UseAbilityOnLocation(TelekinesisLand, TelekinesisLandLocation)
-        bot.isChannelLand = false
-        bot.isSaveUltLand= false
-        bot.isEngagingLand = false
-        bot.isRetreatLand = false
-        bot.isSaveAllyLand = false
         return
     end
 
@@ -327,16 +339,8 @@ function X.ConsiderTelekinesis()
         and not botTarget:HasModifier('modifier_legion_commander_duel')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            nInRangeAlly =  J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
-            nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
-            and not (#nInRangeEnemy == 0 and #nInRangeAlly >= #nInRangeEnemy + 2)
-            then
-                bot.isEngagingLand = true
-                return BOT_ACTION_DESIRE_HIGH, botTarget
-            end
+            bot.isEngagingLand = true
+            return BOT_ACTION_DESIRE_HIGH, botTarget
 		end
 	end
 
@@ -509,7 +513,6 @@ function X.ConsiderFadeBolt()
         and J.CanCastOnNonMagicImmune(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
         and not J.IsSuspiciousIllusion(enemyHero)
-        and not enemyHero:HasModifier('modifier_rubick_telekinesis')
         then
             if J.IsInEtherealForm(enemyHero)
             then
@@ -573,7 +576,6 @@ function X.ConsiderFadeBolt()
             and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
             and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
-            and not enemyHero:HasModifier('modifier_rubick_telekinesis')
             and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
             then
                 local nTargetInRangeAlly = J.GetEnemiesNearLoc(enemyHero:GetLocation(), nRadius)
@@ -601,21 +603,12 @@ function X.ConsiderFadeBolt()
         and J.CanCastOnTargetAdvanced(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not botTarget:HasModifier('modifier_rubick_telekinesis')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local nInRangeAlly = J.GetNearbyHeroes(bot,1200, false, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
-            then
-                return BOT_ACTION_DESIRE_HIGH, botTarget
-            end
+            return BOT_ACTION_DESIRE_HIGH, botTarget
         end
     end
 
@@ -802,67 +795,66 @@ function X.ConsiderSpellSteal()
     then
         return BOT_ACTION_DESIRE_NONE, nil
     end
-    if DotaTime() - lastTimeStealSpell < 60 then
-        -- or low cd high dmg spells
-        if StolenSpell1 ~= nil and J.CanCastAbility(StolenSpell1) and StolenSpell1:IsUltimate() and not bot:HasScepter() then
-            return BOT_ACTION_DESIRE_NONE, nil
-        end
-        if StolenSpell2 ~= nil and J.CanCastAbility(StolenSpell2) and StolenSpell2:IsUltimate() then
-            return BOT_ACTION_DESIRE_NONE, nil
-        end
+
+    local hasScepter = bot:HasScepter()
+    local s1Empty = (StolenSpell1 == nil or StolenSpell1:IsNull() or StolenSpell1:GetName() == 'rubick_empty1')
+    local s2Empty = (StolenSpell2 == nil or StolenSpell2:IsNull() or StolenSpell2:GetName() == 'rubick_empty2')
+    local hasEmptySlot = s1Empty or (hasScepter and s2Empty)
+
+    local function IsReadyHighValueSpell(sp)
+        if sp == nil or sp:IsNull() then return false end
+        local nm = sp:GetName()
+        if nm == 'rubick_empty1' or nm == 'rubick_empty2' then return false end
+        if sp:GetCooldownTimeRemaining() > 3.5 then return false end
+        local w = SPL.GetSpellReplaceWeight(nm)
+        if sp:IsUltimate() or w <= 0.35 then return true end
+        local dmg = math.max(sp:GetAbilityDamage() or 0, sp:GetSpecialValueInt('damage') or 0)
+        return dmg >= 280 and w <= 0.55
     end
-    if StolenSpell1 ~= nil and not StolenSpell1:IsNull() and StolenSpell1:GetCooldownTimeRemaining() < 5
-        and math.max((StolenSpell1 ~= nil and not StolenSpell1:IsNull() and StolenSpell1:GetAbilityDamage() or 0) or 0, StolenSpell1:GetSpecialValueInt('damage') or 0) >= 280 then
-        return BOT_ACTION_DESIRE_NONE, nil
-    end
-    if StolenSpell2 ~= nil and not StolenSpell2:IsNull() and StolenSpell2:GetCooldownTimeRemaining() < 5
-        and math.max((StolenSpell2 ~= nil and not StolenSpell2:IsNull() and StolenSpell2:GetAbilityDamage() or 0) or 0, StolenSpell2:GetSpecialValueInt('damage') or 0) >= 280 then
+
+    local s1ReadyHigh = IsReadyHighValueSpell(StolenSpell1)
+    local s2ReadyHigh = hasScepter and IsReadyHighValueSpell(StolenSpell2)
+    local s1OnLongCd = (not s1Empty) and StolenSpell1:GetCooldownTimeRemaining() > 4.0
+    local s2OnLongCd = hasScepter and (not s2Empty) and StolenSpell2:GetCooldownTimeRemaining() > 4.0
+    local needRefresh = hasEmptySlot or (not hasScepter and s1OnLongCd) or (hasScepter and (s1OnLongCd or s2OnLongCd))
+
+    -- Only hold off stealing if ALL active slots already hold ready high-value spells!
+    if not hasEmptySlot and ((not hasScepter and s1ReadyHigh) or (hasScepter and s1ReadyHigh and s2ReadyHigh)) then
         return BOT_ACTION_DESIRE_NONE, nil
     end
 
     local nCastRange = J.GetProperCastRange(false, bot, SpellSteal:GetCastRange())
-
     local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nCastRange + 300)
+    local bestTarget = nil
+    local bestScore = -1
     for _, enemyHero in pairs(nInRangeEnemy)
     do
-        -- print("Rubick considering spell steal on an enemy...")
         if J.IsValidHero(enemyHero)
         and J.CanCastOnTargetAdvanced(enemyHero)
         and not J.IsSuspiciousIllusion(enemyHero)
         and not J.IsMeepoClone(enemyHero)
         then
-            -- print("Rubick considering spell steal on a valid target enemy...")
-            if enemyHero:IsUsingAbility()
-            or enemyHero:IsCastingAbility()
-            or J.IsCastingUltimateAbility(enemyHero)
-            or enemyHero:GetLevel() > 10
-            then
-                -- print("Rubick considering spell steal on a valid target enemy that casted an ability...")
-                local ss1Weight = (StolenSpell1 ~= nil and SPL.GetSpellReplaceWeight(StolenSpell1:GetName()) or 1) * 100
-                local ranInt = RandomInt(1, 70)
-                -- print("Rubick considering spell steal on a valid target enemy that casted an ability: weight="..ss1Weight..", random int="..ranInt)
-
-                if bot:HasScepter()
-                then
-                    local ss2Weight = (StolenSpell2 ~= nil and SPL.GetSpellReplaceWeight(StolenSpell2:GetName()) or 1) * 100
-
-                    if ss1Weight >= ranInt
-                    and ss2Weight >= RandomInt(1, 70)
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, enemyHero
-                    end
-
-                    if ss2Weight >= ranInt
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, enemyHero
-                    end
-                else
-                    if ss1Weight >= ranInt
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, enemyHero
-                    end
+            local activeCast = enemyHero:IsUsingAbility() or enemyHero:IsCastingAbility() or J.IsCastingUltimateAbility(enemyHero)
+            if hasEmptySlot or needRefresh or activeCast or enemyHero:GetLevel() >= 6 then
+                local sc = (J.IsCastingUltimateAbility(enemyHero) and 40) or (activeCast and 25) or 10
+                if enemyHero:GetLevel() >= 6 then sc = sc + 10 end
+                if J.IsInRange(bot, enemyHero, nCastRange) then sc = sc + 15 end
+                if sc > bestScore then
+                    bestScore = sc
+                    bestTarget = enemyHero
                 end
             end
+        end
+    end
+
+    if bestTarget ~= nil then
+        if hasEmptySlot or needRefresh or bestScore >= 40 then
+            return BOT_ACTION_DESIRE_HIGH, bestTarget
+        end
+        local ss1Weight = (not s1Empty and SPL.GetSpellReplaceWeight(StolenSpell1:GetName()) or 1) * 100
+        local ss2Weight = (hasScepter and not s2Empty and SPL.GetSpellReplaceWeight(StolenSpell2:GetName()) or 1) * 100
+        if (hasScepter and math.max(ss1Weight, ss2Weight) >= 45) or (not hasScepter and ss1Weight >= 45) then
+            return BOT_ACTION_DESIRE_HIGH, bestTarget
         end
     end
 

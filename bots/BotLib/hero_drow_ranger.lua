@@ -25,7 +25,7 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{1,3,1,2,3,6,3,3,1,1,6,2,2,2,6},--core (pos1/2/3)
-						{1,2,2,1,2,6,2,1,1,3,6,3,3,3,6},--support (pos4/5: Gust silence & Frost Arrows max)
+						{1,3,2,3,3,6,3,2,2,2,6,1,1,1,6},--support (pos4/5: long-range Multishot poke & Gust silence)
 }
 
 local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]

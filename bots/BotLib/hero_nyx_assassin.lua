@@ -2,6 +2,7 @@ local X             = {}
 local bot           = GetBot()
 
 local J             = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy      = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion        = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList   = J.Skill.GetTalentList( bot )
 local sAbilityList  = J.Skill.GetAbilityList( bot )
@@ -34,13 +35,12 @@ sRoleItemsBuyList['pos_4'] = {
     "item_essence_distiller",
     "item_consecrated_wraps",--
     "item_aghanims_shard",
-    "item_blink",
+    "item_force_staff",--
     "item_cyclone",
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
     "item_boots_of_bearing",--
     "item_octarine_core",--
-    "item_arcane_blink",--
     "item_wind_waker",--
     "item_aeon_disk",--
     "item_moon_shard",
@@ -56,13 +56,12 @@ sRoleItemsBuyList['pos_5'] = {
     "item_consecrated_wraps",--
     "item_aghanims_shard",
     "item_force_staff",--
-    "item_blink",
     "item_cyclone",
     "item_guardian_greaves",--
     "item_ultimate_scepter",
     "item_ultimate_scepter_2",
+    "item_octarine_core",--
     "item_aeon_disk",--
-    "item_arcane_blink",--
     "item_wind_waker",--
     "item_moon_shard",
 }
@@ -74,19 +73,19 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_magic_wand",
     "item_power_treads",
+    "item_orchid",--
     "item_dagon",
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_force_staff",--
+    "item_bloodthorn",--
+    "item_octarine_core",--
     "item_dagon_2",
     "item_dagon_3",
     "item_dagon_4",
     "item_dagon_5",--
-    "item_blink",
-    "item_aghanims_shard",
-    "item_kaya_and_sange",--
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
-    "item_octarine_core",--
-    "item_ethereal_blade",--
-    "item_arcane_blink",--
+    "item_sheepstick",--
     "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
@@ -99,21 +98,20 @@ sRoleItemsBuyList['pos_2'] = {
 
     "item_bottle",
     "item_magic_wand",
-    "item_arcane_boots",
+    "item_power_treads",
+    "item_orchid",--
     "item_dagon",
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_force_staff",--
+    "item_bloodthorn",--
+    "item_octarine_core",--
     "item_dagon_2",
     "item_dagon_3",
     "item_dagon_4",
     "item_dagon_5",--
-    "item_blink",
-    "item_aghanims_shard",
-    "item_kaya_and_sange",--
-    "item_cyclone",
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
-    "item_octarine_core",--
-    "item_arcane_blink",--
-    "item_wind_waker",--
+    "item_sheepstick",--
     "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
@@ -125,21 +123,20 @@ sRoleItemsBuyList['pos_3'] = {
     "item_quelling_blade",
 
     "item_magic_wand",
-    "item_arcane_boots",
+    "item_power_treads",
+    "item_orchid",--
     "item_dagon",
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_force_staff",--
+    "item_bloodthorn",--
+    "item_octarine_core",--
     "item_dagon_2",
     "item_dagon_3",
     "item_dagon_4",
     "item_dagon_5",--
-    "item_aghanims_shard",
-    "item_blink",
-    "item_cyclone",
-    "item_ultimate_scepter",
     "item_ultimate_scepter_2",
-    "item_shivas_guard",--
-    "item_octarine_core",--
-    "item_arcane_blink",--
-    "item_wind_waker",--
+    "item_sheepstick",--
     "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
@@ -148,9 +145,13 @@ sRoleItemsBuyList['pos_3'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_orchid", "item_quelling_blade",
     "item_dagon_5", "item_quelling_blade",
-    "item_blink", "item_magic_wand",
-    "item_blink", "item_bottle",
+    "item_dagon_5", "item_magic_wand",
+    "item_ultimate_scepter", "item_magic_wand",
+    "item_ultimate_scepter", "item_bottle",
+    "item_force_staff", "item_magic_wand",
+    "item_force_staff", "item_bottle",
     "item_octarine_core", "item_essence_distiller",
     "item_travel_boots", "item_power_treads",
     "item_travel_boots_2", "item_power_treads",
@@ -328,14 +329,8 @@ function X.ConsiderImpale()
         and not strongestTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         and not strongestTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(strongestTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-            and #nInRangeAlly >= #nTargetInRangeAlly
-            then
-                local nDelay = (GetUnitToUnitDistance(bot, strongestTarget) / nSpeed) + nCastPoint
-                return BOT_ACTION_DESIRE_HIGH, strongestTarget:GetExtrapolatedLocation(nDelay)
-            end
+            local nDelay = (GetUnitToUnitDistance(bot, strongestTarget) / nSpeed) + nCastPoint
+            return BOT_ACTION_DESIRE_HIGH, strongestTarget:GetExtrapolatedLocation(nDelay)
 		end
 	end
 
@@ -409,8 +404,9 @@ function X.ConsiderImpale()
         end
 	end
 
+    local bPickoffCore = Strategy.IsPickoffAssassinCore ~= nil and Strategy.IsPickoffAssassinCore(bot)
     if (bFarmingMode or J.IsPushing(bot) or J.IsDefending(bot))
-    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.30 or 0.45)
+    and J.GetMP(bot) > (bPickoffCore and 0.52 or ((bCore or bFarmingMode) and 0.30 or 0.45))
     then
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
         if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
@@ -419,10 +415,12 @@ function X.ConsiderImpale()
             return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
         end
 
-        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
-        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
-        then
-            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+        if not bPickoffCore or J.GetMP(bot) > 0.65 then
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+            if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+            then
+                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+            end
         end
     end
 
@@ -504,14 +502,7 @@ function X.ConsiderMindflare()
 
         if bestTarget ~= nil
         then
-            local nInRangeAlly = J.GetNearbyHeroes(bot, 800, false, BOT_MODE_NONE)
-            local nTargetInRangeAlly = J.GetNearbyHeroes(bestTarget, 800, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
-            and #nInRangeAlly >= #nTargetInRangeAlly
-            then
-                return BOT_ACTION_DESIRE_HIGH, bestTarget
-            end
+            return BOT_ACTION_DESIRE_HIGH, bestTarget
         end
 	end
 
@@ -561,8 +552,9 @@ function X.ConsiderMindflare()
         end
     end
 
+    local bPickoffCoreM = Strategy.IsPickoffAssassinCore ~= nil and Strategy.IsPickoffAssassinCore(bot)
     if (bFarmingMode or J.IsPushing(bot))
-    and J.GetMP(bot) > ((bCore or bFarmingMode) and 0.32 or 0.48)
+    and J.GetMP(bot) > (bPickoffCoreM and 0.58 or ((bCore or bFarmingMode) and 0.32 or 0.48))
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
         local bestNeutral = nil
@@ -644,19 +636,34 @@ function X.ConsiderSpikedCarapace()
 end
 
 function X.ConsiderBurrow()
-    if bot:HasModifier('modifier_nyx_assassin_burrow') or not J.CanCastAbility(Burrow)
+    if bot:HasModifier('modifier_nyx_assassin_burrow')
+    or bot:HasModifier('modifier_nyx_assassin_vendetta')
+    or not J.CanCastAbility(Burrow)
     then
         return BOT_ACTION_DESIRE_NONE
     end
 
     local nCarapaceRadius = Burrow:GetSpecialValueInt('carapace_radius')
+    if nCarapaceRadius <= 0 then nCarapaceRadius = 350 end
 
-    if J.IsInTeamFight(bot, 1200)
+    -- Late-game Aghanim's Scepter siege/defense/teamfight artillery:
+    -- Burrow for 40% damage reduction + +500 cast range + shorter CD Impale/Mindflare!
+    if (J.IsInTeamFight(bot, 1400) or J.IsDefending(bot) or J.IsPushing(bot))
+    and not J.IsRetreating(bot)
+    and J.GetHP(bot) >= 0.32
     then
-        local realEnemyCount = J.GetEnemiesNearLoc(bot:GetLocation(), nCarapaceRadius)
-
-        if realEnemyCount ~= nil and #realEnemyCount >= 2
-        then
+        local nearEnemies = J.GetNearbyHeroes(bot, 1150, true, BOT_MODE_NONE) or {}
+        local realEnemyCount = 0
+        for _, e in ipairs(nearEnemies) do
+            if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) then
+                realEnemyCount = realEnemyCount + 1
+            end
+        end
+        if realEnemyCount >= 2 then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+        local closeEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), nCarapaceRadius)
+        if closeEnemies ~= nil and #closeEnemies >= 1 and realEnemyCount >= 1 then
             return BOT_ACTION_DESIRE_HIGH
         end
     end
@@ -670,7 +677,7 @@ function X.ConsiderUnBurrow()
         return BOT_ACTION_DESIRE_NONE
     end
 
-    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1150, true, BOT_MODE_NONE)
+    local nEnemyHeroes = J.GetNearbyHeroes(bot, 1300, true, BOT_MODE_NONE)
     if #nEnemyHeroes < 1
     then
         return BOT_ACTION_DESIRE_HIGH
@@ -728,6 +735,19 @@ function X.ConsiderVendetta()
     and not J.IsRealInvisible(bot)
     then
         return BOT_ACTION_DESIRE_HIGH
+    end
+
+    -- Solo Pickoff / Assassin Core stealth entry: pop Vendetta proactively when approaching
+    -- enemy jungle patrol or isolated hunt target so we arrive stealthed for the 500-pure strike!
+    if Strategy.GetSoloPickoffOrder ~= nil and J.GetMP(bot) >= 0.28 then
+        local pickOrd = Strategy.GetSoloPickoffOrder(bot)
+        if pickOrd ~= nil and pickOrd.active and pickOrd.targetLoc ~= nil then
+            local dPick = GetUnitToLocationDistance(bot, pickOrd.targetLoc)
+            local ctrlP = Strategy.GetLocationControlInfo and Strategy.GetLocationControlInfo(bot:GetLocation()) or nil
+            if dPick <= 4400 or (ctrlP ~= nil and ctrlP.isEnemySide) then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        end
     end
 
     if J.IsGoingOnSomeone(bot)

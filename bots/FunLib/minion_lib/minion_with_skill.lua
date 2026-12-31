@@ -72,13 +72,18 @@ function X.Think(ownerBot, hMinionUnit)
 end
 
 function X.ConsiderUnitTarget(hMinionUnit, ability)
+	local targetTeam = ability.GetTargetTeam ~= nil and ability:GetTargetTeam() or 0
+	if bit.band(DOTA_UNIT_TARGET_TEAM_ENEMY or 2, targetTeam) == 0 then
+		return BOT_ACTION_DESIRE_NONE, nil
+	end
 	local nCastRange = ability:GetCastRange()
 
-	-- break linken
+	-- break linken / fallback offensive unit-target spell
 	for _, enemyHero in pairs(state.nEnemyHeroes) do
-		if  J.IsValidHero(enemyHero)
+		if J.IsValidHero(enemyHero)
+		and enemyHero:IsAlive()
+		and J.CanCastOnNonMagicImmune(enemyHero)
 		and J.IsInRange(hMinionUnit, enemyHero, nCastRange)
-		-- and (enemyHero:HasModifier('modifier_item_sphere_target') or enemyHero:HasModifier('modifier_mirror_shield_delay'))
 		then
 			return BOT_ACTION_DESIRE_HIGH, enemyHero, 'unit'
 		end

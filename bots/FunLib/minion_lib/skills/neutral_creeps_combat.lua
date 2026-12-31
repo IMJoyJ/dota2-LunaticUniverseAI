@@ -344,38 +344,53 @@ function M.Register(ConsiderSpellUsage, state)
         return BOT_ACTION_DESIRE_NONE, nil, ''
     end
 
-    -- War Stomp
+    -- War Stomp (stagger multi-Centaur stomps by 0.35s so 2+ Centaurs chain-stun cleanly without overlapping!)
     ConsiderSpellUsage['centaur_khan_war_stomp'] = function (hMinionUnit, ability)
         local bot = state.bot
         local botTarget = state.botTarget
         local nAllyHeroes = state.nAllyHeroes
         local nEnemyHeroes = state.nEnemyHeroes
         local nRadius = ability:GetSpecialValueInt('radius')
+        if nRadius <= 0 then nRadius = 250 end
+        local now = DotaTime()
 
-        if J.IsGoingOnSomeone(bot) then
-            if  J.IsValidTarget(botTarget)
-            and J.CanCastOnNonMagicImmune(botTarget)
-            and J.IsInRange(hMinionUnit, botTarget, nRadius)
-            and not J.IsDisabled(botTarget)
-            and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-            and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
-            and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-            then
+        local function CanChainStomp(en)
+            if not J.IsValidHero(en) or not J.CanCastOnNonMagicImmune(en) then return false end
+            if not J.IsInRange(hMinionUnit, en, nRadius - 15) then return false end
+            if (en._lastMinionStompAt or -99) > now - 0.35 then return false end
+            return true
+        end
+
+        -- 1. Top priority: interrupt channeling / ultimates immediately!
+        for _, enemyHero in pairs(nEnemyHeroes) do
+            if CanChainStomp(enemyHero) and (enemyHero:IsChanneling() or J.IsCastingUltimateAbility(enemyHero)) then
+                enemyHero._lastMinionStompAt = now
                 return BOT_ACTION_DESIRE_HIGH, nil, 'none'
             end
         end
 
-        if J.IsRetreating(bot) and not J.IsRealInvisible(bot) and bot:WasRecentlyDamagedByAnyHero(3.0) then
-            for _, enemy in pairs(nEnemyHeroes) do
-                if J.IsValidHero(enemy)
-                and J.CanCastOnNonMagicImmune(enemy)
-                and J.IsChasingTarget(enemy, bot)
-                and J.IsInRange(hMinionUnit, enemy, nRadius)
-                and not J.IsDisabled(enemy)
-                then
-                    return BOT_ACTION_DESIRE_HIGH, nil, 'none'
-                end
+        -- 2. Any non-disabled enemy hero in stomp radius during combat or multi-hero clump!
+        local unstunnedInRad = {}
+        for _, enemyHero in pairs(nEnemyHeroes) do
+            if CanChainStomp(enemyHero)
+            and not J.IsDisabled(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+            then
+                unstunnedInRad[#unstunnedInRad + 1] = enemyHero
             end
+        end
+
+        if #unstunnedInRad >= 2 then
+            for _, en in ipairs(unstunnedInRad) do en._lastMinionStompAt = now end
+            return BOT_ACTION_DESIRE_HIGH, nil, 'none'
+        end
+
+        if #unstunnedInRad >= 1 and (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200) or J.IsRetreating(bot)) then
+            unstunnedInRad[1]._lastMinionStompAt = now
+            return BOT_ACTION_DESIRE_HIGH, nil, 'none'
         end
 
         for _, allyHero in pairs(nAllyHeroes) do
@@ -385,20 +400,14 @@ function M.Register(ConsiderSpellUsage, state)
             and not allyHero:IsIllusion()
             then
                 local nAllyInRangeEnemy = allyHero:GetNearbyHeroes(1600, true, BOT_MODE_NONE)
-                if  J.IsValidHero(nAllyInRangeEnemy[1])
-                and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
-                and J.IsInRange(hMinionUnit, nAllyInRangeEnemy[1], nRadius)
+                if nAllyInRangeEnemy ~= nil and CanChainStomp(nAllyInRangeEnemy[1])
                 and J.IsChasingTarget(nAllyInRangeEnemy[1], allyHero)
                 and not J.IsDisabled(nAllyInRangeEnemy[1])
                 then
+                    nAllyInRangeEnemy[1]._lastMinionStompAt = now
                     return BOT_ACTION_DESIRE_HIGH, nil, 'none'
                 end
             end
-        end
-
-        local nInRangeEnemy = J.GetEnemiesNearLoc(hMinionUnit:GetLocation(), nRadius)
-        if #nInRangeEnemy >= 2 then
-            return BOT_ACTION_DESIRE_HIGH, nil, 'none'
         end
 
         return BOT_ACTION_DESIRE_NONE, nil, ''

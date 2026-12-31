@@ -420,24 +420,21 @@ function X.ConsiderEchoSlash()
     if J.IsLaning(bot)
     and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
     then
-        if hEnemyList[1] ~= nil and J.IsInRange(bot, hEnemyList[1], nDistance - 100)
-        and bot:IsFacingLocation(hEnemyList[1]:GetLocation(), 8)
-        and nManaAfter > 0.5
+        if hEnemyList[1] ~= nil and J.IsInRange(bot, hEnemyList[1], nDistance - 60)
+        and bot:IsFacingLocation(hEnemyList[1]:GetLocation(), 22)
+        and nManaAfter > 0.35
         then
             return BOT_ACTION_DESIRE_HIGH
         end
         local nCreeps = bot:GetNearbyCreeps(nDistance, true)
-        if nManaAfter > 0.35 then
+        if nManaAfter > 0.30 then
             for _, creep in pairs(nCreeps) do
                 if J.IsValid(creep)
                 and J.CanBeAttacked(creep)
-                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+                and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
                 and J.IsInRange(bot, creep, nDistance)
-                and bot:IsFacingLocation(creep:GetLocation(), 15)
+                and bot:IsFacingLocation(creep:GetLocation(), 25)
                 and J.CanKillTarget(creep, nDamage * nStrikeCount, DAMAGE_TYPE_PHYSICAL)
-                and J.IsValidHero(hEnemyList[1])
-                and not J.IsSuspiciousIllusion(hEnemyList[1])
-                and J.IsInRange(creep, hEnemyList[1], 550)
                 then
                     return BOT_ACTION_DESIRE_HIGH
                 end
@@ -446,10 +443,11 @@ function X.ConsiderEchoSlash()
         if J.IsValid(nCreeps[1])
         and J.CanBeAttacked(nCreeps[1])
         and not J.IsRunning(nCreeps[1])
+        and nManaAfter > 0.45
         then
             local nLocationAoE = bot:FindAoELocation(true, false, nCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
-            if nLocationAoE.count >= 5
-            and bot:IsFacingLocation(nLocationAoE.targetloc, 15)
+            if nLocationAoE.count >= 3
+            and bot:IsFacingLocation(nLocationAoE.targetloc, 25)
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -824,23 +822,24 @@ function X.ConsiderTalonToss()
 
     if J.IsLaning(bot)
 	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
-	and J.GetManaAfter(TalonToss:GetManaCost()) > 0.3
+	and J.GetManaAfter(TalonToss:GetManaCost()) > 0.28
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 		for _, creep in pairs(nEnemyLaneCreeps) do
 			if  J.IsValid(creep)
 			and J.CanBeAttacked(creep)
-			and not J.IsInRange(bot, creep, bot:GetAttackRange() * 2.5)
-			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
+			and not J.IsInRange(bot, creep, bot:GetAttackRange() * 2.0)
+			and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep) or J.IsKeyWordUnit('flagbearer', creep))
 			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PHYSICAL)
 			then
-				if J.IsValidHero(hEnemyList[1])
-				and not J.IsSuspiciousIllusion(hEnemyList[1])
-				and J.IsInRange(creep, hEnemyList[1], 550)
-				then
-                    return BOT_ACTION_DESIRE_HIGH, creep
-				end
+                return BOT_ACTION_DESIRE_HIGH, creep
 			end
+		end
+		if J.GetManaAfter(TalonToss:GetManaCost()) > 0.50 and J.IsValidHero(hEnemyList[1])
+		and J.CanBeAttacked(hEnemyList[1]) and not J.IsSuspiciousIllusion(hEnemyList[1])
+		and J.IsInRange(bot, hEnemyList[1], nCastRange) and not J.IsInRange(bot, hEnemyList[1], 450)
+		then
+			return BOT_ACTION_DESIRE_HIGH, hEnemyList[1]
 		end
 	end
 
@@ -980,11 +979,18 @@ function X.ConsiderSwitchDiscipline()
         end
     end
 
-    -- if J.IsLaning(bot) or J.IsPushing(bot) then
-    --     if bot.kez_mode == 'katana' then
-    --         return BOT_ACTION_DESIRE_HIGH
-    --     end
-    -- end
+    if J.IsLaning(bot) and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200)) then
+        local echoReady = EchoSlash ~= nil and not EchoSlash:IsNull() and EchoSlash:IsTrained() and EchoSlash:GetCooldownTimeRemaining() <= 0
+        local tossReady = TalonToss ~= nil and not TalonToss:IsNull() and TalonToss:IsTrained() and TalonToss:GetCooldownTimeRemaining() <= 0
+        if bot.kez_mode == 'katana' and tossReady and nMP > 0.48 then
+            local rangedOpp = J.IsValidHero(hEnemyList[1]) and not J.IsInRange(bot, hEnemyList[1], 450) and J.IsInRange(bot, hEnemyList[1], 1150)
+            if (not echoReady) or rangedOpp then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+        elseif bot.kez_mode == 'sai' and (not tossReady) and echoReady then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
     if J.IsFarming(bot)
     or J.IsDoingRoshan(bot)

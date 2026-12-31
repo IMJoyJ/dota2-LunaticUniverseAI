@@ -82,19 +82,19 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_boots",
     "item_magic_wand",
-    "item_kaya",
-    "item_dagon_2",
-    "item_travel_boots",
+    "item_arcane_boots",
+    "item_aether_lens",--
+    "item_glimmer_cape",--
     "item_aghanims_shard",
-    "item_cyclone",
+    "item_ultimate_scepter",--
+    "item_dagon",
+    "item_kaya_and_sange",--
     "item_octarine_core",--
     "item_dagon_5",--
-    "item_kaya_and_sange",--
-    "item_crellas_crozier",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_travel_boots",
     "item_travel_boots_2",--
-    "item_wind_waker",--
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -105,19 +105,19 @@ sRoleItemsBuyList['pos_2'] = {
     "item_bottle",
     "item_boots",
     "item_magic_wand",
-    "item_kaya",
-    "item_dagon_2",
-    "item_travel_boots",
-    "item_blink",--
+    "item_arcane_boots",
+    "item_aether_lens",--
+    "item_glimmer_cape",--
     "item_aghanims_shard",
-    "item_cyclone",
+    "item_ultimate_scepter",--
+    "item_dagon",
+    "item_kaya_and_sange",--
     "item_octarine_core",--
     "item_dagon_5",--
-    "item_kaya_and_sange",--
     "item_ultimate_scepter_2",
     "item_moon_shard",
+    "item_travel_boots",
     "item_travel_boots_2",--
-    "item_wind_waker",--
 }
 
 sRoleItemsBuyList['pos_3'] = {
@@ -147,8 +147,23 @@ X['sSellList'] = {
 	"item_glimmer_cape",
 	"item_magic_wand",
 
+	"item_ultimate_scepter",
+	"item_magic_wand",
+
+	"item_ultimate_scepter",
+	"item_bottle",
+
+	"item_dagon",
+	"item_bottle",
+
 	"item_consecrated_wraps",
 	"item_magic_wand",
+
+	"item_kaya_and_sange",
+	"item_arcane_boots",
+
+	"item_travel_boots",
+	"item_arcane_boots",
 
 	"item_travel_boots",
 	"item_bottle",

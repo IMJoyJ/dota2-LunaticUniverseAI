@@ -109,21 +109,24 @@ sRoleItemsBuyList['pos_2'] = {
 }
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
-    "item_kaya",
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_witch_blade",
+	"item_maelstrom",
 	"item_force_staff",
-	"item_kaya_and_sange",--
-    "item_dagon_2",
-	"item_rod_of_atos",
 	"item_aghanims_shard",
-	"item_dagon_5",--
+	"item_black_king_bar",--
 	"item_hurricane_pike",--
-	"item_shivas_guard",--
-	-- "item_sheepstick",--
-	"item_gungir",--
-	"item_moon_shard",
+	"item_devastator",--
+	"item_mjollnir",--
 	"item_ultimate_scepter",
+	"item_sheepstick",--
 	"item_ultimate_scepter_2",
+	"item_moon_shard",
+	"item_travel_boots",
 	"item_travel_boots_2",--
 }
 

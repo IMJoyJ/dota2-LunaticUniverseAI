@@ -23,15 +23,15 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-                        {2,1,2,1,2,6,2,3,3,3,6,3,1,1,6},--pos4
+                        {2,1,2,1,2,6,2,3,3,3,6,3,1,1,6},--pos3,4
                         {1,2,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos5
-                        {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos1,2,3
+                        {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos1,2
 }
 
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_4"
+if sRole == "pos_3" or sRole == "pos_4"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
@@ -46,49 +46,64 @@ end
 
 local sRoleItemsBuyList = {}
 
+-- Pos 1/2 Chen: physical + aura push core (NO Aghanim's Scepter — Scepter turns Hand of God
+-- into a channeled spell, shutting down right-click carry DPS in teamfights!).
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_double_branches",
     "item_faerie_fire",
 
-    "item_boots",
     "item_magic_wand",
-    "item_dagon_2",
-    "item_travel_boots",
+    "item_power_treads",
+    "item_ancient_janggo",
+    "item_vladmir",--
     "item_aghanims_shard",
-    "item_cyclone",
-    "item_ultimate_scepter",
-    "item_octarine_core",--
-    "item_dagon_5",--
-    "item_ultimate_scepter_2",
-    "item_shivas_guard",
-    "item_sheepstick",
-    "item_travel_boots_2",--
-    "item_wind_waker",--
+    "item_desolator",--
+    "item_black_king_bar",--
+    "item_assault",--
+    "item_boots_of_bearing",--
+    "item_sheepstick",--
+    "item_bloodthorn",--
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
 
+    "item_bottle",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_ancient_janggo",
+    "item_vladmir",--
+    "item_aghanims_shard",
+    "item_desolator",--
+    "item_black_king_bar",--
+    "item_assault",--
+    "item_boots_of_bearing",--
+    "item_sheepstick",--
+    "item_bloodthorn",--
+    "item_moon_shard",
+}
+
+-- Pos 3/4/5 Chen: aura/utility support build; Aghanim's Scepter channeled Hand of God grants
+-- massive team-wide debuff immunity (BKB) in mid/late teamfights!
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
-	"item_circlet",
-	"item_mantle",
 	"item_magic_stick",
-	"item_null_talisman",
+
 	"item_magic_wand",
-	"item_power_treads",
-	"item_rod_of_atos",
-	"item_gungir",--
+	"item_arcane_boots",
+	"item_mekansm",
+	"item_vladmir",--
 	"item_aghanims_shard",
-	"item_black_king_bar",--
-	"item_cyclone",
-	"item_shivas_guard",--
+	"item_guardian_greaves",--
+	"item_ultimate_scepter",--
+	"item_pipe",--
+	"item_lotus_orb",--
 	"item_sheepstick",--
-	"item_wind_waker",--
-	"item_travel_boots",
-	"item_travel_boots_2",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 }
@@ -103,6 +118,7 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
 	"item_guardian_greaves",--
+	"item_ultimate_scepter",--
 	"item_spirit_vessel",--
 	"item_pipe",--
 	"item_sheepstick",--
@@ -119,6 +135,7 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_glimmer_cape",--
 	"item_guardian_greaves",--
 	"item_aghanims_shard",
+	"item_ultimate_scepter",--
 	"item_solar_crest",--
 	"item_pipe",--
 	"item_spirit_vessel",--
@@ -130,6 +147,21 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
 	"item_pipe",
+	"item_magic_wand",
+
+	"item_desolator",
+	"item_bottle",
+
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_boots_of_bearing",
+	"item_power_treads",
+
+	"item_assault",
 	"item_magic_wand",
 
 	"item_shivas_guard",
@@ -287,25 +319,12 @@ function X.ConsiderPenitence()
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+            if J.IsChasingTarget(bot, botTarget)
+            or J.IsInRange(bot, botTarget, nAttackRange + 150)
+            or J.IsAttacking(bot)
+            or X.IsThereChenCreepAlive()
             then
-                if J.IsChasingTarget(bot, botTarget)
-                and bot:GetCurrentMovementSpeed() < botTarget:GetCurrentMovementSpeed()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, botTarget
-                end
-
-                nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1600)
-                if J.IsInRange(bot, botTarget, nAttackRange)
-                and J.IsAttacking(bot)
-                and J.GetHeroCountAttackingTarget(nInRangeAlly, botTarget) >= 2
-                then
-                    return BOT_ACTION_DESIRE_HIGH, botTarget
-                end
+                return BOT_ACTION_DESIRE_HIGH, botTarget
             end
 		end
 	end
@@ -448,96 +467,90 @@ function X.ConsiderHolyPersuasion()
 
     nChenCreeps = unitTable
 
-    if J.IsInTeamFight(bot, 1200)
+    -- Recall straggling creeps when pushing or entering a teamfight so the aura + stun army stays grouped!
+    if (J.IsInTeamFight(bot, 1200) or J.IsPushing(bot))
     and not bot:WasRecentlyDamagedByAnyHero(1.0)
     then
-        local totDist = 0
-        local nValidCreeps = 0
-
+        local farCreeps = 0
         for _, creep in pairs(nChenCreeps)
         do
-            if J.IsValid(creep)
-            then
-                nValidCreeps = nValidCreeps + 1
-                local dist = GetUnitToUnitDistance(bot, creep)
-                if dist > 1600
-                then
-                    totDist = totDist + dist
-                end
+            if J.IsValid(creep) and GetUnitToUnitDistance(bot, creep) > 1350 then
+                farCreeps = farCreeps + 1
             end
         end
-
-        if nValidCreeps > 0
-        and (totDist / nValidCreeps) > 1600
-        then
+        if farCreeps >= 1 then
             return BOT_ACTION_DESIRE_HIGH, bot
         end
     end
 
-    local nGoodCreep = {
-        "npc_dota_neutral_alpha_wolf",
-        "npc_dota_neutral_centaur_khan",
-        "npc_dota_neutral_polar_furbolg_ursa_warrior",
-        "npc_dota_neutral_dark_troll_warlord",
-        "npc_dota_neutral_satyr_hellcaller",
-        "npc_dota_neutral_enraged_wildkin",
-        "npc_dota_neutral_warpine_raider",
+    -- Mid/late-game ideal Chen army composition:
+    --   * Exactly 1 Alpha Wolf (+30% damage aura — non-stacking)
+    --   * Exactly 1 Ancient Granite Golem (+15% max HP aura once Shard unlocked — non-stacking)
+    --   * Multiple Centaur Khans (chain AoE War Stomp control!) + Dark Troll Warlord / Hellbear / Wildkin / Black Dragon
+    local hasShard = J.HasAghanimsShard(bot)
+    local wolfCount, graniteCount, centaurCount, lowTierCount = 0, 0, 0, 0
+    local ELITE_CREEPS = {
+        npc_dota_neutral_alpha_wolf = true,
+        npc_dota_neutral_centaur_khan = true,
+        npc_dota_neutral_granite_golem = true,
+        npc_dota_neutral_black_dragon = true,
+        npc_dota_neutral_big_thunder_lizard = true,
+        npc_dota_neutral_polar_furbolg_ursa_warrior = true,
+        npc_dota_neutral_dark_troll_warlord = true,
+        npc_dota_neutral_satyr_hellcaller = true,
+        npc_dota_neutral_enraged_wildkin = true,
+        npc_dota_neutral_warpine_raider = true,
     }
+    for _, creep in pairs(nChenCreeps) do
+        local cn = creep:GetUnitName()
+        if cn == "npc_dota_neutral_alpha_wolf" then wolfCount = wolfCount + 1
+        elseif cn == "npc_dota_neutral_granite_golem" then graniteCount = graniteCount + 1
+        elseif cn == "npc_dota_neutral_centaur_khan" then centaurCount = centaurCount + 1
+        elseif not ELITE_CREEPS[cn] then lowTierCount = lowTierCount + 1 end
+    end
 
-    if nMaxLevel < 5
-    then
-        if nChenCreeps ~= nil and #nChenCreeps < nMaxUnit
-        then
-            for _, creep in pairs(nNeutralCreeps)
-            do
-                if J.IsValid(creep)
-                and creep:GetLevel() <= nMaxLevel
-                and not creep:IsAncientCreep()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, creep
+    local underCap = (#nChenCreeps < nMaxUnit)
+    local canUpgradeReplace = (not underCap) and (lowTierCount >= 1) and (not J.IsRetreating(bot))
+
+    -- Score every eligible neutral in cast range (allows upgrading low-tier filler creeps into Wolf / Granite / Centaurs!)
+    local bestCreep = nil
+    local bestScore = -1
+    for _, creep in pairs(nNeutralCreeps) do
+        if J.IsValid(creep) and creep:GetLevel() <= nMaxLevel and (not creep:IsAncientCreep() or hasShard) then
+            local cn = creep:GetUnitName()
+            local sc = 0
+            if cn == "npc_dota_neutral_granite_golem" and hasShard and graniteCount == 0 then
+                sc = 120 -- top priority: +15% max HP team aura
+            elseif cn == "npc_dota_neutral_alpha_wolf" and wolfCount == 0 then
+                sc = 115 -- top priority: +30% damage team aura (1x only)
+            elseif cn == "npc_dota_neutral_centaur_khan" then
+                sc = (centaurCount < 2) and 105 or 95 -- stack multiple Centaur Khans for chain stuns!
+            elseif cn == "npc_dota_neutral_black_dragon" or cn == "npc_dota_neutral_big_thunder_lizard" then
+                sc = 90
+            elseif cn == "npc_dota_neutral_dark_troll_warlord" or cn == "npc_dota_neutral_polar_furbolg_ursa_warrior" then
+                sc = 82
+            elseif cn == "npc_dota_neutral_satyr_hellcaller" or cn == "npc_dota_neutral_enraged_wildkin" or cn == "npc_dota_neutral_warpine_raider" then
+                sc = 72
+            elseif cn == "npc_dota_neutral_alpha_wolf" and wolfCount >= 1 then
+                sc = underCap and 20 or -1 -- never waste a slot on duplicate wolf aura
+            elseif cn == "npc_dota_neutral_granite_golem" and graniteCount >= 1 then
+                sc = underCap and 30 or -1
+            elseif underCap and not J.IsRetreating(bot) then
+                sc = 10 + math.min(40, (creep:GetHealth() or 0) / 30)
+            end
+
+            -- Only replace an existing creep when we have low-tier filler and found a true Wolf/Granite/Centaur upgrade
+            if (underCap and sc > 0) or (canUpgradeReplace and sc >= 95) then
+                if sc > bestScore then
+                    bestScore = sc
+                    bestCreep = creep
                 end
             end
         end
-    else
-        if nChenCreeps ~= nil and #nChenCreeps < nMaxUnit
-        then
-            for _, creep in pairs(nNeutralCreeps)
-            do
-                if J.IsValid(creep)
-                and creep:GetLevel() <= nMaxLevel
-                then
-                    for _, gCreep in pairs(nGoodCreep)
-                    do
-                        if creep:GetUnitName() == gCreep
-                        then
-                            return BOT_ACTION_DESIRE_HIGH, creep
-                        end
-                    end
-                end
-            end
+    end
 
-            -- Fallback when farming: convert highest-HP eligible non-ancient neutral for instant camp clear
-            if J.IsFarming(bot)
-            then
-                local bestCreep = nil
-                local bestHP = 0
-                for _, creep in pairs(nNeutralCreeps)
-                do
-                    if J.IsValid(creep)
-                    and creep:GetLevel() <= nMaxLevel
-                    and not creep:IsAncientCreep()
-                    and creep:GetHealth() > bestHP
-                    then
-                        bestHP = creep:GetHealth()
-                        bestCreep = creep
-                    end
-                end
-                if bestCreep ~= nil
-                then
-                    return BOT_ACTION_DESIRE_HIGH, bestCreep
-                end
-            end
-        end
+    if bestCreep ~= nil then
+        return BOT_ACTION_DESIRE_HIGH, bestCreep
     end
 
 	return BOT_ACTION_DESIRE_NONE, nil
@@ -665,25 +678,43 @@ function X.ConsiderHandOfGod()
 		return BOT_ACTION_DESIRE_NONE
 	end
 
+    local bHasScepter = bot:HasScepter()
+    local bSupportScepter = bHasScepter and (sRole == "pos_3" or sRole == "pos_4" or sRole == "pos_5")
     local nTeamFightLocation = J.GetTeamFightLocation(bot)
 
     if nTeamFightLocation ~= nil
     then
         local nAllyList = J.GetAlliesNearLoc(nTeamFightLocation, 1600)
+        local nThreatenedCores = 0
+        local nFightingAllies = 0
 
         for _, allyHero in pairs(nAllyList)
         do
             if J.IsValidHero(allyHero)
-            and J.IsCore(allyHero)
-            and J.GetHP(allyHero) < 0.5
             and not allyHero:IsIllusion()
             and not allyHero:IsAttackImmune()
 			and not allyHero:IsInvulnerable()
             and not allyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             and not allyHero:HasModifier('modifier_oracle_false_promise_timer')
             then
-                return BOT_ACTION_DESIRE_HIGH
+                local hp = J.GetHP(allyHero)
+                if allyHero:WasRecentlyDamagedByAnyHero(2.5) then
+                    nFightingAllies = nFightingAllies + 1
+                end
+                if J.IsCore(allyHero) and hp < (bSupportScepter and 0.68 or 0.50) then
+                    nThreatenedCores = nThreatenedCores + 1
+                end
+                if (J.IsCore(allyHero) and hp < 0.50)
+                or (bSupportScepter and hp < 0.55 and allyHero:WasRecentlyDamagedByAnyHero(2.0))
+                then
+                    return BOT_ACTION_DESIRE_HIGH
+                end
             end
+        end
+
+        -- Pos 3/4/5 Aghanim's Scepter: channel Hand of God proactively for team-wide BKB!
+        if bSupportScepter and (nFightingAllies >= 2 or nThreatenedCores >= 1) then
+            return BOT_ACTION_DESIRE_HIGH
         end
     end
 
