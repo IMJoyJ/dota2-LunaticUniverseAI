@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------------------------------------
---- Open Hyper AI (OHA) — Bex & Bogg (npc_dota_hero_bex)
+--- Lunatic Universe AI (LUA) — Bex & Bogg (npc_dota_hero_bex)
 --- Patch 7.42a: Verified against local pak01_dir.vpk & server.dll
 ---
 --- Hero Summary:

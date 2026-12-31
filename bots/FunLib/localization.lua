@@ -8,7 +8,7 @@ local LanguageCode = 'en'
 local Localization = {
     en = {
         welcome_msgs = {
-            "Welcome to Open Hyper AI (OHA): ",
+            "Welcome to Lunatic Universe AI (LUA): ",
             "You can select the heroes for bots to pick, e.g. 10 same heroes or your dream teams, or change their names. Just customize bots in the Customize/general file.",
             "If you feel bots are weak, try enabling the enhanced Fretbots mode to make the game a lot more challenging. Check Workshop page for details.",
             "You can type `!pos X` to swap position with a bot. For example, type: `!pos 2` to go mid lane. Type `!3pos 5` to ask the 3rd bot on the team to play position 5.",
@@ -50,10 +50,10 @@ local Localization = {
             {"#F39C12", "* If difficulty >= 5, when a player kills a bot, the killer receives a reduction in gold. The assisting players receive a smaller gold reduction. Bots also provide less exp on death."},
             {"#7FB3D5", "* The higher the difficulty you vote, the more bonus the bots will get which can make the game more challenging." },
             {"#E74C3C", "* High difficulty can be overwhelming or even frustrating, please choose the right difficulty for you and your team." },
-            {"#D4AC0D", "* Bot link for any feedback: https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298 . Kudos and thanks all for sharing your ideas." },
+            {"#D4AC0D", "* Project repo & feedback: https://github.com/IMJoyJ/dota2-LunaticUniverseAI . Kudos and thanks all for sharing your ideas." },
             {"#839192", "* You can use simple commands like `-info` to view difficulty info, or `-getroles`, or other interesting commands - check script's Workshop page for details." },
         },
-        newer_version = "New version of the script is available! Feel free to update the script Open Hyper AI (OHA), or check the Workshop page if you need help.",
+        newer_version = "New version of the script is available! Feel free to update Lunatic Universe AI (LUA), or check the GitHub repository if you need help.",
         fret_diff_open = "Difficulty voting is now open! Default difficulty is: ",
         fret_diff_vote_hint = 'Enter a number (0 to %d) in chat to vote.',
         fret_ally_scale_open = 'Now vote for the bonus scale for ally bots in your team comparing to the other side. The default scale is: ',
@@ -179,7 +179,7 @@ local Localization = {
     },
     zh = {
         welcome_msgs = {
-            "欢迎来到 Open Hyper AI (OHA)：",
+            "欢迎来到狂月宇宙 AI — Lunatic Universe AI (LUA)：",
             "你可以自定义机器人要选择的英雄，例如 10 个相同的英雄或别的梦幻队伍，或者更改他们的名字。只需修改 Customize/general 文件",
             "如果你觉得机器人太弱，可以尝试启用增强的 Fretbots 模式，让游戏更加具有挑战性。详情请查看创意工坊页面",
             "你可以输入 `!pos X` 与机器人交换位置。例如，输入：`!pos 2` 来走中路。输入 `!3pos 5` 让队伍中的第3个机器人玩5号位。",
@@ -229,10 +229,10 @@ local Localization = {
             {"#F39C12", "* 如果难度 >= 5，当玩家击杀机器人时，击杀者的金币会减少，协助击杀的玩家获得较少的金币减免。机器人死亡后也会提供更少的经验值"},
             {"#7FB3D5", "* 难度越高，机器人获得的奖励越多，这会让游戏更具挑战性"},
             {"#E74C3C", "* 高难度可能会让人感到有压力甚至沮丧，请为你和你的团队选择合适的难度来获得最好的娱乐需求"},
-            {"#D4AC0D", "* 机器人反馈链接： https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298 。感谢大家分享你们的想法"},
+            {"#D4AC0D", "* 项目仓库与反馈链接： https://github.com/IMJoyJ/dota2-LunaticUniverseAI 。感谢大家分享你们的想法"},
             {"#839192", "* 你可以使用简单命令如 `-info` 查看难度信息，或使用 `-getroles` 及其他有趣的命令 - 查看脚本的创意工坊页面获取详情"}
         },
-        newer_version = "有新版本可用！欢迎更新脚本 Open Hyper AI (OHA) ，或者访问创意工坊页面获取帮助。",
+        newer_version = "有新版本可用！欢迎更新脚本 Lunatic Universe AI (LUA)，或访问项目仓库获取帮助。",
         fret_diff_open = "难度投票现已开放！默认难度为：",
         fret_diff_vote_hint = "在聊天中输入一个数字（0 到 %d）进行投票。",
         fret_ally_scale_open = "现在，为你队伍中盟友机器人的奖励比例投票，相对于另一方。默认比例为：",
@@ -357,7 +357,7 @@ local Localization = {
     },
     ru = {
         welcome_msgs = {
-            "Добро пожаловать в Open Hyper AI (OHA):",
+            "Добро пожаловать в Lunatic Universe AI (LUA):",
             "Вы можете выбрать героев для ботов, например 10 одинаковых героев, свою команду мечты или просто изменить им имена. Настройки находятся в файле Customize/general.",
             "Если боты кажутся слишком слабыми, включите усиленный режим FretBots: он делает матч заметно сложнее. Подробности есть на странице Workshop.",
             "Можно написать `!pos X`, чтобы поменяться позицией с ботом. Например: `!pos 2` - пойти в мид. `!3pos 5` попросит третьего бота в команде играть на пятой позиции.",
@@ -425,10 +425,10 @@ local Localization = {
             {"#F39C12", "* При сложности >= 5 за убийство бота игрок получает штраф к золоту, а ассистенты - меньший штраф. Боты также дают меньше опыта после смерти."},
             {"#7FB3D5", "* Чем выше выбранная сложность, тем больше бонусов получают боты и тем напряженнее становится матч."},
             {"#E74C3C", "* Высокая сложность может быть жесткой и раздражающей. Выбирайте уровень, который подходит вам и команде."},
-            {"#D4AC0D", "* Обратная связь: https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298 . Спасибо всем за идеи и поддержку."},
+            {"#D4AC0D", "* Обратная связь и репозиторий: https://github.com/IMJoyJ/dota2-LunaticUniverseAI . Спасибо всем за идеи и поддержку."},
             {"#839192", "* Команды вроде `-info` показывают информацию о сложности. `-getroles` и другие команды описаны на странице Workshop."}
         },
-        newer_version = "Доступна новая версия скрипта! Обновите Open Hyper AI (OHA) или загляните на страницу Workshop, если нужна помощь.",
+        newer_version = "Доступна новая версия скрипта! Обновите Lunatic Universe AI (LUA) или загляните в репозиторий GitHub, если нужна помощь.",
         fret_diff_open = "Открыто голосование за сложность. Сложность по умолчанию: ",
         fret_diff_vote_hint = "Введите число от 0 до %d в чат, чтобы проголосовать.",
         fret_ally_scale_open = "Теперь голосуем за масштаб бонусов союзных ботов относительно вражеских ботов. Значение по умолчанию: ",
@@ -554,7 +554,7 @@ local Localization = {
     },
     ja = {
         welcome_msgs = {
-            "Open Hyper AI (OHA)へようこそ：",
+            "Lunatic Universe AI (LUA) へようこそ：",
             "ボットが選ぶヒーローを選択したり（例: 10人の同じヒーローや夢のチーム）、名前を変更したりできます。Customize/general ファイルを編集するだけです。",
             "もしボットが弱いと感じる場合は、強化された Fretbots モードを有効にして、より挑戦的なゲームをお楽しみください。詳細はワークショップページをご覧ください。",
             "`!pos X` を入力してボットとポジションを交換できます。例えば、`!pos 2` を入力するとミッドレーンに行きます。`!3pos 5` を入力すると、チームの3番目のボットにポジション5をプレイさせます。",
@@ -596,10 +596,10 @@ local Localization = {
             {"#F39C12", "* 難易度 >= 5 の場合、プレイヤーがボットを倒すと、倒したプレイヤーのゴールドが減少します。協力したプレイヤーも少しゴールドが減少します。ボットは死亡時に得られる経験値も減少します。"},
             {"#7FB3D5", "* 投票する難易度が高いほど、ボットが受けるボーナスが増え、ゲームがより挑戦的になります。"},
             {"#E74C3C", "* 高難易度は圧倒的またはストレスを感じる場合があります。自分とチームに適した難易度を選んでください。"},
-            {"#D4AC0D", "* フィードバック用リンク:  https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298 。アイデアを共有してくれた皆さん、感謝します。"},
+            {"#D4AC0D", "* フィードバック・リポジトリ: https://github.com/IMJoyJ/dota2-LunaticUniverseAI 。アイデアを共有してくれた皆さん、感謝します。"},
             {"#839192", "* `-info` のような簡単なコマンドで難易度情報を表示したり、`-getroles` や他の興味深いコマンドを使用できます - 詳細はスクリプトのワークショップページをご覧ください。"}
         },
-        newer_version = "スクリプトの新しいバージョンが利用可能です！Open Hyper AI (OHA) を再購読してスクリプトを更新するか、ヘルプが必要な場合は Workshop ページを確認してください。",
+        newer_version = "スクリプトの新しいバージョンが利用可能です！Lunatic Universe AI (LUA) を更新するか、ヘルプが必要な場合は GitHub リポジトリを確認してください。",
         fret_diff_open = "難易度投票が開始されました！デフォルトの難易度は：",
         fret_diff_vote_hint = "チャットで数字（0 ～ %d）を入力して投票してください。",
         fret_ally_scale_open = "自チームの味方ボットのボーナススケールを他チームと比較して投票してください。デフォルトのスケールは：",

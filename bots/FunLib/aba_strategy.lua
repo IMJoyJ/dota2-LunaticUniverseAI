@@ -1,6 +1,6 @@
 -- ============================================================================
 -- aba_strategy.lua
--- Shared team-level macro & combat decision engine for Open Hyper AI:
+-- Shared team-level macro & combat decision engine for Lunatic Universe AI (LUA):
 --   1. Live ally/enemy net worth & remaining respawn tracker (Bot VM legal)
 --   2. Unified combat power model (NW + Level + HP + Numbers chain-CC + Tower)
 --   3. Push timeline (14m T1 / 20m T2; Turbo 10m / 14m) & Razed-lane tracking

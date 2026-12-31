@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-This is **dota2bot-OpenHyperAI** -- Lua/TypeScript bot scripts for Dota 2 custom lobbies, supporting **Patch 7.42a** and **128 heroes**.
+This is **Lunatic Universe AI (LUA)** (`dota2-LunaticUniverseAI`) -- GPLv3-licensed 100%-Lua/TypeScript macro-driven bot scripts for Dota 2 custom lobbies, supporting **Patch 7.42+** and **128 heroes**.
 
 ## Key Documentation
 

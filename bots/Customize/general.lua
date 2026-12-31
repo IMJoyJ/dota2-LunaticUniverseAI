@@ -1,19 +1,18 @@
 --[[
-This is a place for you to customize the Open Hyper AI bots.
+This is a place for you to customize the Lunatic Universe AI (LUA) bots.
 
-1. When modiftying this file, be VERY careful to the spelling, punctuation and variable names - it's very easy to cause 
+1. When modifying this file, be VERY careful with the spelling, punctuation and variable names - it's very easy to cause
    syntax errors and mess up the entire logic for all bots, and could be hard for you to debug.
-2. In the case you saw the bots having some random names or picks (heroes not what you have set or without "OHA" name suffix), 
-   that means you had made some mistakes/errors while modifying this file. 
-3. In any case this file got messed up and caused the bots to malfunction, you can try to restore the file. Either you have a 
-   copy to replace, or resubscribe the script, or download from github.
-4. To avoid these customize files from getting overridden by workshop updates, you can copy 
+2. In the case you saw the bots having some random names or picks (heroes not what you have set or without "LUA" name suffix),
+   that means you had made some mistakes/errors while modifying this file.
+3. In any case this file got messed up and caused the bots to malfunction, you can try to restore the file. Either you have a
+   copy to replace, or download a fresh copy from GitHub.
+4. To avoid these customize files from getting overridden by updates, you can copy
    the entire Customize folder to under: <Steam\steamapps\common\dota 2 beta\game\dota\scripts\vscripts\game>
    and then modify the settings in <Steam\steamapps\common\dota 2 beta\game\dota\scripts\vscripts\game\Customize> directory.
 5. Note there is a list of known to-be-improved (aka weak) heroes, check out [Appendix - 2] on the bottom of this file.
 
-- Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298
-- Github: https://github.com/forest0xia/dota2bot-OpenHyperAI
+- GitHub: https://github.com/IMJoyJ/dota2-LunaticUniverseAI
 --]]
 
 

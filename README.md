@@ -1,10 +1,10 @@
-# Open Hyper AI (OHA) - Dota 2 Bot Scripts
+# Lunatic Universe AI (LUA) — Dota 2 Bot Scripts
 
-**The most feature-rich custom bot script for Dota 2.** Play against bots that actually fight, farm, push, and use items intelligently.
+**100%-Lua, fair-vision, macro-driven custom bot AI for Dota 2 (Patch 7.42+).** Play with and against bots that lane, pull/stack, control runes, rotate, split-push, contest Roshan & Tormentor, and siege High Ground on pure strategy — zero map-hack or economy cheats.
 
-> **To play:** Create a **Custom Lobby** and select **Local Host** as the server location. Bots should have names ending with **".OHA"** when installed correctly.
+> **To play:** Create a **Custom Lobby** and select **Local Host** as the server location. Bots should have names ending with **".LUA"** when installed correctly.
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298) | [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI) | [Feature Requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
+[GitHub](https://github.com/IMJoyJ/dota2-LunaticUniverseAI) | [Issues](https://github.com/IMJoyJ/dota2-LunaticUniverseAI/issues) | [License: GPL-3.0-or-later](LICENSE) | [Upstream Credits](NOTICE)
 
 ![Screenshot](asset/images/steam-profile-screenshot.jpg)
 
@@ -25,11 +25,11 @@
 
 ## Quick Start
 
-1. Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3246316298)
-2. Create a **Custom Lobby** with **Local Host** server
-3. Start the game - bots auto-pick and play
-
-For **FretBots mode** (harder bots, neutral items, chatbot): [Manual installation guide](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/68)
+1. Clone this repository (or download a release) and link its `bots/` folder to:
+   `<Steam>/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/bots`
+   (see [Install-to-vscript/README.md](bots/Install-to-vscript/README.md) for Windows/macOS/Linux symlink commands).
+2. Create a **Custom Lobby** with **Local Host** server and select **Local Dev Script** for Radiant/Dire bots.
+3. Start the game — bots auto-pick and play with `.LUA` name suffixes.
 
 ---
 
@@ -158,54 +158,27 @@ root: <Steam/steamapps/common/dota 2 beta/game/dota/scripts/vscripts>
 
 ## Contribute
 
-- Contributions welcome on [GitHub](https://github.com/forest0xia/dota2bot-OpenHyperAI)
-- Custom item/skill builds don't need PRs - just tweak locally
-- Future development is in **TypeScript** for better maintainability
-- [Open feature requests](https://github.com/forest0xia/dota2bot-OpenHyperAI/issues?q=is%3Aissue+is%3Aopen+%5BFeature+request%5D)
+- Contributions and bug reports are welcome on [GitHub](https://github.com/IMJoyJ/dota2-LunaticUniverseAI)
+- Custom item/skill builds don't need PRs — just tweak locally under `game/Customize/`
+- Core regression & static verification gates: `node tests/desire_regression/check_lua51.mjs` and `node tests/desire_regression/run.mjs`
 
 ---
 
-## What's Next
+## License
 
-- Current bot playstyle is limited by Valve's API. **We need ML/LLM bots like OpenAI Five!**
-- Planned improvements:
-  - Smarter laning, pushing, ganking
-  - Stronger spell casting (Invoker, Rubick, Morphling, etc.)
-  - Better support for bugged heroes (Dark Willow, IO, Lone Druid, Muerta, etc.)
-  - Full game mode support + ongoing patch fixes
-- [Feedback to Valve Dota2 bot team](https://www.reddit.com/r/DotA2/comments/1ezxpav/)
-
----
-
-## Useful Resources
-
-| Resource | Description |
-|---|---|
-| [Dota2 AI Development Tutorial](https://www.adamqqq.com/ai/dota2-ai-devlopment-tutorial.html) | Comprehensive guide by adamqqq |
-| [Valve Bot Scripting Intro](https://developer.valvesoftware.com/wiki/Dota_Bot_Scripting) | Official Valve documentation |
-| [Lua Bot APIs (moddota)](https://docs.moddota.com/lua_bots/) | Community API docs |
-| [Liquipedia Cheats (Internal Names)](https://liquipedia.net/dota2/Cheats) | Item/hero/ability code names |
-| [npc_abilities.txt](https://raw.githubusercontent.com/dotabuff/d2vpk/master/dota_pak01/scripts/npc/npc_abilities.txt) | Ability metadata |
-| [Enums & APIs (moddota)](https://moddota.com/api/#!/vscripts/dotaunitorder_t) | Enum reference |
-| [Modifier Names](https://developer.valvesoftware.com/wiki/Dota_2_Workshop_Tools/Scripting/Built-In_Modifier_Names) | Buff/debuff modifier names |
-
----
-
-## Support
-
-- Contribute on GitHub
-- Or [buy me a coffee](https://github.com/forest0xia/dota2bot-OpenHyperAI/discussions/74)
+**Lunatic Universe AI (LUA)** is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ---
 
 ## Credits
 
-Built on top of Valve's default bots + contributions from many talented authors:
+Originally forked from [Open Hyper AI (OHA)](https://github.com/forest0xia/dota2bot-OpenHyperAI) (MIT, Copyright 2024 Mingyou Xia), built on top of Valve's default bots and contributions from many talented authors:
 
+- Open Hyper AI ([forest0xia](https://github.com/forest0xia/dota2bot-OpenHyperAI))
 - New Beginner AI ([dota2jmz@163.com](mailto:dota2jmz@163.com))
 - Tinkering About ([ryndrb](https://github.com/ryndrb/dota2bot))
 - Ranked Matchmaking AI ([adamqqq](https://github.com/adamqqqplay/dota2ai))
 - fretbots ([fretmute](https://github.com/fretmute/fretbots))
 - BOT Experiment (Furiospuppy)
 - ExtremePush ([insraq](https://github.com/insraq/dota2bots))
-- And all other contributors who made bot games better
+- And all other contributors who made Dota 2 bot games better

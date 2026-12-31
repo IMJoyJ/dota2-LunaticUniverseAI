@@ -1,8 +1,22 @@
-## Quick Install Scripts
+## Installing Lunatic Universe AI (LUA) to `scripts/vscripts/bots`
 
-These scripts create a symbolic link from the Steam Workshop download folder to the Dota 2 vscripts/bots folder. This lets the bot scripts load correctly in Custom Lobbies with **Local Host** server.
+Link this repository's `bots/` directory into Dota 2's `scripts/vscripts/bots` folder so custom lobbies with **Local Host** server load **Lunatic Universe AI (LUA)** directly:
 
-### Available Scripts
+### Windows (PowerShell / CMD)
+```cmd
+mklink /J "C:\Program Files (x86)\Steam\steamapps\common\dota 2 beta\game\dota\scripts\vscripts\bots" "<path-to-dota2-LunaticUniverseAI>\bots"
+```
+
+### macOS / Linux
+```bash
+ln -s "<path-to-dota2-LunaticUniverseAI>/bots" "<Steam>/steamapps/common/dota 2 beta/game/dota/scripts/vscripts/bots"
+```
+
+> Legacy Workshop helper scripts (`quick-install-oha-*`) are retained for reference if adapting a future Steam Workshop release. For full setup instructions and issues, visit https://github.com/IMJoyJ/dota2-LunaticUniverseAI.
+
+---
+
+### Legacy Quick Install Scripts (Reference)
 
 | File                         | OS      | Language |
 | ---------------------------- | ------- | -------- |

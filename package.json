@@ -1,9 +1,10 @@
 {
-    "name": "open-hyper-ai",
-    "version": "0.0.1",
-    "repository": "https://github.com/forest0xia/dota2bot-OpenHyperAI",
-    "author": "",
-    "license": "MIT",
+    "name": "lunatic-universe-ai",
+    "version": "1.0.0",
+    "description": "Lunatic Universe AI (LUA) — 100%-Lua macro-driven Dota 2 bot scripts for Patch 7.42+",
+    "repository": "https://github.com/IMJoyJ/dota2-LunaticUniverseAI",
+    "author": "IMJoyJ",
+    "license": "GPL-3.0-or-later",
     "devDependencies": {
         "@types/cheerio": "^0.22.35",
         "@types/node": "^22.10.3",

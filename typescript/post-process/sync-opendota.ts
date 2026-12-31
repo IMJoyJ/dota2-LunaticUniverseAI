@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const HEADERS = { "User-Agent": "OpenHyperAI-BotDataSync/2.0" };
+const HEADERS = { "User-Agent": "LunaticUniverseAI-BotDataSync/2.0" };
 const NUM_CHUNKS = Number(process.env.OPENDOTA_CHUNKS || "20");
 const CHUNK_SPAN = 200_000;
 const PRIOR_VS = 80.0;

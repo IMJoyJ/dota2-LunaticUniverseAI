@@ -1,6 +1,6 @@
 # Macro Strategy Decisions, Invariants & Pitfall Ledger
 
-This document is the **persistent engineering ledger** for macro strategy, mode coordination, economy, and combat invariants in `dota2bot-OpenHyperAI` (Patch 7.42, 100%-Lua mode stack).
+This document is the **persistent engineering ledger** for macro strategy, mode coordination, economy, and combat invariants in **Lunatic Universe AI (LUA)** (`dota2-LunaticUniverseAI`, Patch 7.42+, 100%-Lua mode stack).
 
 **Mandatory workflow rule**:
 - Before editing ANY threshold, spatial boundary, or mode handoff in `bots/FunLib/` or `typescript/bots/FunLib/`, **check this ledger first** to verify you are not re-introducing a previously fixed regression or creating a duplicate local rule instead of calling the single source of truth (SSOT).
