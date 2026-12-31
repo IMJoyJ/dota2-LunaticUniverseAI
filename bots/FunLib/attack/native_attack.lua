@@ -182,9 +182,10 @@ local function IsUnderDangerousEnemyTower(bot, target, ctx)
 	if tLoc == nil then return false end
 	-- Check where WE must stand to attack (ranged heroes shooting from outside tower range stay safe!)
 	local attackPos = ComputeAttackStandPos(ctx.botLocation, tLoc, ctx.botRawRange)
-	-- SSOT HG & Alive-T2 Depth Guard (Invariant I-3): NEVER cross Barracks Line or dive behind alive T2s into T3 pocket!
+	-- SSOT HG & Alive-T2 Depth Guard (Invariant I-3): NEVER cross Barracks Line or dive behind alive T2s!
 	if Strategy.IsPastEnemyBarracksLine(attackPos) then return true end
 	local tHp = J.GetHP(target)
+	if not ctx.bLaning and Strategy.IsBehindAlivePushT2 ~= nil and Strategy.IsBehindAlivePushT2(attackPos, tHp) then return true end
 	if ctx.bLaning and ctx.botLevel < 6 and ctx.enemyAncient ~= nil and tHp >= 0.18 then
 		local eaL = ctx.enemyAncient:GetLocation()
 		for i = 1, #ctx.enemyTowersNear do
@@ -962,7 +963,7 @@ function M.Think(bot, state)
 		local moveLoc = GetChaseInterceptLoc(target, state)
 		if moveLoc == nil then return end
 		local ourAncLoc = GetAncient(GetTeam()):GetLocation()
-		if Strategy.IsPastEnemyBarracksLine(moveLoc) then bot:Action_MoveToLocation(J.VectorTowards(ctx.botLocation, ourAncLoc, 600)); return end
+		if Strategy.IsPastEnemyBarracksLine(moveLoc) or (not ctx.bLaning and Strategy.IsBehindAlivePushT2 ~= nil and Strategy.IsBehindAlivePushT2(moveLoc, J.GetHP(target))) then bot:Action_MoveToLocation(J.VectorTowards(ctx.botLocation, ourAncLoc, 600)); return end
 		local myAncD, moveAncD = J.GetDistance(ctx.botLocation, ourAncLoc), J.GetDistance(moveLoc, ourAncLoc)
 		local dropOffHG = (Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, moveLoc))
 			or (myAncD <= 2850 and moveAncD > myAncD + 80 and #ctx.alliesWithin2000 < #ctx.enemyHeroes)

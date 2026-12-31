@@ -341,7 +341,10 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 		item_pipe             = { key = 'pipe',    members = { 'item_pipe' },                             fallbacks = { 'item_glimmer_cape', 'item_lotus_orb', 'item_force_staff' } },
 		item_crimson_guard    = { key = 'crimson', members = { 'item_crimson_guard' },                    fallbacks = { 'item_lotus_orb', 'item_glimmer_cape' } },
 		item_assault          = { key = 'assault', members = { 'item_assault' },                          fallbacks = {} },
-		item_shivas_guard     = { key = 'shiva',   members = { 'item_shivas_guard' },                     fallbacks = { 'item_lotus_orb', 'item_sheepstick' } },
+		item_shivas_guard      = { key = 'shiva',   members = { 'item_shivas_guard' },                                                   fallbacks = { 'item_lotus_orb', 'item_sheepstick' } },
+		item_urn_of_shadows    = { key = 'vessel',  members = { 'item_urn_of_shadows', 'item_spirit_vessel', 'item_essence_distiller' }, fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_solar_crest' } },
+		item_spirit_vessel     = { key = 'vessel',  members = { 'item_urn_of_shadows', 'item_spirit_vessel', 'item_essence_distiller' }, fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_solar_crest' } },
+		item_essence_distiller = { key = 'vessel',  members = { 'item_urn_of_shadows', 'item_spirit_vessel', 'item_essence_distiller' }, fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_solar_crest' } },
 	}
 	local function IsUniqueTeamAuraOwnedByAlly(itemName)
 		local fam = UNIQUE_AURA_FAMILIES[itemName]

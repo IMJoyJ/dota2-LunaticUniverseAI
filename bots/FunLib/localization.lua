@@ -184,6 +184,7 @@ local Localization = {
         aura_crimson = "Crimson Guard",
         aura_assault = "Assault Cuirass",
         aura_shiva = "Shiva's Guard",
+        aura_vessel = "Spirit Vessel",
     },
     zh = {
         welcome_msgs = {
@@ -370,6 +371,7 @@ local Localization = {
         aura_crimson = "赤红甲",
         aura_assault = "强袭",
         aura_shiva = "希瓦",
+        aura_vessel = "魂之灵瓮",
     },
     ru = {
         welcome_msgs = {
@@ -575,6 +577,7 @@ local Localization = {
         aura_crimson = "Кримсон",
         aura_assault = "Кирасу",
         aura_shiva = "Шиву",
+        aura_vessel = "Spirit Vessel",
     },
     ja = {
         welcome_msgs = {
@@ -754,6 +757,7 @@ local Localization = {
         aura_crimson = "クリムゾンガード",
         aura_assault = "アサルトキュイラス",
         aura_shiva = "シヴァズガード",
+        aura_vessel = "スピリットベッセル",
     },
 }
 

@@ -573,7 +573,6 @@ function M.Init(S, State, common)
 					end
 				end
 			else
-				-- Check failure / abort (much more forgiving than entry so team doesn't flap!)
 				local objLoc = GetLaneObjectiveLocation(camp.lane, camp.targetTier)
 				local wiped = (hgEval.aliveAllies <= 2 and hgEval.aliveEnemies >= hgEval.aliveAllies + 1)
 					or (camp.targetTier <= 2 and hgEval.aliveAllies <= 2 and hgEval.aliveEnemies >= 2)
@@ -581,7 +580,20 @@ function M.Init(S, State, common)
 					or (hgEval.aliveAllies <= hgEval.aliveEnemies - 2)
 				local enemyDead = 5 - hgEval.aliveEnemies
 				local activelySieging = (enemyDead >= 2) or (CountAliveAlliesNearLoc(objLoc, 2600) >= 1)
-				local timedOut = (not activelySieging) and ((now - camp.startedAt) > (camp.isCounterPush and 45.0 or 95.0))
+				local stalledNoProgress = false
+				if camp.targetTier <= 2 then
+					local objB = GetLaneObjectiveBuilding(camp.lane, camp.targetTier)
+					local curHp = (objB ~= nil and not objB:IsNull() and objB:IsAlive()) and objB:GetHealth() or 0
+					if camp.lastObjHp == nil then
+						camp.lastObjHp, camp.lastObjProgressAt = curHp, camp.startedAt
+					elseif curHp <= camp.lastObjHp - 100 or enemyDead >= 1 then
+						camp.lastObjHp, camp.lastObjProgressAt = curHp, now
+					end
+					if (now - (camp.lastObjProgressAt or camp.startedAt)) >= 75.0 and enemyDead == 0 then
+						stalledNoProgress = true
+					end
+				end
+				local timedOut = stalledNoProgress or ((not activelySieging) and ((now - camp.startedAt) > (camp.isCounterPush and 45.0 or 95.0)))
 				local ecoCollapsed = false
 
 				if not camp.isCounterPush and EvaluateEnemyRespawnDisband(camp.lane, camp.targetTier, now) then
@@ -593,40 +605,25 @@ function M.Init(S, State, common)
 					return MakeIdleCampaign("disband_low_hp_respawn", hgEval, teamPower)
 				end
 				if camp.isCounterPush then
-					-- Behind-team empty-lane counter-push:
-					-- 1) Abort immediately if enemies are pressing ANY of our T2/HG towers or <4 allies alive!
-					-- 2) Abort cleanly without feeding if >=2 enemies rotate to defend & outgun us!
-					-- 3) Abort if enemies are pushing OUR own towers on this exact same lane!
-					if hgEval.aliveAllies < 4 or IsEnemyPressingAnyT2OrHGLane() then
-						ecoCollapsed = true
+					if hgEval.aliveAllies < 4 or IsEnemyPressingAnyT2OrHGLane() then ecoCollapsed = true
 					elseif objLoc ~= nil then
 						local localFight = S.EvaluateAreaFight(objLoc, 2200)
-						if localFight.enemyCount >= 2 and localFight.ratio < 0.78 then
-							ecoCollapsed = true
-						end
+						if localFight.enemyCount >= 2 and localFight.ratio < 0.78 then ecoCollapsed = true end
 					end
-					if not ecoCollapsed and S.IsEnemyPushingOurLane(camp.lane) then
-						local alliedCreepsAtObj = (objLoc ~= nil) and S.CountAlliedWaveCreepsNear(objLoc, 1800) or 0
-						if alliedCreepsAtObj < 3 then
-							ecoCollapsed = true
-						end
-					end
+					if not ecoCollapsed and S.IsEnemyPushingOurLane(camp.lane) and ((objLoc ~= nil and S.CountAlliedWaveCreepsNear(objLoc, 1800) or 0) < 3) then ecoCollapsed = true end
 				elseif camp.targetTier >= 3 then
-					-- Unified Live Effective NW (Aegis 2x!) vs Target HG Tower Virtual NW with stay hysteresis
 					local staySquad = S.BuildPushSquad(camp.lane, camp.targetTier, objLoc, true)
-					if staySquad == nil then
-						ecoCollapsed = true
+					if staySquad == nil then ecoCollapsed = true
 					else
 						for pid, v in pairs(camp.pushSquad or {}) do if v and State.allies[pid] and State.allies[pid].alive then staySquad[pid] = true end end
 						camp.pushSquad = staySquad
 					end
 				else
-					-- Unified Advantage-Push / Disadvantage-Gank check for outer towers (T1/T2):
 					local staySquad = S.BuildPushSquad(camp.lane, camp.targetTier, objLoc, true)
 					if staySquad == nil then
 						State.lastOuterPushEndedAt = now
 						State.failedPushLaneUntil = State.failedPushLaneUntil or {}
-						State.failedPushLaneUntil[camp.lane] = now + 75.0
+						State.failedPushLaneUntil[camp.lane] = now + 105.0
 						State.pushCampaign, State.stickyFocusLane, State.stickyFocusUntil = nil, nil, -100
 						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 45.0)
 						return MakeIdleCampaign("reset_disadvantage_hunt", hgEval, teamPower)
@@ -649,8 +646,8 @@ function M.Init(S, State, common)
 					if endedTier <= 2 then
 						State.lastOuterPushEndedAt = now
 						State.failedPushLaneUntil = State.failedPushLaneUntil or {}
-						State.failedPushLaneUntil[endedLane] = now + 75.0
-						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 45.0)
+						State.failedPushLaneUntil[endedLane] = now + 105.0
+						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + (stalledNoProgress and 25.0 or 45.0))
 					elseif wiped or ecoCollapsed then
 						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + (wasCounter and 15.0 or 22.0))
 					end

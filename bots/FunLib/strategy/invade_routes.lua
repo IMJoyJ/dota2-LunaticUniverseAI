@@ -136,6 +136,28 @@ function M.Init(S, State, common)
 		return bestRoute
 	end
 
+	-- Active Outer-T2 Push Discipline: never chase healthy enemies BEHIND a standing target T2 tower
+	-- into enemy high-ground jungle/respawns while >=3 enemies are alive! Stay in front of the T2 and kill it.
+	function S.IsBehindAlivePushT2(loc, targetHp)
+		if loc == nil then return false end
+		if targetHp ~= nil and targetHp < 0.18 then return false end
+		local camp = State.pushCampaign
+		if camp == nil or not camp.active or camp.targetTier ~= 2 then return false end
+		local aliveEnemies = 0
+		for _, en in pairs(State.enemies) do
+			if en.alive then aliveEnemies = aliveEnemies + 1 end
+		end
+		if aliveEnemies < 3 then return false end
+		local enTeam = GetOpposingTeam()
+		local tSlots = common.LANE_TOWER_SLOTS and common.LANE_TOWER_SLOTS[camp.lane]
+		local tw = (tSlots ~= nil) and GetTower(enTeam, tSlots[2]) or nil
+		local enAnc = GetAncient(enTeam)
+		if tw == nil or tw:IsNull() or not tw:IsAlive() or enAnc == nil or enAnc:IsNull() then return false end
+		local twLoc, enAncLoc = tw:GetLocation(), enAnc:GetLocation()
+		if J.GetDistance(loc, twLoc) > 2200 then return false end
+		return J.GetDistance(loc, enAncLoc) < J.GetDistance(twLoc, enAncLoc) - 250
+	end
+
 	-- Catchability & Backup-Based Tower Dive Gate (C-01 Resolution):
 	--   * Laning phase (<8m / Turbo 5m): NEVER dive under alive enemy tower to chase heroes!
 	--   * Enemy HG Barracks Line (I-3): NEVER dive past enemy Barracks Line unless razed/wiped!

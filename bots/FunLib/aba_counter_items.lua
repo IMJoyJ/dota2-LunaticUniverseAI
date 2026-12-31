@@ -850,6 +850,7 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	DedupUniqueAura("item_crimson_guard", { "item_crimson_guard" }, nil)
 	DedupUniqueAura("item_assault", { "item_assault" }, nil)
 	DedupUniqueAura("item_shivas_guard", { "item_shivas_guard" }, nil)
+	DedupUniqueAura("item_spirit_vessel", { "item_urn_of_shadows", "item_spirit_vessel", "item_essence_distiller" }, "item_force_staff")
 
 	if ListContains(list, "item_mekansm") == nil and ListContains(list, "item_guardian_greaves") == nil
 	and pos == 5 and pid ~= pipeOwnerPid and not IsTeamAuraTaken(bot, "item_mekansm") and not IsTeamAuraTaken(bot, "item_guardian_greaves") then
@@ -884,7 +885,7 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 			if InsertMajorItemIfAbsent(bot, list, "item_shivas_guard", 3) then
 				TeamAuraClaims["item_shivas_guard"] = pid
 			end
-		elseif pos == 4 and not IsTeamAuraTaken(bot, "item_spirit_vessel") then
+		elseif pos == 4 and not IsTeamAuraTaken(bot, "item_spirit_vessel") and ListContains(list, "item_essence_distiller") == nil and not Item.HasItem(bot, "item_essence_distiller") then
 			if InsertMajorItemIfAbsent(bot, list, "item_spirit_vessel", 2) then
 				TeamAuraClaims["item_spirit_vessel"] = pid
 			end

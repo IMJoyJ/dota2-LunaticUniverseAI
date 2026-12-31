@@ -11,6 +11,7 @@ local bDebugMode = ( 1 == 10 )
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -734,7 +735,7 @@ function X.ConsiderR()
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
 
-	--打架
+	--打架 (guard against dropping off own HG, diving behind enemy Barracks/alive T2, or 1v3+ suicide leaps!)
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
@@ -742,7 +743,18 @@ function X.ConsiderR()
 			and ( J.IsInRange( bot, botTarget, nCastRange + 88 )
 				  or J.IsInRange( bot, botTarget, bot:GetAttackRange() + 99 ) )
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget, "R进攻"..J.Chat.GetNormName( botTarget )
+			local tLoc = botTarget:GetLocation()
+			local bUnsafeLeap = (bot._hgHoldUntil ~= nil and DotaTime() < bot._hgHoldUntil)
+				or (Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround( bot, tLoc ))
+				or (Strategy.IsPastEnemyBarracksLine ~= nil and Strategy.IsPastEnemyBarracksLine( tLoc ))
+				or (Strategy.IsBehindAlivePushT2 ~= nil and Strategy.IsBehindAlivePushT2( tLoc, J.GetHP( botTarget ) ))
+			if not bUnsafeLeap then
+				local nEnAtLoc = #J.GetEnemiesNearLoc( tLoc, 1000 )
+				local nAlAtLoc = #J.GetAlliesNearLoc( tLoc, 1200 )
+				if nEnAtLoc < 3 or nAlAtLoc + 1 >= nEnAtLoc or bot:IsMagicImmune() then
+					return BOT_ACTION_DESIRE_HIGH, botTarget, "R进攻"..J.Chat.GetNormName( botTarget )
+				end
+			end
 		end
 	end
 

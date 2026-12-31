@@ -34,15 +34,15 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_magic_wand",
 	"item_bracer",
 	"item_power_treads",
+	"item_vanguard",
 	"item_ultimate_scepter",
-	"item_black_king_bar",--
+	"item_bloodstone",--
 	"item_aghanims_shard",
+	"item_black_king_bar",--
 	"item_sange_and_yasha",--
-	"item_basher",
-	"item_satanic",--
+	"item_assault",--
 	"item_abyssal_blade",--
 	"item_ultimate_scepter_2",
-	"item_assault",--
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -75,15 +75,15 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_magic_wand",
 	"item_bracer",
 	"item_power_treads",
+	"item_vanguard",
 	"item_ultimate_scepter",
-	"item_black_king_bar",--
+	"item_bloodstone",--
 	"item_aghanims_shard",
+	"item_black_king_bar",--
 	"item_sange_and_yasha",--
 	"item_assault",--
-	"item_satanic",--
-	"item_basher",
-	"item_ultimate_scepter_2",
 	"item_abyssal_blade",--
+	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_travel_boots_2",--
 }
@@ -123,7 +123,11 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_power_treads", "item_quelling_blade",
 	"item_crimson_guard", "item_quelling_blade",
+	"item_bloodstone", "item_quelling_blade",
 	"item_basher", "item_quelling_blade",
+
+	"item_sange_and_yasha", "item_vanguard",
+	"item_assault", "item_vanguard",
 
 	"item_satanic", "item_magic_wand",
 	"item_black_king_bar", "item_magic_wand",
@@ -524,19 +528,40 @@ function X.ConsiderBristleback()
 		return BOT_ACTION_DESIRE_NONE, 0
 	end
 
-	local nRadius = 550
+	local nRadius = 600
 	local nManaCost = Bristleback:GetManaCost()
 	local fManaAfter = J.GetManaAfter(nManaCost)
 	local fManaThreshold1 = J.GetManaThreshold(bot, nManaCost, {Bristleback, Hairball})
 
+	if J.IsInTeamFight(bot, 1200) then
+		local bestTarget, bestCount = nil, 0
+		for _, enemyHero in ipairs(nEnemyHeroes) do
+			if J.IsValidHero(enemyHero)
+			and J.CanBeAttacked(enemyHero)
+			and J.IsInRange(bot, enemyHero, nRadius + 50)
+			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+			then
+				local nearCnt = #J.GetEnemiesNearLoc(enemyHero:GetLocation(), 420)
+				if nearCnt > bestCount then
+					bestCount = nearCnt
+					bestTarget = enemyHero
+				end
+			end
+		end
+		if bestTarget ~= nil then
+			return BOT_ACTION_DESIRE_HIGH, bestTarget:GetLocation()
+		end
+	end
+
 	if J.IsGoingOnSomeone(bot) then
 		if J.IsValidHero(botTarget)
-        and J.CanBeAttacked(botTarget)
+		and J.CanBeAttacked(botTarget)
 		and J.IsInRange(bot, botTarget, nRadius)
-		and not J.IsChasingTarget(bot, botTarget)
-        and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
-        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
+		and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
+		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
 		end
@@ -550,41 +575,37 @@ function X.ConsiderBristleback()
 			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
 			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
 			and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
-			and enemyHero:GetAttackTarget() == bot
+			and (enemyHero:GetAttackTarget() == bot or J.IsChasingTarget(enemyHero, bot))
 			then
-				local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
-				local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
-				if not (#nInRangeEnemy >= #nInRangeAlly + 2) then
-					return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
-				end
+				return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
 			end
 		end
 	end
 
 	local nEnemyCreeps = bot:GetNearbyCreeps(800, true)
 
-	if J.IsPushing(bot) and fManaAfter > fManaThreshold1 + 0.1 and bAttacking and #nAllyHeroes <= 1 and #nEnemyHeroes == 0 then
+	if J.IsPushing(bot) and fManaAfter > fManaThreshold1 + 0.1 and bAttacking and #nEnemyHeroes == 0 then
 		for _, creep in pairs(nEnemyCreeps) do
-            if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRunning(creep) then
-                local nLocationAoE = bot:FindAoELocation(true, false, creep:GetLocation(), 0, nRadius, 0, 0)
-                if (nLocationAoE.count >= 5) then
-                    return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-                end
-            end
-        end
+			if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRunning(creep) then
+				local nLocationAoE = bot:FindAoELocation(true, false, creep:GetLocation(), 0, nRadius, 0, 0)
+				if nLocationAoE.count >= 4 then
+					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+				end
+			end
+		end
 	end
 
-	if J.IsFarming(bot) and fManaAfter > fManaThreshold1 and bAttacking then
+	if J.IsFarming(bot) and fManaAfter > math.max(0.32, fManaThreshold1) and bAttacking then
 		for _, creep in pairs(nEnemyCreeps) do
-            if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRunning(creep) then
-                local nLocationAoE = bot:FindAoELocation(true, false, creep:GetLocation(), 0, nRadius, 0, 0)
-                if (nLocationAoE.count >= 5)
-				or (nLocationAoE.count >= 2 and creep:IsAncientCreep())
+			if J.IsValid(creep) and J.CanBeAttacked(creep) and not J.IsRunning(creep) then
+				local nLocationAoE = bot:FindAoELocation(true, false, creep:GetLocation(), 0, nRadius, 0, 0)
+				if nLocationAoE.count >= 3
+				or (nLocationAoE.count >= 2 and (creep:IsAncientCreep() or creep:GetHealth() >= 900))
 				then
-                    return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
-                end
-            end
-        end
+					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+				end
+			end
+		end
 	end
 
     if J.IsDoingRoshan(bot) then

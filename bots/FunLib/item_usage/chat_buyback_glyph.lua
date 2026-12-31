@@ -94,6 +94,8 @@ function M.Register( X, state )
 			item_crimson_guard    = { key = 'crimson', loc = 'aura_crimson' },
 			item_assault          = { key = 'assault', loc = 'aura_assault' },
 			item_shivas_guard     = { key = 'shiva',   loc = 'aura_shiva' },
+			item_spirit_vessel    = { key = 'vessel',  loc = 'aura_vessel' },
+			item_essence_distiller = { key = 'vessel', loc = 'aura_vessel' },
 		}
 		local claims = _G.__TEAM_AURA_CHAT_CLAIMS or {}
 		local planned = {}
