@@ -1165,10 +1165,15 @@ function M.Register( X, state )
 		local aMode = bot:GetActiveMode()
 
 		local currMana = bot:GetMana() / bot:GetMaxMana()
-		local currHealth = bot:OriginalGetHealth() / bot:OriginalGetMaxHealth()
+		local maxHp = math.max(1, bot:OriginalGetMaxHealth())
+		local curHpAbs = bot:OriginalGetHealth()
+		local currHealth = curHpAbs / maxHp
+		local postRingHpPct = (curHpAbs - 170) / maxHp
 
+		-- Never sacrifice 170 HP in laning when it drops a low-max-HP hero below 42% HP (causes fountain walks!)
 		if (aMode == BOT_MODE_FARM or aMode == BOT_MODE_LANING)
 		and currHealth > 0.5 and currMana < 0.5
+		and (aMode == BOT_MODE_FARM or postRingHpPct >= 0.42 or bot:HasModifier('modifier_tango_heal') or bot:HasModifier('modifier_bottle_regeneration'))
 		then
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end

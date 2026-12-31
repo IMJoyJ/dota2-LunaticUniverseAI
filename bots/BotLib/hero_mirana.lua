@@ -33,7 +33,7 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 	{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3
-	{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
+	{1,2,3,1,1,6,1,2,2,2,6,3,3,3,6},--pos4,5
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[1]
@@ -585,7 +585,7 @@ function X.ConsiderE()
 	local sCastMotive = nil
 
 	
-	--攻击敌人
+	--攻击敌人 (safe landing check: never offensively Leap into enemy towers, outnumbered clumps, or as a squishy laning support!)
 	if J.IsGoingOnSomeone( bot ) 
 		and not bot:HasModifier( 'modifier_mirana_leap_buff' )
 	then
@@ -594,24 +594,34 @@ function X.ConsiderE()
 			and not J.IsInRange( bot, botTarget, nCastRange - 30 )
 			and not botTarget:IsAttackImmune()
 			and J.CanCastOnMagicImmune( botTarget )
-			and bot:IsFacingLocation( botTarget:GetLocation(), 6 )
+			and bot:IsFacingLocation( botTarget:GetLocation(), 8 )
 		then
-			local enemyList = J.GetNearbyHeroes(botTarget,  900, false, BOT_MODE_NONE )
-			local allyList = J.GetNearbyHeroes(botTarget,  1300, true, BOT_MODE_NONE )
-			local aliveEnemyCount = J.GetNumOfAliveHeroes( true )
-			
-			if aliveEnemyCount <= 2
-				or #enemyList <= 1
-				or #enemyList <= #allyList
-				or J.WillKillTarget( botTarget, bot:GetAttackDamage() * 3, DAMAGE_TYPE_PHYSICAL, 2.0 )
+			local leapLanding = J.Site.GetXUnitsTowardsLocation( bot, botTarget:GetLocation(), nCastRange )
+			local enemyList = J.GetEnemiesNearLoc( leapLanding, 950 ) or {}
+			local allyList = J.GetAlliesNearLoc( leapLanding, 1150 ) or {}
+			local nearEnemyTowers = bot:GetNearbyTowers( 1500, true ) or {}
+			local landsInTower = false
+			for _, tw in pairs( nearEnemyTowers ) do
+				if J.IsValidBuilding( tw ) and GetUnitToLocationDistance( tw, leapLanding ) <= 860 then
+					landsInTower = true
+					break
+				end
+			end
+			local tHp = J.GetHP( botTarget )
+			local bIsExecute = ( tHp < 0.25 and #enemyList <= 1 and nHP >= 0.55 )
+			local bSupportLaneUnsafe = ( not J.IsCore( bot ) ) and ( J.IsInLaningPhase() or nLV < 6 ) and not bIsExecute
+			local bSafeNumber = ( #enemyList <= 1 or #enemyList <= #allyList )
+			local bSafeHP = ( nHP >= 0.55 or bIsExecute )
+
+			if not bSupportLaneUnsafe
+				and bSafeHP
+				and bSafeNumber
+				and ( not landsInTower or ( bIsExecute and tHp < 0.20 ) )
 			then
-			
 				hCastTarget = botTarget
 				sCastMotive = 'E-进攻:'..J.Chat.GetNormName( hCastTarget )
 				return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
-				
-			end		
-	
+			end
 		end
 	end
 	
@@ -627,15 +637,16 @@ function X.ConsiderE()
 	
 	
 	
-	--撤退时保护自己
+	--撤退时保护自己 (accept any generally away-from-enemy facing >95 deg OR facing fountain while damaged!)
 	if J.IsRetreating( bot ) 
-		and bot:WasRecentlyDamagedByAnyHero( 3.0 )
+		and ( bot:WasRecentlyDamagedByAnyHero( 3.0 ) or nHP < 0.45 )
 	then
+		local facingFountain = bot:IsFacingLocation( J.GetTeamFountain(), 75 )
 		for _, npcEnemy in pairs( nInRangeEnemyList )
 		do
 			if J.IsValid( npcEnemy )
 				and not J.IsDisabled( npcEnemy )
-				and not bot:IsFacingLocation( npcEnemy:GetLocation(), 155 )
+				and ( not bot:IsFacingLocation( npcEnemy:GetLocation(), 95 ) or ( facingFountain and nHP < 0.55 ) )
 			then
 				hCastTarget = npcEnemy
 				sCastMotive = 'E-逃跑:'..J.Chat.GetNormName( hCastTarget )

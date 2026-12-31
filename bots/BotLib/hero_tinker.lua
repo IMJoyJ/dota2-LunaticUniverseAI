@@ -2,6 +2,7 @@ local X = {}
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -75,6 +76,7 @@ sRoleItemsBuyList['pos_3'] = {
 }
 
 sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
     "item_tango",
     "item_double_branches",
     "item_faerie_fire",
@@ -184,6 +186,7 @@ if bot.healInBase == nil then bot.healInBase = false end
 function X.SkillsComplement()
     if J.GetMP(bot) > 0.8
     or bot:HasModifier('modifier_fountain_invulnerability')
+    or (bot:HasModifier('modifier_fountain_aura_buff') and J.GetHP(bot) >= 0.90 and J.GetMP(bot) >= 0.85)
     then
         bot.healInBase = false
     end
@@ -804,6 +807,22 @@ function X.ConsiderMarchOfTheMachines()
         end
     end
 
+    if J.IsLaning(bot)
+    and J.IsCore(bot)
+    and J.GetMP(bot) > 0.35
+    then
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and J.CanBeAttacked(nEnemyLaneCreeps[1])
+        then
+            local nAllyTowers = bot:GetNearbyTowers(900, false)
+            local waveNearOwnTower = (nAllyTowers ~= nil and #nAllyTowers >= 1)
+            local hasManaMargin = J.GetMP(bot) > 0.45 or waveNearOwnTower or J.HasItem(bot, 'item_soul_ring')
+            if hasManaMargin then
+                return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetCenterOfUnits(nEnemyLaneCreeps), nCastRange)
+            end
+        end
+    end
+
     if J.IsFarming(bot)
     and J.GetMP(bot) > 0.22
     then
@@ -1174,6 +1193,8 @@ function X.ConsiderKeenConveyance()
 	end
 
     if J.IsFarming(bot)
+    and J.GetMP(bot) >= 0.45
+    and J.GetHP(bot) >= 0.55
     and nEnemyHeroes ~= nil and #nEnemyHeroes == 0
     then
         local farmLane, mostFarmDesire = J.GetMostFarmLaneDesire(bot)
@@ -1185,8 +1206,9 @@ function X.ConsiderKeenConveyance()
 
             if bestTpLoc ~= nil and farmTpLoc ~= nil
             and GetUnitToLocationDistance(bot, bestTpLoc) > 4000
+            and (Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt(bot, farmTpLoc))
             then
-                local nEnemiesNearFarm = J.GetEnemiesNearLoc(farmTpLoc, 1400)
+                local nEnemiesNearFarm = J.GetEnemiesNearLoc(farmTpLoc, 1600)
                 if nEnemiesNearFarm ~= nil and #nEnemiesNearFarm == 0
                 then
                     return BOT_ACTION_DESIRE_HIGH, farmTpLoc, 'loc'

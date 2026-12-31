@@ -98,8 +98,11 @@ function M.Register( X, state )
 				if nMSlot > 0
 				-- and Utils.CountBackpackEmptySpace(bot) >= 1
 				then
+					local hasUrgentConsumable = X.HasUrgentConsumableInStash( state.bot )
 					if hasDeliverableTP
+						or hasUrgentConsumable
 						or ( state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 )
+						or state.bot.currBuyingBasicItem == nil
 						or ( state.bot.currBuyingBasicItem ~= nil
 								and ( IsItemPurchasedFromSecretShop( state.bot.currBuyingBasicItem )
 										or X.GetNumStashItem( state.bot ) == 6
@@ -348,6 +351,30 @@ function M.Register( X, state )
 
 	end
 
+
+	-- Never hold healing/mana/vision consumables hostage in Stash waiting for a future recipe component!
+	local URGENT_STASH_CONSUMABLES = {
+		item_tango = true,
+		item_tango_single = true,
+		item_flask = true,
+		item_clarity = true,
+		item_bottle = true,
+		item_enchanted_mango = true,
+		item_ward_observer = true,
+		item_ward_sentry = true,
+		item_dust = true,
+		item_smoke_of_deceit = true,
+	}
+	function X.HasUrgentConsumableInStash( unit )
+		if unit == nil or unit:IsNull() then return false end
+		for i = 9, 14 do
+			local it = unit:GetItemInSlot( i )
+			if it ~= nil and not it:IsNull() and URGENT_STASH_CONSUMABLES[it:GetName()] then
+				return true
+			end
+		end
+		return false
+	end
 
 	-- TP scrolls land in dedicated Slot 15 and MUST be delivered from Stash/Courier even when slots 0..8 are full!
 	function X.HasDeliverableTPInStash( unit )
