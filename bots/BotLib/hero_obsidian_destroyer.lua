@@ -2,6 +2,7 @@ local X = {}
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -33,8 +34,9 @@ sRoleItemsBuyList['pos_2'] = {
     "item_double_null_talisman",
     "item_power_treads",
     "item_magic_wand",
-    "item_witch_blade",
+    "item_meteor_hammer",--
     "item_blink",
+    "item_witch_blade",
     "item_dragon_lance",
     "item_black_king_bar",--
     "item_force_staff",
@@ -60,12 +62,11 @@ sRoleItemsBuyList['pos_4'] = {
 
     "item_magic_wand",
     "item_tranquil_boots",
-    "item_ancient_janggo",
+    "item_meteor_hammer",--
+    "item_blink",--
     "item_aether_lens",--
     "item_force_staff",--
-    "item_blink",--
     "item_aghanims_shard",
-    "item_boots_of_bearing",--
     "item_glimmer_cape",--
     "item_sheepstick",--
     "item_ultimate_scepter_2",
@@ -81,6 +82,8 @@ sRoleItemsBuyList['pos_5'] = {
     "item_magic_wand",
     "item_arcane_boots",
     "item_mekansm",
+    "item_meteor_hammer",--
+    "item_blink",--
     "item_aether_lens",--
     "item_glimmer_cape",--
     "item_force_staff",--
@@ -103,6 +106,9 @@ X['sSellList'] = {
 
     "item_devastator",
     "item_magic_wand",
+
+    "item_sheepstick",
+    "item_meteor_hammer",
 
     "item_travel_boots",
     "item_power_treads",
@@ -174,6 +180,16 @@ function X.SkillsComplement()
     AstralImprisonment = bot:GetAbilityByName('obsidian_destroyer_astral_imprisonment')
     SanitysEclipse = bot:GetAbilityByName('obsidian_destroyer_sanity_eclipse')
     Objurgation = bot:GetAbilityByName('obsidian_destroyer_objurgation')
+
+    -- Priority 0: Timed (BKB ->) Meteor Hammer follow-up on ANY Astral-Imprisoned enemy hero (Pos 1-5)
+    if X.ConsiderAstralMeteorFollowup() then
+        return
+    end
+
+    -- Priority 1: Blink -> Astral Imprisonment initiation (pairs directly into timed BKB + Meteor Hammer!)
+    if X.ConsiderBlinkAstralCombo() then
+        return
+    end
 
 	if ArcaneOrb ~= nil and not ArcaneOrb:IsNull() and ArcaneOrb:IsTrained()
 	then
@@ -681,6 +697,176 @@ function X.ConsiderObjurgation()
     end
 
     return BOT_ACTION_DESIRE_NONE
+end
+
+local function GetAvailableBlinkItem()
+    for _, nm in ipairs({ 'item_blink', 'item_swift_blink', 'item_arcane_blink', 'item_overwhelming_blink' }) do
+        local it = J.IsItemAvailable(nm)
+        if it ~= nil and not it:IsNull() and it:IsFullyCastable() then
+            return it
+        end
+    end
+    return nil
+end
+
+-- Universal Pos 1-5 OD Meteor Hammer timing follow-up:
+-- Scans UNIT_LIST_ENEMY_HEROES directly because Astral-imprisoned enemies are IsInvulnerable() & IsOutOfGame()!
+-- Meteor Hammer takes 2.0s channel + 0.5s land = 2.50s total; starts channel cleanly in the [0.55s, 2.58s] window
+-- and pops BKB first whenever nearby enemy interrupts/threats exist so the channel finishes uninterrupted.
+function X.ConsiderAstralMeteorFollowup()
+    if J.IsRetreating(bot) then
+        bot._odMeteorWaitUntil = nil
+        return false
+    end
+
+    local meteor = J.IsItemAvailable('item_meteor_hammer')
+    if meteor == nil or meteor:IsNull() or not meteor:IsFullyCastable() then
+        bot._odMeteorWaitUntil = nil
+        return false
+    end
+    if bot:GetMana() < (meteor:GetManaCost() or 100) then
+        return false
+    end
+
+    local aether = J.IsItemAvailable('item_aether_lens')
+    local meteorRange = 600 + ((aether ~= nil and not aether:IsNull()) and 225 or 0)
+    local bLoc = bot:GetLocation()
+
+    local bestEnemy, bestRem, bestLoc = nil, 99, nil
+    for _, enemy in ipairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
+        if enemy ~= nil and not enemy:IsNull() and enemy:IsAlive()
+        and not J.IsSuspiciousIllusion(enemy)
+        and enemy:HasModifier('modifier_obsidian_destroyer_astral_imprisonment_prison') then
+            local eLoc = enemy:GetLocation()
+            if eLoc ~= nil and J.GetDistance(bLoc, eLoc) <= meteorRange + 360 then
+                local rem = J.GetModifierTime(enemy, 'modifier_obsidian_destroyer_astral_imprisonment_prison') or 0
+                if rem > 0.35 and rem < bestRem then
+                    bestEnemy, bestRem, bestLoc = enemy, rem, eLoc
+                end
+            end
+        end
+    end
+
+    if bestEnemy == nil or bestLoc == nil then
+        bot._odMeteorWaitUntil = nil
+        return false
+    end
+
+    local dist = J.GetDistance(bLoc, bestLoc)
+    -- Target still has >2.58s left in Astral (e.g. Lv4 4.0s): step into cast range and hold position cleanly
+    if bestRem > 2.58 then
+        bot._odMeteorWaitUntil = DotaTime() + 0.35
+        bot._odMeteorTargetLoc = bestLoc
+        if dist > meteorRange - 45 then
+            bot:Action_MoveToLocation(bestLoc)
+        end
+        return true
+    end
+
+    -- Golden impact window [0.55s .. 2.58s]: walk in if slightly out of range, else pop BKB (if needed) + Meteor Hammer!
+    if bestRem >= 0.55 then
+        if dist > meteorRange - 15 then
+            bot._odMeteorWaitUntil = DotaTime() + 0.25
+            bot._odMeteorTargetLoc = bestLoc
+            bot:Action_MoveToLocation(bestLoc)
+            return true
+        end
+
+        local bkb = J.IsItemAvailable('item_black_king_bar')
+        local bNeedBkb = false
+        if bkb ~= nil and not bkb:IsNull() and bkb:IsFullyCastable() and not bot:IsMagicImmune() then
+            local otherEnemies = J.GetNearbyHeroes(bot, 1150, true, BOT_MODE_NONE) or {}
+            local enemyTowers = bot:GetNearbyTowers(900, true) or {}
+            if #otherEnemies >= 1 or #enemyTowers >= 1 or bot:WasRecentlyDamagedByAnyHero(2.5) or J.IsInTeamFight(bot, 1200) then
+                bNeedBkb = true
+            end
+        end
+
+        bot._odMeteorWaitUntil = nil
+        bot._odMeteorTargetLoc = nil
+        if bNeedBkb then
+            bot:Action_ClearActions(false)
+            bot:ActionQueue_UseAbility(bkb)
+            bot:ActionQueue_UseAbilityOnLocation(meteor, bestLoc)
+        else
+            bot:Action_UseAbilityOnLocation(meteor, bestLoc)
+        end
+        return true
+    end
+
+    bot._odMeteorWaitUntil = nil
+    return false
+end
+
+-- Universal Pos 1-5 Blink -> Astral Imprisonment initiation combo (leads straight into BKB -> Meteor Hammer)
+function X.ConsiderBlinkAstralCombo()
+    if AstralImprisonment == nil or not J.CanCastAbility(AstralImprisonment) then return false end
+    if J.IsRetreating(bot) or J.GetHP(bot) < 0.55 then return false end
+    if not (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1400)) then return false end
+
+    local blink = GetAvailableBlinkItem()
+    if blink == nil then return false end
+
+    local meteor = J.IsItemAvailable('item_meteor_hammer')
+    local hasMeteorReady = (meteor ~= nil and not meteor:IsNull() and meteor:IsFullyCastable()
+        and bot:GetMana() >= (AstralImprisonment:GetManaCost() or 120) + (meteor:GetManaCost() or 100))
+    local bkb = J.IsItemAvailable('item_black_king_bar')
+    local hasBkbReady = (bkb ~= nil and not bkb:IsNull() and bkb:IsFullyCastable()) or bot:IsMagicImmune()
+
+    local astralRange = AstralImprisonment:GetCastRange() or 600
+    local blinkRange = 1150
+    local bLoc = bot:GetLocation()
+
+    local bestTarget, bestScore = nil, -1
+    local enemies = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE) or {}
+    for _, eh in ipairs(enemies) do
+        if J.IsValidHero(eh)
+        and J.CanCastOnNonMagicImmune(eh)
+        and not J.IsSuspiciousIllusion(eh)
+        and not J.IsDisabled(eh)
+        and not eh:IsInvulnerable()
+        and not eh:HasModifier('modifier_abaddon_borrowed_time')
+        and not eh:HasModifier('modifier_dazzle_shallow_grave') then
+            local eLoc = eh:GetLocation()
+            local d = J.GetDistance(bLoc, eLoc)
+            if d > astralRange + 60 and d <= blinkRange + astralRange - 120 then
+                local jumpLoc = J.VectorTowards(eLoc, bLoc, 260)
+                local pastRax = Strategy.IsPastEnemyBarracksLine ~= nil and Strategy.IsPastEnemyBarracksLine(jumpLoc, nil, true) or false
+                if not pastRax then
+                    local enAround = #(J.GetEnemiesNearLoc(eLoc, 1000) or {})
+                    local alAround = #(J.GetAlliesNearLoc(eLoc, 1300) or {})
+                    -- Only Blink-Astral initiate when safe (1v1/1v2 pickoff with Meteor, OR BKB ready, OR >=2 allies backing up)
+                    local safeCommit = (enAround <= 2 and (hasMeteorReady or alAround >= 2))
+                        or (hasBkbReady and alAround >= enAround - 1)
+                        or (alAround >= enAround + 1)
+                    if safeCommit and (hasMeteorReady or alAround >= 2) then
+                        local sc = (eh:GetNetWorth() or 2000) * 0.05 + (1.0 - J.GetHP(eh)) * 500 + (eh:IsChanneling() and 800 or 0) - d * 0.25
+                        if sc > bestScore then
+                            bestScore = sc
+                            bestTarget = eh
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if bestTarget == nil then return false end
+
+    local eLoc = bestTarget:GetLocation()
+    local jumpLoc = J.VectorTowards(eLoc, bLoc, 260)
+    if J.GetDistance(bLoc, jumpLoc) > blinkRange then
+        jumpLoc = J.VectorTowards(bLoc, eLoc, blinkRange - 20)
+    end
+    if J.GetDistance(jumpLoc, eLoc) > astralRange - 20 then return false end
+
+    J.SetCombatTarget(bot, bestTarget)
+    bot._odMeteorWaitUntil = hasMeteorReady and (DotaTime() + 0.55) or nil
+    bot._odMeteorTargetLoc = eLoc
+    bot:Action_ClearActions(false)
+    bot:ActionQueue_UseAbilityOnLocation(blink, jumpLoc)
+    bot:ActionQueue_UseAbilityOnEntity(AstralImprisonment, bestTarget)
+    return true
 end
 
 return X

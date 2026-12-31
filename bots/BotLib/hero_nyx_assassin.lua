@@ -73,8 +73,8 @@ sRoleItemsBuyList['pos_1'] = {
 
     "item_magic_wand",
     "item_power_treads",
-    "item_orchid",--
     "item_dagon",
+    "item_orchid",--
     "item_aghanims_shard",
     "item_ultimate_scepter",
     "item_force_staff",--
@@ -99,8 +99,8 @@ sRoleItemsBuyList['pos_2'] = {
     "item_bottle",
     "item_magic_wand",
     "item_power_treads",
-    "item_orchid",--
     "item_dagon",
+    "item_orchid",--
     "item_aghanims_shard",
     "item_ultimate_scepter",
     "item_force_staff",--
@@ -124,8 +124,8 @@ sRoleItemsBuyList['pos_3'] = {
 
     "item_magic_wand",
     "item_power_treads",
-    "item_orchid",--
     "item_dagon",
+    "item_orchid",--
     "item_aghanims_shard",
     "item_ultimate_scepter",
     "item_force_staff",--
@@ -145,6 +145,7 @@ sRoleItemsBuyList['pos_3'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+    "item_dagon", "item_quelling_blade",
     "item_orchid", "item_quelling_blade",
     "item_dagon_5", "item_quelling_blade",
     "item_dagon_5", "item_magic_wand",

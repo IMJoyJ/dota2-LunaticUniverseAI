@@ -795,19 +795,44 @@ function M.Register( X, state )
 		local aetherRange = state.aetherRange
 		local hNearbyEnemyHeroList = state.hNearbyEnemyHeroList
 		local nMode = state.nMode
+		local bMagicImmune = bot:IsMagicImmune()
 
 		if bot:GetMana() < hItem:GetManaCost()
-			or bot:WasRecentlyDamagedByAnyHero( 1.5 )
+			or (not bMagicImmune and bot:WasRecentlyDamagedByAnyHero( 1.5 ))
 			or J.IsRetreating( bot )
 		then
 			return BOT_ACTION_DESIRE_NONE
 		end
 
 		local nCastRange = 600 + aetherRange
+
+		-- Timed banish/cyclone follow-up (Astral Imprisonment, Eul's, Disruption — enemy is IsInvulnerable so scan UNIT_LIST!)
+		for _, npcEnemy in ipairs( GetUnitList( UNIT_LIST_ENEMY_HEROES ) or {} ) do
+			if npcEnemy ~= nil and not npcEnemy:IsNull() and npcEnemy:IsAlive()
+				and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.IsInRange( bot, npcEnemy, nCastRange )
+			then
+				local rem = 0
+				for _, modNm in ipairs({
+					'modifier_obsidian_destroyer_astral_imprisonment_prison',
+					'modifier_eul_cyclone',
+					'modifier_wind_waker',
+					'modifier_shadow_demon_disruption',
+				}) do
+					if npcEnemy:HasModifier( modNm ) then
+						rem = math.max( rem, J.GetModifierTime( npcEnemy, modNm ) or 0 )
+					end
+				end
+				if rem >= 0.55 and rem <= 2.58 and (bMagicImmune or #hNearbyEnemyHeroList <= 2) then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy:GetLocation(), 'ground', '掐点砸陨星:'..J.Chat.GetNormName( npcEnemy )
+				end
+			end
+		end
+
 		local nInRangeEnmyList = J.GetNearbyHeroes( bot, nCastRange, true, BOT_MODE_NONE )
 
-		-- Channel onto already-disabled enemy heroes when team is unlikely to get interrupted
-		if #hNearbyEnemyHeroList <= 2
+		-- Channel onto already-disabled enemy heroes when safe or BKB-protected
+		if bMagicImmune or #hNearbyEnemyHeroList <= 2
 		then
 			for _, npcEnemy in pairs( nInRangeEnmyList )
 			do
@@ -821,16 +846,18 @@ function M.Register( X, state )
 			end
 		end
 
-		-- Channel onto enemy structures when safely pushing with no nearby enemy heroes
-		if #hNearbyEnemyHeroList == 0
-			and ( J.IsPushing( bot ) or nMode == BOT_MODE_ATTACK )
+		-- Channel onto enemy structures when pushing/sieging and no close enemy threat (<900u) or BKB-protected
+		local bSafeSiege = bMagicImmune or #hNearbyEnemyHeroList == 0
+			or (J.IsValidHero( hNearbyEnemyHeroList[1] ) and GetUnitToUnitDistance( bot, hNearbyEnemyHeroList[1] ) > 900)
+		if bSafeSiege
+			and ( J.IsPushing( bot ) or nMode == BOT_MODE_ATTACK or J.IsLaning( bot ) )
 		then
-			local nEnemyTowers = bot:GetNearbyTowers( nCastRange, true )
+			local nEnemyTowers = bot:GetNearbyTowers( nCastRange + 150, true )
 			if J.IsValidBuilding( nEnemyTowers[1] ) and J.CanBeAttacked( nEnemyTowers[1] )
 			then
 				return BOT_ACTION_DESIRE_HIGH, nEnemyTowers[1]:GetLocation(), 'ground', '砸塔'
 			end
-			local nEnemyBarracks = bot:GetNearbyBarracks( nCastRange, true )
+			local nEnemyBarracks = bot:GetNearbyBarracks( nCastRange + 150, true )
 			if J.IsValidBuilding( nEnemyBarracks[1] ) and J.CanBeAttacked( nEnemyBarracks[1] )
 			then
 				return BOT_ACTION_DESIRE_HIGH, nEnemyBarracks[1]:GetLocation(), 'ground', '砸兵营'

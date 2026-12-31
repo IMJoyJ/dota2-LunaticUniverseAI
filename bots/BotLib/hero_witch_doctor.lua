@@ -87,14 +87,13 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_null_talisman",
 	"item_magic_wand",
 	"item_arcane_boots",
-	"item_kaya",
-	"item_kaya_and_sange",--
+	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_ultimate_scepter",
+	"item_ultimate_scepter",--
 	"item_black_king_bar",--
 	"item_blink",
-	"item_ultimate_scepter_2",
 	"item_octarine_core",--
+	"item_ultimate_scepter_2",
 	"item_sheepstick",--
 	"item_arcane_blink",--
 	"item_travel_boots",
@@ -128,6 +127,9 @@ sRoleItemsBuyList['pos_3'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_ultimate_scepter",
+	"item_null_talisman",
+
 	"item_kaya_and_sange",
 	"item_null_talisman",
 
@@ -215,6 +217,31 @@ local castASDesire, castASTarget
 local nKeepMana, nMP, nHP, nLV, hEnemyList, hAllyList, botTarget, sMotive
 local aetherRange = 0
 local talentDamage = 0
+local wdWalkInStart = -100
+local wdWalkInCdUntil = -100
+
+local function CanExtendQEWalkIn()
+	if nHP < 0.45 or bot:IsRooted() then return false end
+	local now = DotaTime()
+	if now < wdWalkInCdUntil then return false end
+	if wdWalkInStart > 0 and now - wdWalkInStart > 1.8 then
+		wdWalkInCdUntil = now + 4.0
+		wdWalkInStart = -100
+		return false
+	end
+	return true
+end
+
+local function MarkQEWalkIn(dist, baseRange)
+	if dist > baseRange then
+		local now = DotaTime()
+		if wdWalkInStart < 0 or now - wdWalkInStart > 3.5 then
+			wdWalkInStart = now
+		end
+	else
+		wdWalkInStart = -100
+	end
+end
 
 
 
@@ -295,6 +322,16 @@ function X.SkillsComplement()
 	if ( castRDesire > 0 )
 	then
 		J.SetReportMotive( bDebugMode, sMotive )
+
+		local bkb = J.IsItemAvailable( 'item_black_king_bar' )
+		if bkb ~= nil and not bkb:IsNull() and bkb:IsFullyCastable() and not bot:IsMagicImmune()
+			and #(J.GetNearbyHeroes( bot, 1100, true, BOT_MODE_NONE ) or {}) >= 1
+		then
+			bot:Action_ClearActions( false )
+			bot:ActionQueue_UseAbility( bkb )
+			bot:ActionQueue_UseAbilityOnLocation( abilityR, castRLocation )
+			return
+		end
 
 		J.SetQueuePtToINT( bot, true )
 
@@ -388,20 +425,51 @@ function X.ConsiderQ()
 	end
 
 
-	--Aoe
-	if #nInRangeEnemyList >= 1
+	--Aoe & Teamfight pre-R setup (allow bounded <=1.8s walk-in up to +250u so Q lands before Death Ward)
+	local bCanWalkQ = CanExtendQEWalkIn()
+	local nFightQRange = bCanWalkQ and (nCastRange + 250) or (nCastRange + 50)
+	local nFightQEnemies = bCanWalkQ and J.GetNearbyHeroes( bot, nFightQRange, true, BOT_MODE_NONE ) or nInRangeEnemyList
+	if #nFightQEnemies >= 1
 	then
-		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nCastRange, nRadius, 2 )
+		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nFightQRange, nRadius, 2 )
 		if nAoeLoc ~= nil
 		then
-			for _, npcEnemy in pairs( nInRangeEnemyList )
+			for _, npcEnemy in pairs( nFightQEnemies )
 			do
 				if J.IsValidHero( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
 					and J.CanCastOnNonMagicImmune( npcEnemy )
 					and J.CanCastOnTargetAdvanced( npcEnemy )
 					and J.IsInLocRange( npcEnemy, nAoeLoc, nRadius + 50 )
 				then
+					MarkQEWalkIn( GetUnitToUnitDistance( bot, npcEnemy ), nCastRange + 50 )
 					return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'Q-Aoe:'..J.Chat.GetNormName( npcEnemy )
+				end
+			end
+		end
+
+		if J.IsInTeamFight( bot, 1350 ) or J.CanCastAbility( abilityR )
+		then
+			local bestQ, bestQDist = nil, 99999
+			for _, npcEnemy in pairs( nFightQEnemies )
+			do
+				if J.IsValidHero( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+				then
+					local dE = GetUnitToUnitDistance( bot, npcEnemy )
+					if dE < bestQDist then bestQDist, bestQ = dE, npcEnemy end
+				end
+			end
+			if bestQ ~= nil
+			then
+				local nBounceUnits = J.GetNearbyAroundLocationUnitCount( true, false, nRadius * 1.9, bestQ:GetLocation() )
+					+ #J.GetEnemiesNearLoc( bestQ:GetLocation(), nRadius * 1.9 )
+				if nBounceUnits >= 2 or J.CanCastAbility( abilityR )
+				then
+					MarkQEWalkIn( bestQDist, nCastRange + 50 )
+					return BOT_ACTION_DESIRE_HIGH, bestQ, 'Q-Setup:'..J.Chat.GetNormName( bestQ )
 				end
 			end
 		end
@@ -678,18 +746,21 @@ function X.ConsiderW()
 		end
 	end
 
+	local bWOn = ( abilityW:GetToggleState() == true )
+	local nHealThresh = bWOn and 0.88 or ( J.IsFarming( bot ) and 0.78 or 0.70 )
 	local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), nRadius)
 	for _, allyHero in pairs(nInRangeAlly)
 	do
 		if J.IsValidHero(allyHero)
-		and J.GetHP(allyHero) < 0.5
+		and J.GetHP(allyHero) < nHealThresh
+		and ( bWOn or J.GetMP(bot) > 0.42 )
 		and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
 		and not J.IsSuspiciousIllusion(allyHero)
 		and not allyHero:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
 		and not allyHero:HasModifier('modifier_oracle_false_promise_timer')
 		and not allyHero:HasModifier('modifier_item_aeon_disk_buff')
 		then
-			if abilityW:GetToggleState() == false
+			if not bWOn
 			then
 				return BOT_ACTION_DESIRE_HIGH
 			else
@@ -753,12 +824,37 @@ function X.ConsiderE()
 
 	local nRadius = abilityE:GetSpecialValueInt( "radius" )
 
-	if J.IsInTeamFight( bot, 1200 )
+	local bCanWalkE = CanExtendQEWalkIn()
+	local nWalkERange = bCanWalkE and (nCastRange + 350) or (nCastRange + 110)
+
+	if J.IsInTeamFight( bot, 1350 ) or J.CanCastAbility( abilityR )
 	then
-		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nCastRange, nRadius, 2 )
+		local nAoeLoc = J.GetAoeEnemyHeroLocation( bot, nWalkERange, nRadius, 2 )
 		if nAoeLoc ~= nil
 		then
+			MarkQEWalkIn( GetUnitToLocationDistance( bot, nAoeLoc ), nCastRange + nRadius )
 			return BOT_ACTION_DESIRE_HIGH, nAoeLoc, 'E-Fight'
+		end
+
+		local nWalkEnemies = J.GetNearbyHeroes( bot, nWalkERange, true, BOT_MODE_NONE )
+		local bestE, bestEScore = nil, -99999
+		for _, npcEnemy in pairs( nWalkEnemies )
+		do
+			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+			then
+				local dE = GetUnitToUnitDistance( bot, npcEnemy )
+				local sc = ( J.IsCore( npcEnemy ) and 300 or 0 ) + ( 1.0 - J.GetHP( npcEnemy ) ) * 400 - dE * 0.5
+				if sc > bestEScore then bestEScore, bestE = sc, npcEnemy end
+			end
+		end
+		if bestE ~= nil
+		then
+			local dBest = GetUnitToUnitDistance( bot, bestE )
+			local nTargetLoc = J.GetCastLocation( bot, bestE, nCastRange, nRadius ) or bestE:GetLocation()
+			MarkQEWalkIn( dBest, nCastRange + nRadius )
+			return BOT_ACTION_DESIRE_HIGH, nTargetLoc, 'E-Setup:'..J.Chat.GetNormName( bestE )
 		end
 	end
 
@@ -766,12 +862,14 @@ function X.ConsiderE()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and J.IsInRange( bot, botTarget, nCastRange + 99 )
+			and not J.IsSuspiciousIllusion( botTarget )
+			and J.IsInRange( bot, botTarget, nWalkERange )
 			and J.CanCastOnNonMagicImmune( botTarget )
 		then
-			local nTargetLocation = J.GetCastLocation( bot, botTarget, nCastRange, nRadius )
+			local nTargetLocation = J.GetCastLocation( bot, botTarget, nCastRange, nRadius ) or botTarget:GetLocation()
 			if nTargetLocation ~= nil
 			then
+				MarkQEWalkIn( GetUnitToUnitDistance( bot, botTarget ), nCastRange + nRadius )
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, 'E-Attack:'..J.Chat.GetNormName( botTarget )
 			end
 		end
@@ -787,34 +885,6 @@ function X.ConsiderR()
 
 	if not J.CanCastAbility(abilityR) then return 0 end
 
-	if J.CanCastAbility(abilityQ)
-		and bot:GetMana() > abilityR:GetManaCost() + abilityQ:GetManaCost()
-	then
-		local nQEnemies = J.GetNearbyHeroes( bot, abilityQ:GetCastRange() + aetherRange, true, BOT_MODE_NONE )
-		for _, npcEnemy in pairs( nQEnemies )
-		do
-			if J.IsValidHero( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
-			then
-				return BOT_ACTION_DESIRE_NONE
-			end
-		end
-	end
-
-	if J.CanCastAbility(abilityE)
-		and bot:GetMana() > abilityR:GetManaCost() + abilityE:GetManaCost()
-	then
-		local nEEnemies = J.GetNearbyHeroes( bot, abilityE:GetCastRange() + aetherRange, true, BOT_MODE_NONE )
-		for _, npcEnemy in pairs( nEEnemies )
-		do
-			if J.IsValidHero( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
-			then
-				return BOT_ACTION_DESIRE_NONE
-			end
-		end
-	end
-
 	local nSkillLV = abilityR:GetLevel()
 	local nCastRange = abilityR:GetCastRange() + aetherRange
 	local nCastPoint = abilityR:GetCastPoint()
@@ -825,13 +895,35 @@ function X.ConsiderR()
 
 	local nInRangeEnemyList = J.GetNearbyHeroes(bot, nCastRange + nRadius, true, BOT_MODE_NONE )
 
-	if J.IsInTeamFight( bot, 900 )
+	-- Conditional bounded pre-R hold: ONLY wait briefly (<=1.8s) to land E/Q first when WD is healthy,
+	-- unrooted, has mana for E/Q + R, and a non-magic-immune target is within walk-in range (<=950u).
+	-- If enemies are >950u away, BKB'd, WD is <45% HP/rooted, or 1.8s elapsed -> cast R immediately!
+	local canPreE = J.CanCastAbility( abilityE ) and bot:GetMana() >= ( nManaCost + abilityE:GetManaCost() )
+	local canPreQ = J.CanCastAbility( abilityQ ) and bot:GetMana() >= ( nManaCost + abilityQ:GetManaCost() )
+	if ( canPreE or canPreQ ) and CanExtendQEWalkIn()
+	then
+		local nWalkCap = ( canPreE and 925 or 825 ) + aetherRange
+		for _, npcEnemy in pairs( nInRangeEnemyList )
+		do
+			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
+				and J.CanCastOnNonMagicImmune( npcEnemy )
+				and GetUnitToUnitDistance( bot, npcEnemy ) <= nWalkCap
+			then
+				MarkQEWalkIn( GetUnitToUnitDistance( bot, npcEnemy ), 575 + aetherRange )
+				return BOT_ACTION_DESIRE_NONE
+			end
+		end
+	end
+
+	if J.IsInTeamFight( bot, 1350 ) or #nInRangeEnemyList >= 2
 	then
 		if #nInRangeEnemyList >= 2
 		then
 			for _, npcEnemy in pairs( nInRangeEnemyList )
 			do
 				if J.IsValidHero( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
 					and J.CanCastOnMagicImmune( npcEnemy )
 					and not npcEnemy:IsAttackImmune()
 				then
@@ -849,13 +941,15 @@ function X.ConsiderR()
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
-			and J.IsInRange( bot, botTarget, nCastRange + nRadius - 260 )
+			and not J.IsSuspiciousIllusion( botTarget )
+			and J.IsInRange( bot, botTarget, nCastRange + nRadius - 180 )
 			and not botTarget:IsAttackImmune()
 			and J.CanCastOnMagicImmune( botTarget )
 			and ( J.IsDisabled( botTarget )
-				  or botTarget:GetHealth() <= botTarget:GetActualIncomingDamage( bot:GetOffensivePower() * 2, DAMAGE_TYPE_ALL ) )
-			and botTarget:GetHealth() > 500
-			and #hAllyList <= 2
+				  or botTarget:HasModifier( 'modifier_maledict' )
+				  or bot:HasScepter()
+				  or botTarget:GetHealth() <= botTarget:GetActualIncomingDamage( bot:GetOffensivePower() * 2.2, DAMAGE_TYPE_ALL ) )
+			and botTarget:GetHealth() > 380
 		then
 			local nTargetLocation = J.GetCastLocation( bot, botTarget, nCastRange, nRadius )
 			if nTargetLocation ~= nil

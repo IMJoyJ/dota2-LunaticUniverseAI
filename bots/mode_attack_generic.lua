@@ -35,5 +35,14 @@ function OnEnd()
 end
 
 function Think()
+	-- Hold position during OD's brief Astral->Meteor Hammer timing countdown so native_attack doesn't pull OD off-range
+	if bot._odMeteorWaitUntil ~= nil and DotaTime() < bot._odMeteorWaitUntil and bot._odMeteorTargetLoc ~= nil then
+		if not bot:IsChanneling() and bot:NumQueuedActions() == 0 then
+			if GetUnitToLocationDistance(bot, bot._odMeteorTargetLoc) > 520 then
+				bot:Action_MoveToLocation(bot._odMeteorTargetLoc)
+			end
+		end
+		return
+	end
 	return NativeAttack.Think(bot, state)
 end
