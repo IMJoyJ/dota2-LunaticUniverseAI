@@ -590,7 +590,14 @@ function M.Register( X, state )
 				defAnchor = ( ancD ~= nil and not ancD:IsNull() ) and ancD:GetLocation() or X.GetDefendTPLocation( nDefendLane )
 			end
 
-			local safeToChannelDefTp = ( nEnemyCount == 0 ) or ( defTier >= 3 and J.GetEnemyCount( bot, 950 ) == 0 )
+			-- Outer tower (T1/T2) defense TP guard: never TP across the map into an outer-lane skirmish
+			-- at critical HP (<42%) or completely empty mana (<18% MP & <120 mana on a mana-using hero)
+			-- just to arrive unable to cast spells and feed! High-Ground / Ancient (defTier >= 3) stays allowed.
+			local bTooDepletedForOuterDef = ( defTier <= 2 )
+				and ( botHP < 0.42 or ( bot:GetMaxMana() >= 200 and botMP < 0.18 and bot:GetMana() < 120 ) )
+
+			local safeToChannelDefTp = ( not bTooDepletedForOuterDef )
+				and ( ( nEnemyCount == 0 ) or ( defTier >= 3 and J.GetEnemyCount( bot, 950 ) == 0 ) )
 			if safeToChannelDefTp and defAnchor ~= nil then
 				local distToDef = GetUnitToLocationDistance( bot, defAnchor )
 				local nDefEnemies = #J.GetLastSeenEnemiesNearLoc( defAnchor, 2000 )

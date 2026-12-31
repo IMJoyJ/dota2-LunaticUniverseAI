@@ -490,7 +490,7 @@ function X.ConsiderW()
 	local sCastMotive = nil
 	
 	
-	--攻击没被控制的敌人时
+	--攻击没被控制的敌人时 (guard low-HP / outnumbered suicide pounces, especially on support Slark!)
 	if J.IsGoingOnSomeone( bot )
 	then
 		if J.IsValidHero( botTarget )
@@ -499,15 +499,19 @@ function X.ConsiderW()
 			and bot:IsFacingLocation( botTarget:GetLocation(), 10 )
 			and J.CanCastOnNonMagicImmune( botTarget )
 		then
-			hCastTarget = botTarget
-			sCastMotive = 'W-控制:'..J.Chat.GetNormName( hCastTarget )
-			return BOT_ACTION_DESIRE_HIGH, sCastMotive
+			local nNearTargetEnemies = #(J.GetEnemiesNearLoc( botTarget:GetLocation(), 800 ) or {})
+			local nNearTargetAllies = #(J.GetAlliesNearLoc( botTarget:GetLocation(), 900 ) or {})
+			if J.GetHP( botTarget ) < 0.25 or (nHP >= 0.45 and nNearTargetEnemies <= nNearTargetAllies) then
+				hCastTarget = botTarget
+				sCastMotive = 'W-控制:'..J.Chat.GetNormName( hCastTarget )
+				return BOT_ACTION_DESIRE_HIGH, sCastMotive
+			end
 		end
 	end
 	
 	
 	
-	--残血逃跑
+	--残血逃跑 (widen facing cone to 45 deg toward escape loc so diagonal sidelane retreats actually Pounce out!)
 	if J.IsRetreating( bot )
 		and J.IsRunning( bot )
 		and ( nSkillLV >= 2 or nHP < 0.7 )
@@ -515,10 +519,11 @@ function X.ConsiderW()
 		for _, npcEnemy in pairs( nInBonusEnemyList )
 		do
 			if J.IsValid( npcEnemy )
-				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 ) or #nInBonusEnemyList >= 3 )
+				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 ) or #nInBonusEnemyList >= 2 or nHP < 0.40 )
 			then
 				local neastEnemyHero = nInBonusEnemyList[1]
-				if bot:IsFacingLocation( GetAncient(GetTeam()):GetLocation(), 20 )
+				if ( bot:IsFacingLocation( GetAncient(GetTeam()):GetLocation(), 45 )
+					or bot:IsFacingLocation( J.GetEscapeLoc(), 45 ) )
 					and not J.IsInRange( bot, neastEnemyHero, 100 )
 				then
 					hCastTarget = npcEnemy

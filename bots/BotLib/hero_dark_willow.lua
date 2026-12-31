@@ -82,6 +82,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_mantle",
     "item_faerie_fire",
 
+    "item_bottle",
     "item_null_talisman",
     "item_magic_wand",
     "item_power_treads",
@@ -99,14 +100,38 @@ sRoleItemsBuyList['pos_2'] = {
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
-sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_circlet",
+    "item_mantle",
+    "item_faerie_fire",
+
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_witch_blade",
+    "item_ultimate_scepter",
+    "item_aghanims_shard",
+    "item_black_king_bar",--
+    "item_devastator",--
+    "item_octarine_core",--
+    "item_travel_boots",
+    "item_ultimate_scepter_2",
+    "item_wind_waker",--
+    "item_sheepstick",--
+    "item_travel_boots_2",
+    "item_moon_shard",
+}
+sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
     "item_cyclone",
     "item_magic_wand",
+    "item_ultimate_scepter",
+    "item_bottle",
     "item_ultimate_scepter",
     "item_magic_wand",
     "item_octarine_core",

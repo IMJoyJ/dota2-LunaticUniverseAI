@@ -264,6 +264,7 @@ function X.ConsiderTimeWalk()
 	end
 
 	local nCastRange = TimeWalk:GetSpecialValueInt('range')
+	if nCastRange == nil or nCastRange <= 0 then nCastRange = 650 end
 	local nCastPoint = TimeWalk:GetCastPoint()
 	local nSpeed = TimeWalk:GetSpecialValueInt('speed')
 	local nDamageWindow = TimeWalk:GetSpecialValueFloat('backtrack_duration')
@@ -319,6 +320,16 @@ function X.ConsiderTimeWalk()
 		else
 			return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
 		end
+	end
+
+	-- Unconditional critical-HP survival Time Walk (e.g. after surviving >2s stun/shackle chain at 7-30% HP
+	-- where backtrack_duration already decayed: never die with Time Walk ready and enemies within kill range!)
+	local botHPNow = J.GetHP(bot)
+	if #nEnemyHeroes >= 1
+	and (botHPNow < 0.30 or (J.IsRetreating(bot) and botHPNow < 0.48))
+	and (GetUnitToUnitDistance(bot, nEnemyHeroes[1]) <= 950 or bot:WasRecentlyDamagedByAnyHero(4.0))
+	then
+		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
 	end
 
 	if J.IsGoingOnSomeone(bot)
@@ -384,7 +395,8 @@ function X.ConsiderTimeWalk()
 
 				if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
 				and ((#nTargetInRangeAlly > #nInRangeAlly)
-					or bot:WasRecentlyDamagedByHero(enemyHero, nDamageWindow))
+					or botHPNow < 0.55
+					or bot:WasRecentlyDamagedByHero(enemyHero, math.max(nDamageWindow, 3.5)))
 				then
 					return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetEscapeLoc(), nCastRange), true
 				end
