@@ -125,3 +125,16 @@ Areas where parameters were adjusted multiple times across v1–v47 (MUST audit 
 - **Tower Virtual NW & Combat Bonuses**: `tracker_combat.lua` (`2500/5500/9000 -> 1600/3200/4500`), `tower_defense.lua` (`T1=1500, T2=2400`). -> **Freeze unless verified by multi-match data**.
 - **Outer T2 Staging Distance & Readiness**: `push/think.ts` (`1650 -> 2250/2750`), `push_campaign.lua` (`2100 -> 2650`, `pos <= 2 -> pos <= 3`). -> **Verify once `Defect B/C` stop early collapses**.
 - **Pos 1 Carry Join/Farm Leash**: `gank_squad.lua` (`counter_gank <= 2800`, `hunt_hero <= 2600 & 8.8k+`, `invade_jungle 9.8k+`), `native_attack.lua` (`TryAllyFightRally` `2000/3200/4000`), `farm_desire.lua` (`nEnemyHeroes 1200`, `IsTheClosestOne` Pos 1/2 priority). -> **Keep aligned; do not tighten one while loosening another**.
+
+---
+
+## 5. Additional Verified Engine Pitfalls & Architecture Backlog
+
+### Engine Pitfall #24: Patch 7.42 `CDOTA_Bot_Hero_Juggernaut::vtable[7]` Null-Deref (`server.dll+0x2c99f05`)
+- Valve's `CDOTA_Bot::DoModeThink` calls `CDOTA_Bot_Hero_Juggernaut::vtable[7]` (`0x2cdd4f0`) **before** Lua `mode_attack_generic.lua:Think()` whenever `activeMode == BOT_MODE_ATTACK (2)` and `modifier_juggernaut_blade_fury` is active.
+- If `m_hAttackTarget` dies, becomes magic-immune/invulnerable, or fails `0x2bbd9e0`, C++ jumps to `0x2cdd6ee` and dereferences `[m_pBladeFury + 0x498]` (NULL) inside `FindBestAoELocation` (`server.dll+0x2c99f05`), crashing the server process immediately.
+- **Permanent Mitigation**: `mode_attack_generic.lua` yields `BOT_MODE_DESIRE_NONE` whenever Juggernaut has `modifier_juggernaut_blade_fury`, while `mode_roam_generic.lua` (`modeID ~= 2`) takes over responsive Blade Fury chase. Never remove this guard unless Valve fixes `0x2cdd73a`.
+
+### Architecture Backlog — Alchemist Aghanim's Scepter Gifting Role Matrix
+- **Context**: `CI.PickAlchemistScepterRecipient` (`bots/FunLib/aba_counter_items.lua`) currently excludes `pos_1/2` Chen (where Scepter turns Hand of God into a channeled spell that cripples right-click carry DPS) and prioritizes `pos_3/4/5` Chen (team-wide channeled BKB).
+- **Future Work (Alchemist Iteration)**: Perform a full 128-hero role-aware audit for Alchemist Scepter gifting (`HIGH_VALUE_AGHS_HEROES` + role-harmful exclusion table) so role-swapped carries/supports never receive a Scepter that actively disrupts their role mechanics, while prioritizing game-changing role-specific Scepters and 4200g/5800g refunds cleanly.
