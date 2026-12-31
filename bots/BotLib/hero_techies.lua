@@ -2,6 +2,7 @@ local X             = {}
 local bot           = GetBot()
 
 local J             = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy      = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion        = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local TU            = dofile( GetScriptDirectory()..'/FunLib/techies_utility' )
 local sTalentList   = J.Skill.GetTalentList( bot )
@@ -649,6 +650,24 @@ function X.ConsiderReactiveTazer()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
+local function IsSafeBlastOffLanding(loc)
+    if loc == nil then return false end
+    if bot._hgHoldUntil ~= nil and DotaTime() < bot._hgHoldUntil then return false end
+    if Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, loc) then return false end
+    if J.GetHP(bot) < 0.40 then return false end
+    local allies = J.GetAlliesNearLoc(loc, 1300) or {}
+    local enemies = J.GetEnemiesNearLoc(loc, 1100) or {}
+    if #enemies >= 2 and #allies < #enemies then return false end
+    if #enemies >= 3 and #allies < 2 then return false end
+    local nearTowers = bot:GetNearbyTowers(1600, true) or {}
+    for _, tw in pairs(nearTowers) do
+        if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, loc) <= 840 and #allies < 3 then
+            return false
+        end
+    end
+    return true
+end
+
 function X.ConsiderBlastOff()
     if not J.CanCastAbility(BlastOff)
     then
@@ -673,16 +692,9 @@ function X.ConsiderBlastOff()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(enemyHero, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+            if enemyHero:IsChanneling() and IsSafeBlastOffLanding(enemyHero:GetLocation())
             then
-                if enemyHero:IsChanneling()
-                then
-                    return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
-                end
+                return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
             end
         end
     end
@@ -694,9 +706,11 @@ function X.ConsiderBlastOff()
         local nInRangeEnemy = J.GetEnemiesNearLoc(nLocationAoE.targetloc, nRadius * 0.8)
 
 		if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
-        and not J.IsLocationInChrono(J.GetCenterOfUnits(nInRangeEnemy))
         then
-			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
+            local landLoc = J.GetCenterOfUnits(nInRangeEnemy)
+            if not J.IsLocationInChrono(landLoc) and IsSafeBlastOffLanding(landLoc) then
+			    return BOT_ACTION_DESIRE_HIGH, landLoc
+            end
 		end
 	end
 
@@ -710,62 +724,10 @@ function X.ConsiderBlastOff()
         and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
-            then
-                local flag = false
-                local eta = nCastPoint + nLeapDuration
-                local bEnemyTowerNearby = false
-
-                if J.IsInLaningPhase()
-                then
-                    local nEnemyBuildings = GetUnitList(UNIT_LIST_ENEMY_BUILDINGS)
-                    if nEnemyBuildings ~= nil
-                    then
-                        for _, tower in pairs(nEnemyBuildings)
-                        do
-                            if J.IsValidBuilding(tower)
-                            and tower:IsTower()
-                            and GetUnitToUnitDistance(botTarget, tower) <= 700
-                            then
-                                bEnemyTowerNearby = true
-                                break
-                            end
-                        end
-                    end
-                end
-
-                if J.IsChasingTarget(bot, botTarget)
-                then
-                    if bEnemyTowerNearby
-                    then
-                        flag = true
-                    end
-
-                    if not flag
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(eta)
-                    end
-                else
-                    if bEnemyTowerNearby
-                    then
-                        flag = true
-                    end
-
-                    if not flag
-                    then
-                        nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius)
-                        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-                        then
-                            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy)
-                        else
-                            return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
-                        end
-                    end
-                end
+            local eta = nCastPoint + nLeapDuration
+            local landLoc = J.IsChasingTarget(bot, botTarget) and botTarget:GetExtrapolatedLocation(eta) or botTarget:GetLocation()
+            if IsSafeBlastOffLanding(landLoc) then
+                return BOT_ACTION_DESIRE_HIGH, landLoc
             end
 		end
 	end
@@ -1118,9 +1080,11 @@ function X.ConsiderCombo()
             if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
             and (J.IsValidHero(nInRangeEnemy[1]) and not nInRangeEnemy[1]:IsMagicImmune()
                 or J.IsValidHero(nInRangeEnemy[2]) and not nInRangeEnemy[2]:IsMagicImmune())
-            and not J.IsLocationInChrono(J.GetCenterOfUnits(nInRangeEnemy))
             then
-                return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy), ComboFlag
+                local landLoc = J.GetCenterOfUnits(nInRangeEnemy)
+                if not J.IsLocationInChrono(landLoc) and IsSafeBlastOffLanding(landLoc) then
+                    return BOT_ACTION_DESIRE_HIGH, landLoc, ComboFlag
+                end
             end
         end
 
@@ -1134,25 +1098,11 @@ function X.ConsiderCombo()
             and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
             and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
             then
-                local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-                local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-                if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-                and #nInRangeAlly >= #nInRangeEnemy
-                then
-                    local eta = nCastPoint + nLeapDuration
-                    if J.IsChasingTarget(bot, botTarget) or J.CanKillTarget( botTarget, nComboDmg, DAMAGE_TYPE_MAGICAL )
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(eta), ComboFlag
-                    else
-                        nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius)
-                        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
-                        then
-                            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nInRangeEnemy), ComboFlag
-                        else
-                            return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation(), ComboFlag
-                        end
-                    end
+                local eta = nCastPoint + nLeapDuration
+                local landLoc = (J.IsChasingTarget(bot, botTarget) or J.CanKillTarget(botTarget, nComboDmg, DAMAGE_TYPE_MAGICAL))
+                    and botTarget:GetExtrapolatedLocation(eta) or botTarget:GetLocation()
+                if IsSafeBlastOffLanding(landLoc) then
+                    return BOT_ACTION_DESIRE_HIGH, landLoc, ComboFlag
                 end
             end
         end

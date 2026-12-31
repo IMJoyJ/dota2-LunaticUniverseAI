@@ -672,14 +672,24 @@ function M.GetDesireHelper(bot, state, deps)
     end
 
     -- Stand-and-fight grouped teamfight, base/Ancient defense, and T2/HG siege commitment:
-    -- Prevents 45%-65% HP heroes from turning their backs mid-5v5, while NEVER suppressing retreat when outnumbered!
+    -- Prevents 45%-65% HP heroes from turning their backs mid-5v5, while NEVER suppressing retreat when
+    -- a lone/duo defender is caught off High Ground or severely outnumbered 1v4/1v5/2v5 while T4s still stand!
+    local t4aRet = GetTower(GetTeam(), TOWER_BASE_1)
+    local t4bRet = GetTower(GetTeam(), TOWER_BASE_2)
+    local ancientExposedRet = hTeamAncient ~= nil and (not (J.IsValidBuilding(t4aRet) or J.IsValidBuilding(t4bRet)) or J.GetHP(hTeamAncient) < 0.85)
+    local ancLocRet = hTeamAncient ~= nil and hTeamAncient:GetLocation() or nil
+    local ancHRet = (ancLocRet ~= nil and GetHeightLevel ~= nil) and GetHeightLevel(ancLocRet) or nil
+    local botHRet = (botLocation ~= nil and GetHeightLevel ~= nil) and GetHeightLevel(botLocation) or nil
+    local botOnOwnHG = (ancLocRet ~= nil and GetUnitToLocationDistance(bot, ancLocRet) <= 3450 and (ancHRet == nil or botHRet == nil or botHRet >= ancHRet))
+    local severeBaseOutnumber = (not ancientExposedRet) and (#nAllyHeroes <= 2) and (nEnemyNearbyCount >= #nAllyHeroes + 2)
     local defendingOwnBase = hTeamAncient ~= nil and GetUnitToUnitDistance(bot, hTeamAncient) < 4200
+        and (ancientExposedRet or (botOnOwnHG and not severeBaseOutnumber))
         and (J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) > 0 or J.Utils.CountEnemyHeroesNear(hTeamAncient:GetLocation(), 3900) > 0)
     local bGroupedRealFight = (not bInLaning)
         and (#nAllyHeroes >= 3 or (bTeamFight and #nAllyHeroes >= 2))
         and (nEnemyNearbyCount <= nAllyNearbyCount)
         and (rawBotHP >= 0.34 or (rawBotHP >= 0.26 and (bot:IsMagicImmune() or bot:HasModifier('modifier_axe_berserkers_call_armor') or bot:HasModifier('modifier_aegis_reincarnation'))))
-    if defendingOwnBase and J.GetNumOfAliveHeroes(false) >= 2 and rawBotHP >= 0.22 then
+    if defendingOwnBase and (ancientExposedRet or #nAllyHeroes >= 2 or nEnemyNearbyCount <= #nAllyHeroes + 1) and J.GetNumOfAliveHeroes(false) >= 2 and rawBotHP >= 0.22 then
         nDesire = math.min(nDesire, 0.30)
     elseif bGroupedRealFight then
         nDesire = math.min(nDesire, 0.42)

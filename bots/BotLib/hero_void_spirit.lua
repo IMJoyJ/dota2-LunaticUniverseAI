@@ -2,6 +2,7 @@ local X = {}
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -597,6 +598,18 @@ function X.ConsiderAstralStep()
 		return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, loc, nCastRange)
 	end
 
+	local function IsSafeAstralLanding(loc, allowKill)
+		if loc == nil then return false end
+		if bot._hgHoldUntil ~= nil and DotaTime() < bot._hgHoldUntil then return false end
+		if Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, loc) then return false end
+		local allies = J.GetAlliesNearLoc(loc, 1200) or {}
+		local enemies = J.GetEnemiesNearLoc(loc, 1000) or {}
+		if #enemies >= 2 and #allies < #enemies and not (allowKill and nCharges >= 2 and J.GetHP(bot) >= 0.60 and #enemies <= 2) then
+			return false
+		end
+		return true
+	end
+
 	local nEnemyHeroes = J.GetNearbyHeroes(bot,nCastRange, true, BOT_MODE_NONE)
 	for _, enemyHero in pairs(nEnemyHeroes)
 	do
@@ -610,7 +623,10 @@ function X.ConsiderAstralStep()
 		and not enemyHero:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-			return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(nCastPoint)
+			local landLoc = enemyHero:GetExtrapolatedLocation(nCastPoint)
+			if IsSafeAstralLanding(landLoc, true) then
+				return BOT_ACTION_DESIRE_HIGH, landLoc
+			end
 		end
 	end
 
@@ -620,7 +636,7 @@ function X.ConsiderAstralStep()
 		local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
 
 		if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-		and (nCharges >= 2 or #nInRangeAlly >= #nInRangeEnemy)
+		and #nInRangeAlly >= #nInRangeEnemy
 		then
 			if J.IsValidHero(botTarget)
 			and J.CanCastOnMagicImmune(botTarget)
@@ -628,7 +644,10 @@ function X.ConsiderAstralStep()
 			and not J.IsSuspiciousIllusion(botTarget)
 			and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 			then
-				return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+				local landLoc = botTarget:GetExtrapolatedLocation(nCastPoint)
+				if IsSafeAstralLanding(landLoc, false) then
+					return BOT_ACTION_DESIRE_HIGH, landLoc
+				end
 			end
 
 			local hBestTarget = nil
@@ -651,7 +670,10 @@ function X.ConsiderAstralStep()
 
 			if hBestTarget ~= nil
 			then
-				return BOT_ACTION_DESIRE_HIGH, hBestTarget:GetExtrapolatedLocation(nCastPoint)
+				local landLoc = hBestTarget:GetExtrapolatedLocation(nCastPoint)
+				if IsSafeAstralLanding(landLoc, false) then
+					return BOT_ACTION_DESIRE_HIGH, landLoc
+				end
 			end
 		end
 	end
@@ -673,7 +695,10 @@ function X.ConsiderAstralStep()
 		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
 		and #nInRangeAlly >= #nInRangeEnemy
 		then
-			return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(nCastPoint)
+			local landLoc = botTarget:GetExtrapolatedLocation(nCastPoint)
+			if IsSafeAstralLanding(landLoc, false) then
+				return BOT_ACTION_DESIRE_HIGH, landLoc
+			end
 		end
 	end
 

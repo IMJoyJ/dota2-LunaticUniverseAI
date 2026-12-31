@@ -95,7 +95,27 @@ sRoleItemsBuyList['pos_3'] = {
     "item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_enchanted_mango",
+
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_kaya",
+    "item_bloodstone",--
+    "item_kaya_and_sange",--
+    "item_black_king_bar",--
+    "item_shivas_guard",--
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_travel_boots",
+    "item_octarine_core",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots_2",--
+    "item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_4'] = {
     "item_tango",
@@ -504,24 +524,19 @@ function X.ConsiderDiabolicEdict()
     end
 
     local nRadius = DiabolicEdict:GetSpecialValueInt('radius')
+    if nRadius == nil or nRadius <= 0 then nRadius = 500 end
     local nManaCost = DiabolicEdict:GetManaCost()
 
-    if J.IsGoingOnSomeone(bot)
-    then
-        if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius + 100)
-        and not J.IsSuspiciousIllusion(botTarget)
-        and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-        and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
-        and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-        and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
-        then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+    -- Diabolic Edict deals Pure damage in 7.42 (pierces Debuff/Magic Immunity!) — cast actively in teamfights, skirmishes, and defense!
+    local nCloseEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 100) or {}
+    if #nCloseEnemies >= 1 and (J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot) or J.IsDefending(bot)) then
+        for _, enemyHero in pairs(nCloseEnemies) do
+            if J.IsValidHero(enemyHero)
+            and not J.IsSuspiciousIllusion(enemyHero)
+            and not enemyHero:IsInvulnerable()
+            and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+            and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+            and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
             then
                 return BOT_ACTION_DESIRE_HIGH
             end
@@ -529,13 +544,12 @@ function X.ConsiderDiabolicEdict()
     end
 
     if J.IsFarming(bot)
-    and J.GetManaAfter(nManaCost) > 0.35
-    and not bot:HasModifier('modifier_leshrac_pulse_nova')
+    and J.GetManaAfter(nManaCost) > 0.30
     then
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
         if nNeutralCreeps ~= nil
         and #nNeutralCreeps > 0
-        and ((#nNeutralCreeps < 3)
+        and ((#nNeutralCreeps <= 3)
             or (#nNeutralCreeps <= 2 and nNeutralCreeps[1]:IsAncientCreep()))
         then
             return BOT_ACTION_DESIRE_HIGH
@@ -550,12 +564,12 @@ function X.ConsiderDiabolicEdict()
     end
 
     if J.IsPushing(bot)
-    and J.GetManaAfter(nManaCost) > 0.25
+    and J.GetManaAfter(nManaCost) > 0.22
     then
-        local nEnemyTowers = bot:GetNearbyTowers(1000, true)
+        local nEnemyTowers = bot:GetNearbyTowers(nRadius + 220, true)
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(800, true)
         if nEnemyTowers ~= nil and #nEnemyTowers >= 1
-        and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps <= 2
+        and (nEnemyLaneCreeps == nil or #nEnemyLaneCreeps <= 3)
         then
             bot.edictPushing = true
             return BOT_ACTION_DESIRE_HIGH
@@ -810,184 +824,69 @@ function X.ConsiderPulseNova()
         return BOT_ACTION_DESIRE_NONE
     end
 
-	local nRadius = PulseNova:GetSpecialValueInt('radius')
+    local nRadius = PulseNova:GetSpecialValueInt('radius')
+    if nRadius == nil or nRadius <= 0 then nRadius = 525 end
+    local isOn = (PulseNova:GetToggleState() == true)
+    local mp = J.GetMP(bot)
+    local hasBloodstoneActive = bot:HasModifier('modifier_item_bloodstone_active')
 
-    if J.IsInTeamFight(bot, 1200)
-	then
-		local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 150)
-
-        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 2
+    -- 1. Hero combat ALWAYS takes top priority over creep checks (never toggle Pulse Nova OFF mid-fight because lane creeps died!)
+    local nEnemiesInNova = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius + 180) or {}
+    local validHeroTargets = 0
+    for _, enemyHero in pairs(nEnemiesInNova) do
+        if J.IsValidHero(enemyHero)
+        and not enemyHero:IsInvulnerable()
+        and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
         then
-            if PulseNova:GetToggleState() == false
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                if J.GetMP(bot) < 0.25
-                and PulseNova:GetToggleState() == true
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-	end
-
-	if J.IsGoingOnSomeone(bot)
-	then
-        if J.IsValidTarget(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius + 150)
-        and not J.IsSuspiciousIllusion(botTarget)
-        then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
-            and (#nInRangeEnemy >= 1
-                or (#nInRangeEnemy == 0
-                    and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
-                    and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
-                    and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
-                    and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
-                    and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')))
-            then
-                if PulseNova:GetToggleState() == false
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                else
-                    if J.GetMP(bot) < 0.25
-                    and PulseNova:GetToggleState() == true
-                    then
-                        return BOT_ACTION_DESIRE_HIGH
-                    end
-
-                    return BOT_ACTION_DESIRE_NONE
-                end
-            end
-        end
-	end
-
-    if J.IsPushing(bot) or J.IsDefending(bot)
-    then
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-
-        if nEnemyLaneCreeps ~= nil
-        then
-            if #nEnemyLaneCreeps >= 1
-            and PulseNova:GetToggleState() == false
-            and J.IsAttacking(bot)
-            and J.GetMP(bot) > 0.5
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                if (#nEnemyLaneCreeps == 0 or J.GetMP(bot) < 0.25)
-                and PulseNova:GetToggleState() == true
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-
-                return BOT_ACTION_DESIRE_NONE
-            end
+            validHeroTargets = validHeroTargets + 1
         end
     end
-
-    if J.IsFarming(bot)
-    then
-        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
-        if nNeutralCreeps ~= nil
-        and ((#nNeutralCreeps >= 3)
-            or (#nNeutralCreeps >= 2 and nNeutralCreeps[1]:IsAncientCreep()))
-        then
-            if PulseNova:GetToggleState() == false
-            and J.IsAttacking(bot)
-            and J.GetMP(bot) > 0.5
-            then
+    if validHeroTargets >= 1 then
+        if not isOn then
+            if mp >= 0.12 or hasBloodstoneActive then
                 return BOT_ACTION_DESIRE_HIGH
-            else
-                if (#nNeutralCreeps == 0 or J.GetMP(bot) < 0.25)
-                and PulseNova:GetToggleState() == true
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-
-                return BOT_ACTION_DESIRE_NONE
             end
-        end
-
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-        if nEnemyLaneCreeps ~= nil
-        then
-            if #nEnemyLaneCreeps >= 3
-            and PulseNova:GetToggleState() == false
-            and J.IsAttacking(bot)
-            and J.GetMP(bot) > 0.5
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                if (#nEnemyLaneCreeps == 0 or J.GetMP(bot) < 0.25)
-                and PulseNova:GetToggleState() == true
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-    end
-
-    if J.IsDoingRoshan(bot)
-    then
-        if J.IsRoshan(botTarget)
-        and J.CanCastOnNonMagicImmune(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
-        and J.IsAttacking(bot)
-        then
-            if PulseNova:GetToggleState() == false
-            and J.GetMP(bot) > 0.7
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                if J.GetMP(bot) < 0.25
-                and PulseNova:GetToggleState() == true
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-    end
-
-    if J.IsDoingTormentor(bot)
-    then
-        if J.IsTormentor(botTarget)
-        and J.IsInRange(bot, botTarget, nRadius)
-        and J.IsAttacking(bot)
-        then
-            if PulseNova:GetToggleState() == false
-            and J.GetMP(bot) > 0.75
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                if J.GetMP(bot) < 0.25
-                and PulseNova:GetToggleState() == true
-                then
-                    return BOT_ACTION_DESIRE_HIGH
-                end
-
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-    end
-
-    if PulseNova:GetToggleState() == true
-    then
-        local nInRangeEnemy = J.GetNearbyHeroes(bot, nRadius + 220, true, BOT_MODE_NONE)
-        if #nInRangeEnemy <= 0 then
+        elseif mp < 0.08 and not hasBloodstoneActive then
             return BOT_ACTION_DESIRE_HIGH
         end
+        return BOT_ACTION_DESIRE_NONE
+    end
+
+    -- 2. Roshan / Tormentor DPS
+    if J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot) then
+        if (J.IsRoshan(botTarget) or J.IsTormentor(botTarget))
+        and J.CanCastOnNonMagicImmune(botTarget)
+        and J.IsInRange(bot, botTarget, nRadius + 40)
+        and J.IsAttacking(bot)
+        then
+            if not isOn and mp > 0.30 then
+                return BOT_ACTION_DESIRE_HIGH
+            elseif isOn and mp < 0.15 then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+            return BOT_ACTION_DESIRE_NONE
+        end
+    end
+
+    -- 3. Waveclear / Neutral Farming (evaluate lane + neutral creeps together so neither turns Nova off on the other!)
+    if J.IsPushing(bot) or J.IsDefending(bot) or J.IsFarming(bot) then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius + 60) or {}
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius + 60, true) or {}
+        local totalCreeps = #nNeutralCreeps + #nEnemyLaneCreeps
+        local hasBigNeutral = (#nNeutralCreeps >= 1 and (nNeutralCreeps[1]:IsAncientCreep() or J.GetHP(nNeutralCreeps[1]) > 0.5))
+        if totalCreeps >= 2 or hasBigNeutral then
+            if not isOn and mp > 0.30 then
+                return BOT_ACTION_DESIRE_HIGH
+            elseif isOn and mp < 0.18 then
+                return BOT_ACTION_DESIRE_HIGH
+            end
+            return BOT_ACTION_DESIRE_NONE
+        end
+    end
+
+    -- 4. No valid targets in radius -> turn Pulse Nova OFF to save mana
+    if isOn then
+        return BOT_ACTION_DESIRE_HIGH
     end
 
     return BOT_ACTION_DESIRE_NONE

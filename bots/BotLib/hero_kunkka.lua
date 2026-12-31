@@ -89,16 +89,16 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_quelling_blade",
-	"item_double_gauntlets",
+	"item_gauntlets",
+	"item_circlet",
 
 	"item_magic_wand",
-	"item_double_bracer",
+	"item_bracer",
 	"item_phase_boots",
-	"item_armlet",
+	"item_blade_mail",
 	"item_ultimate_scepter",
-	"item_aghanims_shard",
 	"item_black_king_bar",--
-	"item_berserkers_sabatons",--
+	"item_aghanims_shard",
 	"item_shivas_guard",--
 	"item_heart",--
 	"item_ultimate_scepter_2",
