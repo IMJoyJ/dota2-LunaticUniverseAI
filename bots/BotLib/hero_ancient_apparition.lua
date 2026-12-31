@@ -28,12 +28,13 @@ sRoleItemsBuyList['pos_1'] = {
 
 	"item_crystal_maiden_outfit",
 	"item_hand_of_midas",
-	"item_force_staff",
 	"item_ultimate_scepter",
+	"item_dragon_lance",
+	"item_force_staff",
+	"item_hurricane_pike",--
+	"item_black_king_bar",--
 	"item_aghanims_shard",
 	"item_orchid",
-	"item_black_king_bar",--
-	"item_hurricane_pike",--
 	"item_ultimate_scepter_2",
 	"item_travel_boots",
 	"item_bloodthorn",--
@@ -549,20 +550,52 @@ function X.ConsiderChillingTouch()
         and J.CanCastOnTargetAdvanced(botTarget)
         and J.IsInRange(bot, botTarget, nCastRange)
         and not J.IsSuspiciousIllusion(botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
         and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
         and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
-
-            if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and #nInRangeAlly >= #nInRangeEnemy
+            if bot:HasScepter() or bCore or nMP > 0.35
             then
                 return BOT_ACTION_DESIRE_HIGH, botTarget
+            end
+        end
+    end
+
+    -- Aghanim's Scepter unlimited Chilling Touch (915+ range machine-gun in fights, push, defense, and fast farming)
+    if bot:HasScepter() and nMP > 0.22
+    then
+        if #nEnemyHeroes >= 1
+        then
+            local bestCT, bestCTScore = nil, -99999
+            for _, enemyHero in pairs(nEnemyHeroes)
+            do
+                if J.IsValidHero(enemyHero)
+                and not J.IsSuspiciousIllusion(enemyHero)
+                and J.CanCastOnNonMagicImmune(enemyHero)
+                and J.CanCastOnTargetAdvanced(enemyHero)
+                and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+                and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+                then
+                    local sc = (J.IsCore(enemyHero) and 400 or 0) + (1.0 - J.GetHP(enemyHero)) * 600 - GetUnitToUnitDistance(bot, enemyHero) * 0.2
+                    if sc > bestCTScore then bestCTScore, bestCT = sc, enemyHero end
+                end
+            end
+            if bestCT ~= nil then return BOT_ACTION_DESIRE_HIGH, bestCT end
+        end
+
+        if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot)) and nMP > 0.35
+        then
+            local creeps = bot:GetNearbyCreeps(nCastRange, true)
+            for _, creep in pairs(creeps)
+            do
+                if J.IsValid(creep) and creep:IsAlive()
+                and J.CanCastOnNonMagicImmune(creep)
+                and not creep:HasModifier('modifier_fountain_glyph')
+                then
+                    return BOT_ACTION_DESIRE_HIGH, creep
+                end
             end
         end
     end
