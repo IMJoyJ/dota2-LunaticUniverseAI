@@ -448,9 +448,24 @@ function ____exports.DefendThink(bot, lane)
             end
             local tpReinforceBase = baseAllyHit and Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(ancientLoc, 2400) or 0
             local effHealthyNearAnc = healthyNearAnc + tpReinforceBase
+            local deadCoreSoonAnc = 0
+            do
+                local i = 1
+                while i <= 5 do
+                    local m = GetTeamMember(i)
+                    if m and not m:IsNull() and not m:IsAlive() and jmz.GetPosition(m) <= 3 then
+                        local mResp = m
+                        local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
+                        if rt > 0 and rt <= 18 then
+                            deadCoreSoonAnc = deadCoreSoonAnc + 1
+                        end
+                    end
+                    i = i + 1
+                end
+            end
             local ancFight = Strategy.EvaluateAreaFight(ancientLoc, 2600, bot)
             local enemyAegisBase = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
-            local baseStaggerHold = effHealthyNearAnc <= 2 and #enemiesNear2600 >= effHealthyNearAnc + 2 or effHealthyNearAnc <= 3 and #enemiesNear2600 >= 5 and (ancFight.suicide or enemyAegisBase)
+            local baseStaggerHold = effHealthyNearAnc <= 2 and #enemiesNear2600 >= effHealthyNearAnc + 2 or effHealthyNearAnc <= 3 and #enemiesNear2600 >= 5 and (ancFight.suicide or enemyAegisBase or deadCoreSoonAnc >= 1 and ancFight.ratio < 0.95)
             if baseStaggerHold then
                 jmz.ClearCombatTarget(bot)
                 if jmz.IsValidHero(ancFocus) and GetUnitToUnitDistance(bot, ancFocus) < math.max(
@@ -575,8 +590,24 @@ function ____exports.DefendThink(bot, lane)
                 3
             )
             local teamGatheredOnHG = effHealthyAtHG >= minHoldAllies or effHealthyAtHG >= effEnHG or effHealthyAtHG >= 4
+            local deadCoreSoonHG = 0
+            do
+                local i = 1
+                while i <= 5 do
+                    local m = GetTeamMember(i)
+                    if m and not m:IsNull() and not m:IsAlive() and jmz.GetPosition(m) <= 3 then
+                        local mResp = m
+                        local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
+                        if rt > 0 and rt <= 18 then
+                            deadCoreSoonHG = deadCoreSoonHG + 1
+                        end
+                    end
+                    i = i + 1
+                end
+            end
             local enemyAegisHG = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
-            local downBodiesOutnumberedHG = effEnHG >= 4 and effHealthyAtHG <= 3 and (effHealthyAtHG <= effEnHG - 2 or enemyAegisHG or hgSuicide)
+            local waitCoreRespawnHG = deadCoreSoonHG >= 1 and effHealthyAtHG <= 3 and effEnHG >= effHealthyAtHG + 2 and (hgFight.ratio < 0.95 or baseFightHG.ratio < 0.95)
+            local downBodiesOutnumberedHG = effEnHG >= 4 and effHealthyAtHG <= 3 and (effHealthyAtHG <= effEnHG - 2 or enemyAegisHG or hgSuicide or waitCoreRespawnHG)
             local staggerHGWait = buildingTier == 3 and not ancientEmergency and effEnHG >= 3 and effHealthyAtHG < minHoldAllies and (aliveAlliesNow > effHealthyAtHG or effHealthyAtHG <= 2 or downBodiesOutnumberedHG)
             local soloOutnumberedHG = not teamGatheredOnHG and effHealthyAtHG <= 2 and effEnHG >= effHealthyAtHG + 2 and hgSuicide and not ancientEmergency and buildingTier < 4
             local focusOnHGPlateau = ancHStag == nil or GetHeightLevel(focusTarget:GetLocation()) >= ancHStag
@@ -586,7 +617,7 @@ function ____exports.DefendThink(bot, lane)
                 local closestEnemyDist = GetUnitToUnitDistance(bot, focusTarget)
                 local incomingTpHG = #jmz.Utils.GetAllyIdsInTpToLocation(hub, 1150)
                 local allyEngagedAtRamp = false
-                if (effHealthyAtHG >= 3 or effHealthyAtHG + incomingTpHG >= 3) and (effHealthyAtHG + incomingTpHG >= effEnHG or not hgSuicide) then
+                if not waitCoreRespawnHG and (effHealthyAtHG >= 3 or effHealthyAtHG + incomingTpHG >= 3) and (effHealthyAtHG + incomingTpHG >= effEnHG or not hgSuicide) then
                     for ____, al in ipairs(alliesAtHG) do
                         if al ~= bot and jmz.IsValidHero(al) and GetUnitToLocationDistance(al, hub) <= 1100 and (al:WasRecentlyDamagedByAnyHero(3) or al:GetActiveMode() == BotMode.Attack) then
                             allyEngagedAtRamp = true
@@ -608,7 +639,7 @@ function ____exports.DefendThink(bot, lane)
                     jmz.ClearCombatTarget(bot)
                     bot._hgHoldUntil = now + 0.65
                 end
-                local proactiveStaggerKite = (effHealthyAtHG <= 2 or hgSuicide) and closestEnemyDist < math.max(880, attackRange + 180)
+                local proactiveStaggerKite = (effHealthyAtHG <= 2 or hgSuicide or waitCoreRespawnHG) and closestEnemyDist < math.max(880, attackRange + 180)
                 if proactiveStaggerKite or closestEnemyDist < math.max(580, attackRange - 40) and (bot:WasRecentlyDamagedByAnyHero(2.5) or jmz.GetHP(bot) < 0.65) then
                     local kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
                         bot:GetLocation(),

@@ -564,6 +564,23 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         2400
     ) or 0
     local effHealthyAtTower = healthyAlliesAtTower + tpReinforceAtTower
+    local deadCoreSoonDes = 0
+    if buildingTier >= 3 then
+        do
+            local i = 1
+            while i <= 5 do
+                local m = GetTeamMember(i)
+                if m and not m:IsNull() and not m:IsAlive() and jmz.GetPosition(m) <= 3 then
+                    local mResp = m
+                    local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
+                    if rt > 0 and rt <= 18 then
+                        deadCoreSoonDes = deadCoreSoonDes + 1
+                    end
+                end
+                i = i + 1
+            end
+        end
+    end
     local baseFightDes = buildingTier >= 3 and ancient ~= nil and Strategy.EvaluateAreaFight(
         ancient:GetLocation(),
         2600,
@@ -573,7 +590,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         3,
         math.max(2, effEnemyCountHub)
     )
-    local severelyStaggeredHG = buildingTier >= 3 and not ancientExposedDesire and (effHealthyAtTower <= 2 and effEnemyCountHub >= effHealthyAtTower + 2 or effHealthyAtTower <= 3 and effEnemyCountHub >= 4 and (baseFightDes ~= nil and baseFightDes.suicide))
+    local severelyStaggeredHG = buildingTier >= 3 and not ancientExposedDesire and (effHealthyAtTower <= 2 and effEnemyCountHub >= effHealthyAtTower + 2 or effHealthyAtTower <= 3 and effEnemyCountHub >= 4 and (baseFightDes ~= nil and baseFightDes.suicide or effEnemyCountHub >= effHealthyAtTower + 2 and deadCoreSoonDes >= 1 and (baseFightDes == nil or baseFightDes.ratio < 0.95)))
     local enemyAegisDes = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
     local ancHeightDes = ancient ~= nil and GetHeightLevel and GetHeightLevel(ancient:GetLocation()) or nil
     local enemiesPhysicallyOnHG = 0

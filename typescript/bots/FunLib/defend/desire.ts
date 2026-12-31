@@ -544,13 +544,27 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
             ? ((Strategy as any).CountTPReadyAlliesOutside(ancient !== null ? ancient.GetLocation() : hub, 2400) as number)
             : 0;
     const effHealthyAtTower = healthyAlliesAtTower + tpReinforceAtTower;
+    let deadCoreSoonDes = 0;
+    if (buildingTier >= 3) {
+        for (let i = 1; i <= 5; i++) {
+            const m = GetTeamMember(i);
+            if (m && !m.IsNull() && !m.IsAlive() && jmz.GetPosition(m) <= 3) {
+                const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
+                const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
+                if (rt > 0 && rt <= 18) deadCoreSoonDes++;
+            }
+        }
+    }
     const baseFightDes = buildingTier >= 3 && ancient !== null ? Strategy.EvaluateAreaFight(ancient.GetLocation(), 2600, bot) : null;
     const needTowerDefenders = effEnemyCountHub >= 4 ? 4 : math.min(3, math.max(2, effEnemyCountHub));
     const severelyStaggeredHG =
         buildingTier >= 3 &&
         !ancientExposedDesire &&
         ((effHealthyAtTower <= 2 && effEnemyCountHub >= effHealthyAtTower + 2) ||
-            (effHealthyAtTower <= 3 && effEnemyCountHub >= 4 && (baseFightDes !== null && baseFightDes.suicide)));
+            (effHealthyAtTower <= 3 &&
+                effEnemyCountHub >= 4 &&
+                ((baseFightDes !== null && baseFightDes.suicide) ||
+                    (effEnemyCountHub >= effHealthyAtTower + 2 && deadCoreSoonDes >= 1 && (baseFightDes === null || baseFightDes.ratio < 0.95)))));
     const enemyAegisDes = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
     const ancHeightDes = ancient !== null && GetHeightLevel ? GetHeightLevel(ancient.GetLocation()) : null;
     let enemiesPhysicallyOnHG = 0;

@@ -506,7 +506,10 @@ function CDOTA_Bot_Script:GetCourierValue() return 0 end
 function CDOTA_Bot_Script:GetMovementDirectionStability() return 1.0 end
 function CDOTA_Bot_Script:IsFacingLocation(loc, deg) return true end
 function CDOTA_Bot_Script:HasScepter() return self:FindItemSlot("item_ultimate_scepter") >= 0 end
+function InstallChatCallback(fn) end
 function CDOTA_Bot_Script:GetRespawnTime() return self._alive and 0 or self._respawnRemaining end
+function CDOTA_Bot_Script:HasBuyback() return self._hasBuyback ~= false end
+function CDOTA_Bot_Script:ActionImmediate_Buyback() self._boughtBack = true; self._actions[#self._actions + 1] = { type = "buyback" } end
 function CDOTA_Bot_Script:GetStunDuration(bAvail) return self._stunDur end
 function CDOTA_Bot_Script:GetSlowDuration(bAvail) return self._slowDur end
 function CDOTA_Bot_Script:GetOffensivePower() return self._nw * 0.1 + self._level * 100 end
@@ -1264,6 +1267,18 @@ function BuildWorld(cfg)
 				}
 			end
 			return X.ConsiderItemDesire["item_tpscroll"](tpItem)
+		end,
+		evalBuyback = function(bot)
+			local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+			local ChatBB = require(GetScriptDirectory() .. '/FunLib/item_usage/chat_buyback_glyph')
+			J.Role['lastbbtime'] = -90
+			bot._boughtBack = false
+			local st = { bot = bot, team = bot:GetTeam(), fDeathTime = WORLD.time - 1.0, nContinueKillCount = 0, nDeathReplyTime = -999, nTalkDelay = 4.0 }
+			local X = {}
+			local api = ChatBB.Register(X, st)
+			X.SetTalkMessage = function() end
+			api.BuybackUsageComplement()
+			return bot._boughtBack == true
 		end,
 		setActiveBot = function(h) WORLD.activeBot = h end,
 		advanceTime = function(dt)

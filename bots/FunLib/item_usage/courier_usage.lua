@@ -513,6 +513,59 @@ function M.Register( X, state )
 		end
 		if not foundAnyItem then return false end
 
+		-- Sub-recipe in-place upgrade exception: if Stash holds `item_recipe_<subName>` (e.g. recipe_kaya
+		-- while building kaya_and_sange) AND the hero already holds a base piece of <subName> in slots 0..5
+		-- AND every component of <subName> is owned across Hero+Stash+Courier, deliver immediately to upgrade
+		-- the existing main slot in-place with ZERO net slot increase!
+		if GetItemComponents ~= nil then
+			for i = 9, 14 do
+				local stIt = unit:GetItemInSlot( i )
+				if stIt ~= nil and not stIt:IsNull() then
+					local stName = stIt:GetName()
+					local subBase = stName and string.match( stName, '^item_recipe_(.+)$' ) or nil
+					if subBase ~= nil then
+						local subItem = 'item_' .. subBase
+						if subItem ~= curTarget then
+							local comps = GetItemComponents( subItem )
+							local subList = (comps ~= nil and type( comps[1] ) == 'table' and #comps[1] >= 1) and comps[1] or nil
+							if subList ~= nil then
+								local need = {}
+								for _, cn in ipairs( subList ) do need[cn] = (need[cn] or 0) + 1 end
+								local hasMainPiece = false
+								local owned = {}
+								for s = 0, 14 do
+									local uIt = unit:GetItemInSlot( s )
+									if uIt ~= nil and not uIt:IsNull() then
+										local uNm = uIt:GetName()
+										if uNm ~= nil then
+											owned[uNm] = (owned[uNm] or 0) + 1
+											if s <= 5 and need[uNm] ~= nil then hasMainPiece = true end
+										end
+									end
+								end
+								if courier ~= nil and not courier:IsNull() then
+									for s = 0, 8 do
+										local cIt = courier:GetItemInSlot( s )
+										if cIt ~= nil and not cIt:IsNull() then
+											local cNm = cIt:GetName()
+											if cNm ~= nil then owned[cNm] = (owned[cNm] or 0) + 1 end
+										end
+									end
+								end
+								if hasMainPiece then
+									local allReady = true
+									for cn, cnt in pairs( need ) do
+										if (owned[cn] or 0) < cnt then allReady = false; break end
+									end
+									if allReady then return false end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
 		-- Early laning exception (<12m): if main slots 0..5 still hold <=250g starting filler
 		-- (e.g. branches/tango/quelling/stick) and Stash/Courier holds a >=450g real upgrade (e.g. Boots),
 		-- ship it immediately so laning isn't delayed!

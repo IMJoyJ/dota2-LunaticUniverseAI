@@ -183,6 +183,7 @@ function M.Init(S, State, common)
 		local squadLow, squadHealthy = (nearCount >= 2) and nearLow or allLow, (nearCount >= 2) and nearHealthy or allHealthy
 		if squadCount == 0 then return false end
 		if aliveEnemiesNear >= 2 and squadAvgHP < 0.42 and squadCount <= aliveEnemiesNear + 1 then return true end
+		if tier >= 3 and aliveEnemiesNear >= 3 and squadCount <= aliveEnemiesNear and squadHealthy <= 1 and squadAvgHP < 0.60 then return true end
 		if not (squadHealthy <= 1 and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))) then return false end
 		-- Outnumbering contesting enemies by >=2 (e.g. 5v2) -> keep pushing tower until dead cores enter pre-respawn window!
 		if not enemyThreatImminent and squadCount >= aliveEnemiesNear + 2 then return false end
@@ -538,14 +539,14 @@ function M.Init(S, State, common)
 				camp = nil
 
 				if finishedTier == 3 and not allRazed then
-					if hgEval.aliveEnemies >= 1 then State.postHGRetreatUntil = now + 8.0 end
+					if hgEval.aliveEnemies >= 1 then State.postHGRetreatUntil = now + 12.0 end
 					if J.IsRoshanAlive() and S.GetTormentorLockLevel() ~= "hard" and hgEval.aliveAllies >= 4 then
 						State.postHGRoshanPendingUntil = now + 14.0
-						State.pushCooldownUntil = math.max(State.pushCooldownUntil, now + 10.0)
+						State.pushCooldownUntil = math.max(State.pushCooldownUntil, now + 12.0)
 						return MakeIdleCampaign("post_hg_roshan_handoff", hgEval, teamPower)
 					end
 					if hgEval.aliveEnemies >= 1 then
-						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 10.0)
+						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 16.0)
 						return MakeIdleCampaign("post_hg_clean_exit", hgEval, teamPower)
 					end
 				end

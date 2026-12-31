@@ -321,11 +321,27 @@ function M.Register( X, state )
 			and nRemainingRespawnTime > 80
 		then
 			local nTeamFightLocation = J.GetTeamFightLocation( state.bot )
-			if nTeamFightLocation ~= nil
-			then
-				J.Role['lastbbtime'] = DotaTime()
-				state.bot:ActionImmediate_Buyback()
-				return
+			if nTeamFightLocation ~= nil then
+				local bNearOwnBase = (ancient ~= nil and not ancient:IsNull()
+					and GetUnitToLocationDistance( ancient, nTeamFightLocation ) <= 3400)
+				local nHealthyAlliesAtFight = 0
+				for _, al in ipairs( J.GetAlliesNearLoc( nTeamFightLocation, 1600 ) or {} ) do
+					if al ~= state.bot and J.IsValidHero( al ) and al:IsAlive() and J.GetHP( al ) >= 0.45 then
+						nHealthyAlliesAtFight = nHealthyAlliesAtFight + 1
+					end
+				end
+				local nEnemiesAtFight = #J.GetLastSeenEnemiesNearLoc( nTeamFightLocation, 1800 )
+				local bCanJoinBaseDefense = bNearOwnBase
+					and ( nHealthyAlliesAtFight >= 2 or ( nHealthyAlliesAtFight + 1 >= nEnemiesAtFight and nEnemiesAtFight >= 1 ) )
+				local tpJoinLoc = ( not bNearOwnBase and nHealthyAlliesAtFight >= 3 and J.GetNearbyLocationToTp ~= nil )
+					and J.GetNearbyLocationToTp( nTeamFightLocation ) or nil
+				local bCanTpToWinningFight = tpJoinLoc ~= nil
+					and J.GetLocationToLocationDistance( tpJoinLoc, nTeamFightLocation ) <= 2200
+				if bCanJoinBaseDefense or bCanTpToWinningFight then
+					J.Role['lastbbtime'] = DotaTime()
+					state.bot:ActionImmediate_Buyback()
+					return
+				end
 			end
 		end
 

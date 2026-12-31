@@ -238,11 +238,22 @@ export function DefendThink(bot: Unit, lane: Lane) {
                     ? ((Strategy as any).CountTPReadyAlliesOutside(ancientLoc, 2400) as number)
                     : 0;
             const effHealthyNearAnc = healthyNearAnc + tpReinforceBase;
+            let deadCoreSoonAnc = 0;
+            for (let i = 1; i <= 5; i++) {
+                const m = GetTeamMember(i);
+                if (m && !m.IsNull() && !m.IsAlive() && jmz.GetPosition(m) <= 3) {
+                    const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
+                    const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
+                    if (rt > 0 && rt <= 18) deadCoreSoonAnc++;
+                }
+            }
             const ancFight = Strategy.EvaluateAreaFight(ancientLoc, 2600, bot);
             const enemyAegisBase = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
             const baseStaggerHold =
                 (effHealthyNearAnc <= 2 && enemiesNear2600.length >= effHealthyNearAnc + 2) ||
-                (effHealthyNearAnc <= 3 && enemiesNear2600.length >= 5 && (ancFight.suicide || enemyAegisBase));
+                (effHealthyNearAnc <= 3 &&
+                    enemiesNear2600.length >= 5 &&
+                    (ancFight.suicide || enemyAegisBase || (deadCoreSoonAnc >= 1 && ancFight.ratio < 0.95)));
             if (baseStaggerHold) {
                 jmz.ClearCombatTarget(bot);
                 if (jmz.IsValidHero(ancFocus) && GetUnitToUnitDistance(bot, ancFocus) < math.max(880, bot.GetAttackRange() + 200)) {
@@ -358,13 +369,27 @@ export function DefendThink(bot: Unit, lane: Lane) {
                 effHealthyAtHG >= effEnHG ||
                 effHealthyAtHG >= 4;
             // Anti-stagger on T3 HG: hold safely behind edgeInside when outnumbered/staggered BEFORE combat erupts,
-            // AND when down 2+ heroes (e.g. 3v5 vs enemy Aegis or 2v5 after deaths!) — never charge into a losing 3v5
-            // just because the other 2 teammates are dead (`aliveAlliesNow == 3`)!
+            // AND when down 2+ heroes (e.g. 3v5 vs enemy Aegis, 2v5 after deaths, or waiting <=18s for a dead core!) —
+            // never charge into a losing 3v5 9 seconds before our carry respawns!
+            let deadCoreSoonHG = 0;
+            for (let i = 1; i <= 5; i++) {
+                const m = GetTeamMember(i);
+                if (m && !m.IsNull() && !m.IsAlive() && jmz.GetPosition(m) <= 3) {
+                    const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
+                    const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
+                    if (rt > 0 && rt <= 18) deadCoreSoonHG++;
+                }
+            }
             const enemyAegisHG = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
+            const waitCoreRespawnHG =
+                deadCoreSoonHG >= 1 &&
+                effHealthyAtHG <= 3 &&
+                effEnHG >= effHealthyAtHG + 2 &&
+                (hgFight.ratio < 0.95 || baseFightHG.ratio < 0.95);
             const downBodiesOutnumberedHG =
                 effEnHG >= 4 &&
                 effHealthyAtHG <= 3 &&
-                (effHealthyAtHG <= effEnHG - 2 || enemyAegisHG || hgSuicide);
+                (effHealthyAtHG <= effEnHG - 2 || enemyAegisHG || hgSuicide || waitCoreRespawnHG);
             const staggerHGWait =
                 buildingTier === 3 &&
                 !ancientEmergency &&
@@ -395,7 +420,11 @@ export function DefendThink(bot: Unit, lane: Lane) {
                 // hopelessly outnumbered (never pull 3 surviving heroes into a suicidal 3v4/3v5 wipe without Pos 1!).
                 const incomingTpHG = jmz.Utils.GetAllyIdsInTpToLocation(hub, 1150).length;
                 let allyEngagedAtRamp = false;
-                if ((effHealthyAtHG >= 3 || effHealthyAtHG + incomingTpHG >= 3) && (effHealthyAtHG + incomingTpHG >= effEnHG || !hgSuicide)) {
+                if (
+                    !waitCoreRespawnHG &&
+                    (effHealthyAtHG >= 3 || effHealthyAtHG + incomingTpHG >= 3) &&
+                    (effHealthyAtHG + incomingTpHG >= effEnHG || !hgSuicide)
+                ) {
                     for (const al of alliesAtHG) {
                         if (al !== bot && jmz.IsValidHero(al) && GetUnitToLocationDistance(al, hub) <= 1100 && (al.WasRecentlyDamagedByAnyHero(3.0) || al.GetActiveMode() === BotMode.Attack)) {
                             allyEngagedAtRamp = true;
@@ -420,8 +449,8 @@ export function DefendThink(bot: Unit, lane: Lane) {
                     jmz.ClearCombatTarget(bot);
                     (bot as any)._hgHoldUntil = now + 0.65;
                 }
-                // Proactive kite BEFORE taking lethal stun/burst when enemies breach into range during 1v4/2v5/suicidal hold!
-                const proactiveStaggerKite = (effHealthyAtHG <= 2 || hgSuicide) && closestEnemyDist < math.max(880, attackRange + 180);
+                // Proactive kite BEFORE taking lethal stun/burst when enemies breach into range during 1v4/2v5/suicidal hold or core-respawn stall!
+                const proactiveStaggerKite = (effHealthyAtHG <= 2 || hgSuicide || waitCoreRespawnHG) && closestEnemyDist < math.max(880, attackRange + 180);
                 if (proactiveStaggerKite || (closestEnemyDist < math.max(580, attackRange - 40) && (bot.WasRecentlyDamagedByAnyHero(2.5) || jmz.GetHP(bot) < 0.65))) {
                     const kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 600);
                     bot.Action_MoveToLocation(add(kiteLoc, jmz.RandomForwardVector(80)));
