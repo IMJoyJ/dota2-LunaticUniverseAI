@@ -16,6 +16,7 @@ end
 
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
+local SellManager = require(GetScriptDirectory() .. '/FunLib/purchase/sell_manager')
 local Customize = require(GetScriptDirectory() .. '/Customize/general')
 
 local activeDecision = nil
@@ -94,6 +95,15 @@ local function EnsureMainSlotForRoshDrop(itemName)
 		if bot:GetItemInSlot(slot) == nil then freeBack = slot; break end
 	end
 	local cheapestSlot, cheapestCost = nil, 999999
+	local meepoBootCap = nil
+	if bot:GetUnitName() == 'npc_dota_hero_meepo' then
+		for s = 0, 5 do
+			local it = bot:GetItemInSlot(s)
+			if it ~= nil and IsBootsItem(it:GetName()) then
+				meepoBootCap = math.max(meepoBootCap or 0, GetItemCost(it:GetName()) or 0)
+			end
+		end
+	end
 	for pass = 1, 2 do
 		for slot = 0, 5 do
 			local it = bot:GetItemInSlot(slot)
@@ -101,39 +111,42 @@ local function EnsureMainSlotForRoshDrop(itemName)
 				local n = it:GetName()
 				if not IsProtectedKeyItem(n) and (pass == 2 or not IsBootsItem(n)) then
 					local cost = GetItemCost(n) or 99999
-					if cost < cheapestCost then cheapestCost, cheapestSlot = cost, slot end
+					-- On Meepo, swapping an item costing > bootCost into backpack triggers C++ OptimizeBackpackItems
+					-- to swap it straight back over Meepo's boots -> clone slot-6 infinite loop freeze!
+					if (meepoBootCap == nil or (not IsBootsItem(n) and cost <= meepoBootCap)) and cost < cheapestCost then
+						cheapestCost, cheapestSlot = cost, slot
+					end
 				end
 			end
 		end
 		if cheapestSlot ~= nil then break end
 	end
 	if freeBack ~= nil and cheapestSlot ~= nil then
+		if not SellManager.CanManipulateInventoryForDrop(bot) then return false end
 		bot._pickupEmptyMainSlotUntil = DotaTime() + 3.5
 		bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
 		return false
 	end
-	-- All 9/9 slots full for Aegis/Refresher: drop cheapest <=1100g MAIN item directly to open a main slot in 1 step
-	-- (fallback to backpack drop if all main items >1100g), and never interrupt an in-flight DROP_ITEM action!
+	-- All 9/9 slots full for Aegis/Refresher: drop cheapest <=1100g item across slots 0..8
+	-- (preferring cheaper backpack junk like 100g Quelling Blade over 1000g main components!),
+	-- and never interrupt an in-flight DROP_ITEM or issue order 39 while stunned/clone.
 	if itemName == 'item_aegis' or itemName == 'item_refresher_shard' then
 		if bot.GetCurrentActionType and bot:GetCurrentActionType() == BOT_ACTION_TYPE_DROP_ITEM then
 			return false
 		end
-		local dropSlot = (cheapestSlot ~= nil and cheapestCost <= 1100) and cheapestSlot or nil
-		if dropSlot == nil then
-			local dropCost = 999999
-			for slot = 6, 8 do
-				local it = bot:GetItemInSlot(slot)
-				if it ~= nil and not IsProtectedKeyItem(it:GetName()) then
-					local c = GetItemCost(it:GetName()) or 99999
-					if c <= 1100 and c < dropCost then dropCost, dropSlot = c, slot end
-				end
-			end
-		end
+		local dropSlot = SellManager.SelectDropSlotForPriorityPickup(bot, cheapestSlot, cheapestCost, 1100)
 		if dropSlot ~= nil then
 			local it = bot:GetItemInSlot(dropSlot)
-			if it ~= nil then
+			if it ~= nil and not it:IsNull() then
+				local dName = it:GetName()
 				bot._pickupEmptyMainSlotUntil = DotaTime() + 4.0
 				bot:Action_DropItem(it, bot:GetLocation())
+				if dName ~= nil and (GetItemCost(dName) or 99999) <= 550 then
+					bot._intentionallyDroppedNames = bot._intentionallyDroppedNames or {}
+					bot._intentionallyDroppedHandles = bot._intentionallyDroppedHandles or {}
+					bot._intentionallyDroppedNames[dName] = DotaTime() + 180
+					bot._intentionallyDroppedHandles[it] = true
+				end
 				return false
 			end
 		end

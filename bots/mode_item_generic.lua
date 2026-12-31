@@ -15,6 +15,7 @@ end
 
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
+local SellManager = require(GetScriptDirectory() .. '/FunLib/purchase/sell_manager')
 
 local targetDrop = nil
 local targetPriority = 0
@@ -189,6 +190,18 @@ local function FreeSlotForPickup(prio)
 	end
 	local cheapestSlot = nil
 	local cheapestCost = 999999
+	local meepoBootCap = nil
+	if bot:GetUnitName() == 'npc_dota_hero_meepo' then
+		for s = 0, 5 do
+			local it = bot:GetItemInSlot(s)
+			if it ~= nil then
+				local bn = it:GetName()
+				if string.find(bn, 'boots') ~= nil or bn == 'item_power_treads' or bn == 'item_guardian_greaves' then
+					meepoBootCap = math.max(meepoBootCap or 0, GetItemCost(bn) or 0)
+				end
+			end
+		end
+	end
 	for slot = 0, 5 do
 		local it = bot:GetItemInSlot(slot)
 		if it ~= nil then
@@ -197,7 +210,7 @@ local function FreeSlotForPickup(prio)
 				or n == 'item_guardian_greaves' or n == 'item_berserkers_sabatons')
 			if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' and n ~= 'item_grisgris' and not isBoots then
 				local cost = GetItemCost(n) or 99999
-				if cost < cheapestCost then
+				if (meepoBootCap == nil or cost <= meepoBootCap) and cost < cheapestCost then
 					cheapestCost = cost
 					cheapestSlot = slot
 				end
@@ -205,36 +218,31 @@ local function FreeSlotForPickup(prio)
 		end
 	end
 	if freeBack ~= nil and cheapestSlot ~= nil then
+		if not SellManager.CanManipulateInventoryForDrop(bot) then return false end
 		bot._pickupEmptyMainSlotUntil = DotaTime() + 3.5
 		bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
 		-- Wait 1 tick for the swap to vacate main slot 0..5 before issuing Action_PickUpItem
 		return false
 	end
-	-- For Priority 3 (Aegis/Rapier/Banner/Refresher Shard), drop cheapest <=1100g MAIN item directly in 1 step
-	-- (fallback to backpack drop if all main items >1100g), and never interrupt an in-flight DROP_ITEM action!
+	-- For Priority 3 (Aegis/Rapier/Refresher Shard), drop cheapest <=1100g item across slots 0..8
+	-- (preferring cheaper backpack junk over expensive main components!), and guard stun/clone order 39!
 	if prio >= 3 then
 		if bot.GetCurrentActionType and bot:GetCurrentActionType() == BOT_ACTION_TYPE_DROP_ITEM then
 			return false
 		end
-		local dropSlot = (cheapestSlot ~= nil and cheapestCost <= 1100) and cheapestSlot or nil
-		if dropSlot == nil then
-			local dropCost = 999999
-			for slot = 6, 8 do
-				local it = bot:GetItemInSlot(slot)
-				if it ~= nil then
-					local n = it:GetName()
-					if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' and n ~= 'item_roshans_banner' then
-						local c = GetItemCost(n) or 99999
-						if c <= 1100 and c < dropCost then dropCost, dropSlot = c, slot end
-					end
-				end
-			end
-		end
+		local dropSlot = SellManager.SelectDropSlotForPriorityPickup(bot, cheapestSlot, cheapestCost, 1100)
 		if dropSlot ~= nil then
 			local it = bot:GetItemInSlot(dropSlot)
-			if it ~= nil then
+			if it ~= nil and not it:IsNull() then
+				local dName = it:GetName()
 				bot._pickupEmptyMainSlotUntil = DotaTime() + 4.0
 				bot:Action_DropItem(it, bot:GetLocation())
+				if dName ~= nil and (GetItemCost(dName) or 99999) <= 550 then
+					bot._intentionallyDroppedNames = bot._intentionallyDroppedNames or {}
+					bot._intentionallyDroppedHandles = bot._intentionallyDroppedHandles or {}
+					bot._intentionallyDroppedNames[dName] = DotaTime() + 180
+					bot._intentionallyDroppedHandles[it] = true
+				end
 				return false
 			end
 		end

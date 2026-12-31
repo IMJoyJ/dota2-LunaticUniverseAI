@@ -10,6 +10,80 @@ local STOCK_LIMITED_ITEMS = {
 	item_blood_grenade = true, item_gem = true, item_aghanims_shard = true,
 }
 
+local function HasFreeStashSlot(bot)
+	for s = 9, 14 do
+		if bot:GetItemInSlot(s) == nil then return true end
+	end
+	return false
+end
+
+local MEEPO_BOOTS_COST_SET = {
+	item_boots = true, item_phase_boots = true, item_power_treads = true,
+	item_tranquil_boots = true, item_arcane_boots = true,
+	item_guardian_greaves = true, item_boots_of_bearing = true,
+	item_travel_boots = true, item_travel_boots_2 = true,
+}
+
+-- Valve 7.42 server.dll guard: Meepo MUST NEVER push boots into backpack 6..8 (clones mirror
+-- boots to slot 6..8 and trigger CDOTA_Bot::OptimizeBackpackItems infinite loop at 0x182bc5a92!).
+-- If Meepo already has 5 non-boot main items >= bootCost, prioritize consuming Aghs (ultimate_scepter_2)
+-- or upgrading boots (travel_boots / travel_boots_2) before starting a 6th main-slot item!
+local function EnsureMeepoBootsStayInMain(bot, solver)
+	if bot == nil or bot:IsNull() or bot:GetUnitName() ~= 'npc_dota_hero_meepo' then return end
+	if bot.purchaseListInReverseOrder == nil or #bot.purchaseListInReverseOrder == 0 then return end
+	local bootSlot, bootCost, bootName = nil, 0, nil
+	for s = 0, 5 do
+		local it = bot:GetItemInSlot(s)
+		if it == nil then return end
+		local nm = it:GetName()
+		if nm ~= nil and MEEPO_BOOTS_COST_SET[nm] then
+			local c = GetItemCost(nm) or 0
+			if bootSlot == nil or c > bootCost then bootSlot, bootCost, bootName = s, c, nm end
+		end
+	end
+	if bootSlot == nil then return end
+	local highCount = 0
+	for s = 0, 5 do
+		if s ~= bootSlot then
+			local it = bot:GetItemInSlot(s)
+			local nm = it and not it:IsNull() and it:GetName() or nil
+			if nm == 'item_aegis' or nm == 'item_rapier' or nm == 'item_gem' or (GetItemCost(nm) or 0) >= bootCost then
+				highCount = highCount + 1
+			end
+		end
+	end
+	if highCount < 5 then return end
+
+	local nextItem = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
+	if nextItem == 'item_ultimate_scepter_2' or nextItem == 'item_aghanims_shard'
+		or nextItem == 'item_moon_shard' or nextItem == 'item_travel_boots' or nextItem == 'item_travel_boots_2'
+	then
+		return
+	end
+	-- Allow in-place upgrades of already-owned main items (e.g. diffusal -> disperser, blink -> swift_blink)
+	if solver.ComputeTargetPeakExtraSlots(bot, nextItem) == 0 then return end
+
+	local inject = nil
+	if bot:FindItemSlot('item_ultimate_scepter') >= 0 and not bot:HasModifier('modifier_item_ultimate_scepter_consumed') then
+		inject = 'item_ultimate_scepter_2'
+	elseif bootName ~= 'item_travel_boots' and bootName ~= 'item_travel_boots_2' then
+		inject = 'item_travel_boots'
+	elseif bootName == 'item_travel_boots' then
+		inject = 'item_travel_boots_2'
+	elseif not bot:HasModifier('modifier_item_moon_shard_consumed') then
+		inject = 'item_moon_shard'
+	end
+	if inject ~= nil and nextItem ~= inject then
+		-- Move inject to top of purchaseListInReverseOrder (remove duplicates below first)
+		for i = #bot.purchaseListInReverseOrder, 1, -1 do
+			if bot.purchaseListInReverseOrder[i] == inject then
+				table.remove(bot.purchaseListInReverseOrder, i)
+			end
+		end
+		bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder + 1] = inject
+	end
+end
+
 local M = {}
 
 function M.GeneralPurchase(bot, state, solver, sellManager)
@@ -148,7 +222,7 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 
 	--达到金钱需要时购物
 	if bot:GetGold() >= cost
-		and bot:GetItemInSlot( 14 ) == nil
+		and (HasFreeStashSlot(bot) or bot:DistanceFromFountain() == 0 or bot:DistanceFromSecretShop() == 0 or solver.ComputeTargetPeakExtraSlots(bot, bot.currBuyingItemInPurchaseList) == 0)
 	then
 
 		if state.courier == nil
@@ -438,6 +512,7 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 			return
 		end
 
+		EnsureMeepoBootsStayInMain(bot, solver)
 		local nextTarget = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
 		-- Between-major-items inventory adjustment: mark pending so even if the previous item
 		-- completed via courier out in lane, adjustment fires cleanly the first time bot visits

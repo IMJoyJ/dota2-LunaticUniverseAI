@@ -84,6 +84,7 @@ function M.Register( X, state )
 			end
 
 			local hasDeliverableTP = X.HasDeliverableTPInStash( state.bot )
+			local bHoldUncombined = X.ShouldHoldUncombinedInStash( state.bot, npcCourier )
 			if bAliveBot
 				and ( not X.IsInvFull( state.bot )
 						or hasDeliverableTP
@@ -96,10 +97,10 @@ function M.Register( X, state )
 			then
 				local nMSlot = X.GetNumStashItem( state.bot )
 				if nMSlot > 0
-				-- and Utils.CountBackpackEmptySpace(bot) >= 1
 				then
 					local hasUrgentConsumable = X.HasUrgentConsumableInStash( state.bot )
-					if hasDeliverableTP
+					if not bHoldUncombined and (
+						hasDeliverableTP
 						or hasUrgentConsumable
 						or ( state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 )
 						or state.bot.currBuyingBasicItem == nil
@@ -107,7 +108,7 @@ function M.Register( X, state )
 								and ( IsItemPurchasedFromSecretShop( state.bot.currBuyingBasicItem )
 										or X.GetNumStashItem( state.bot ) == 6
 										or state.bot:GetGold() + 80 < GetItemCost( state.bot.currBuyingBasicItem ) ) )
-					then
+					) then
 						J.SetReportMotive( bDebugCourier, "信使取出物品并开始运输" )
 						state.bot:ActionImmediate_Courier( npcCourier, COURIER_ACTION_TAKE_STASH_ITEMS )
 						state.nCourierLastActionTime = currentTime
@@ -141,13 +142,38 @@ function M.Register( X, state )
 			end
 
 			local courierHasTP = X.HasTPOnCourier( npcCourier )
+			local courierHasUrgent = X.HasUrgentConsumableOnCourier( npcCourier )
 			local distCourierToBot = GetUnitToUnitDistance( state.bot, npcCourier )
 			local distCourierToFtn = npcCourier:DistanceFromFountain()
+			-- If 6 active slots (0..5) are full and courier carries ONLY uncombined components (e.g. just bought
+			-- at Secret Shop while more components are still needed), return them to Stash to assemble cleanly
+			-- instead of cluttering the hero's backpack 6..8 or pushing boots into backpack!
+			local bNeedStashCombineFirst = bHoldUncombined and not courierHasTP and not courierHasUrgent
+			local bWaitStashSibling = X.IsMainSlotsFull( state.bot ) and not courierHasTP and not courierHasUrgent
+				and X.GetNumStashItem( state.bot ) > 0
+				and state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0
+			local bMeepoFreezeRisk = not courierHasTP and X.WouldDeliveryPushMeepoBootsToBackpack( state.bot, npcCourier )
+			if bAliveBot and (bNeedStashCombineFirst or bWaitStashSibling or bMeepoFreezeRisk)
+				and state.bot:GetCourierValue() > 0
+				and state.nCourierState ~= COURIER_STATE_AT_BASE
+				and state.nCourierState ~= COURIER_STATE_RETURNING_TO_BASE
+				and not (state.bot.SecretShop and npcCourier:DistanceFromSecretShop() == 0)
+				and currentTime > state.nCourierLastActionTime + useCourierCD
+			then
+				J.SetReportMotive( bDebugCourier, "未合成散件先送回储藏处等待凑齐合成" )
+				state.bot:ActionImmediate_Courier( npcCourier, COURIER_ACTION_RETURN_STASH_ITEMS )
+				state.nCourierLastActionTime = currentTime
+				return
+			end
+
 			-- Never force a loaded returning courier to fly 8000+u back to Fountain when our living hero is closer!
 			local closerToOwnerThanBase = (state.bot:GetCourierValue() > 0) and (distCourierToBot < distCourierToFtn + 1500)
 			if bAliveBot
+				and not bNeedStashCombineFirst
+				and not bWaitStashSibling
+				and not bMeepoFreezeRisk
 				and ( state.bot:GetCourierValue() > 0 or courierHasTP )
-				and ( courierHasTP or state.bot:GetStashValue() < 100 or state.bot:GetCourierValue() >= 350 or closerToOwnerThanBase )
+				and ( courierHasTP or courierHasUrgent or state.bot:GetStashValue() < 100 or state.bot:GetCourierValue() >= 350 or closerToOwnerThanBase )
 				and ( not X.IsInvFull( state.bot ) or courierHasTP or ( X.GetNumStashItem( state.bot ) == 0 and state.bot.currBuyingBasicItemList ~= nil and #state.bot.currBuyingBasicItemList == 0 ) )
 				and ( distCourierToFtn < 4000 + botLV * 200 or distCourierToBot < 1800 or courierHasTP or closerToOwnerThanBase )
 				and currentTime > state.nCourierLastActionTime + useCourierCD
@@ -394,6 +420,173 @@ function M.Register( X, state )
 			local it = courier:GetItemInSlot( i )
 			if it ~= nil and not it:IsNull() and it:GetName() == 'item_tpscroll' then
 				return true
+			end
+		end
+		return false
+	end
+
+	function X.HasUrgentConsumableOnCourier( courier )
+		if courier == nil or courier:IsNull() then return false end
+		for i = 0, 8 do
+			local it = courier:GetItemInSlot( i )
+			if it ~= nil and not it:IsNull() and URGENT_STASH_CONSUMABLES[it:GetName()] then
+				return true
+			end
+		end
+		return false
+	end
+
+	function X.IsMainSlotsFull( unit )
+		if unit == nil or unit:IsNull() then return false end
+		for i = 0, 5 do
+			if unit:GetItemInSlot( i ) == nil then
+				return false
+			end
+		end
+		return true
+	end
+
+	-- Core 6-slot discipline: once all 6 active main slots (0..5) are occupied by real gear,
+	-- keep uncombined components of an in-progress target item in Stash / at Fountain instead
+	-- of shipping dead components into backpack 6..8 (which wastes courier trips, clogs 9/9 slots,
+	-- and triggers engine OptimizeBackpackItems boots eviction!).
+	-- Always allows: TP scrolls, urgent consumables (wards/dust/smoke/regen), completed items,
+	-- early-laning upgrades replacing <=250g branches/tangos, or full 6/6 stash overflow.
+	function X.ShouldHoldUncombinedInStash( unit, courier )
+		if unit == nil or unit:IsNull() then return false end
+		if not X.IsMainSlotsFull( unit ) then return false end
+		if X.HasDeliverableTPInStash( unit ) or X.HasUrgentConsumableInStash( unit ) then return false end
+		if courier ~= nil and (X.HasTPOnCourier( courier ) or X.HasUrgentConsumableOnCourier( courier )) then return false end
+		if X.GetNumStashItem( unit ) >= 6 then return false end
+
+		-- Must actually be mid-recipe on a target item that still has unbought components
+		local curTarget = unit.currBuyingItemInPurchaseList
+		local basicList = unit.currBuyingBasicItemList
+		if curTarget == nil or basicList == nil or #basicList == 0 then
+			return false
+		end
+
+		local reqCounts = unit.currBuyingRequiredCounts
+		local protSet = unit.currBuyingProtectedSet
+		local function IsUncombinedPiece( name )
+			if name == nil then return false end
+			if string.find( name, '^item_recipe_' ) ~= nil then return true end
+			if name == curTarget then return false end
+			if reqCounts ~= nil and reqCounts[name] ~= nil then return true end
+			if protSet ~= nil and protSet[name] == true then return true end
+			return false
+		end
+
+		-- Check what sits in Stash (9..14) and on Courier (0..8):
+		-- If ANY item is a standalone completed item (NOT a piece of the unfinished target), deliver it!
+		local foundAnyItem = false
+		local maxNonRecipeCost = 0
+		for i = 9, 14 do
+			local it = unit:GetItemInSlot( i )
+			if it ~= nil and not it:IsNull() then
+				local nm = it:GetName()
+				if nm ~= nil and nm ~= 'item_tpscroll' then
+					foundAnyItem = true
+					if not IsUncombinedPiece( nm ) then return false end
+					if string.find( nm, '^item_recipe_' ) == nil then
+						local c = GetItemCost( nm ) or 0
+						if c > maxNonRecipeCost then maxNonRecipeCost = c end
+					end
+				end
+			end
+		end
+		if courier ~= nil and not courier:IsNull() then
+			for i = 0, 8 do
+				local it = courier:GetItemInSlot( i )
+				if it ~= nil and not it:IsNull() then
+					local nm = it:GetName()
+					if nm ~= nil and nm ~= 'item_tpscroll' then
+						foundAnyItem = true
+						if not IsUncombinedPiece( nm ) then return false end
+						if string.find( nm, '^item_recipe_' ) == nil then
+							local c = GetItemCost( nm ) or 0
+							if c > maxNonRecipeCost then maxNonRecipeCost = c end
+						end
+					end
+				end
+			end
+		end
+		if not foundAnyItem then return false end
+
+		-- Early laning exception (<12m): if main slots 0..5 still hold <=250g starting filler
+		-- (e.g. branches/tango/quelling/stick) and Stash/Courier holds a >=450g real upgrade (e.g. Boots),
+		-- ship it immediately so laning isn't delayed!
+		if DotaTime() < 12 * 60 and maxNonRecipeCost >= 450 then
+			local cheapestMain = 999999
+			for i = 0, 5 do
+				local it = unit:GetItemInSlot( i )
+				if it ~= nil and not it:IsNull() then
+					local nm = it:GetName()
+					if nm ~= nil and nm ~= 'item_aegis' and nm ~= 'item_grisgris' then
+						local c = GetItemCost( nm ) or 99999
+						if c < cheapestMain then cheapestMain = c end
+					end
+				end
+			end
+			if cheapestMain <= 250 then return false end
+		end
+
+		return true
+	end
+
+	-- Patch 7.42 server.dll guard (CDOTA_Bot::OptimizeBackpackItems 0x182bc5a92):
+	-- If main Meepo's boots get pushed into backpack slots 6..8, DividedWeStand mirrors them to
+	-- clone slot 6..8, causing C++ OptimizeBackpackItems on clones to loop SwapItems(6,0) forever!
+	-- Never deliver a non-combining item costing > Meepo's current boots when all 5 other main slots
+	-- are already higher-cost or unswappable!
+	local MEEPO_BOOTS_SET = {
+		item_boots = true, item_phase_boots = true, item_power_treads = true,
+		item_tranquil_boots = true, item_arcane_boots = true,
+		item_guardian_greaves = true, item_boots_of_bearing = true,
+		item_travel_boots = true, item_travel_boots_2 = true,
+	}
+	function X.WouldDeliveryPushMeepoBootsToBackpack( unit, courier )
+		if unit == nil or unit:IsNull() or courier == nil or courier:IsNull() then return false end
+		if unit:GetUnitName() ~= 'npc_dota_hero_meepo' then return false end
+		local bootSlot, bootCost = nil, 0
+		local highOrFixedCount = 0
+		for i = 0, 5 do
+			local it = unit:GetItemInSlot( i )
+			if it == nil then return false end
+			local nm = it:GetName()
+			if nm ~= nil and MEEPO_BOOTS_SET[nm] then
+				local c = GetItemCost( nm ) or 0
+				if bootSlot == nil or c > bootCost then bootSlot, bootCost = i, c end
+			end
+		end
+		if bootSlot == nil then return false end
+		for i = 0, 5 do
+			if i ~= bootSlot then
+				local it = unit:GetItemInSlot( i )
+				local nm = it and not it:IsNull() and it:GetName() or nil
+				if nm == 'item_aegis' or nm == 'item_rapier' or nm == 'item_gem' or (GetItemCost( nm ) or 0) >= bootCost then
+					highOrFixedCount = highOrFixedCount + 1
+				end
+			end
+		end
+		if highOrFixedCount < 5 then return false end
+		-- Check if courier carries a non-slotless, non-boot-upgrade item costing > bootCost
+		local curTgt = unit.currBuyingItemInPurchaseList
+		if curTgt == 'item_ultimate_scepter_2' or curTgt == 'item_travel_boots' or curTgt == 'item_travel_boots_2'
+			or curTgt == 'item_moon_shard' or curTgt == 'item_aghanims_shard'
+		then
+			return false
+		end
+		for i = 0, 8 do
+			local it = courier:GetItemInSlot( i )
+			if it ~= nil and not it:IsNull() then
+				local nm = it:GetName()
+				if nm ~= nil and nm ~= 'item_tpscroll' and nm ~= 'item_recipe_ultimate_scepter_2'
+					and not MEEPO_BOOTS_SET[nm] and string.find( nm, '^item_recipe_' ) == nil
+					and (GetItemCost( nm ) or 0) > bootCost
+				then
+					return true
+				end
 			end
 		end
 		return false

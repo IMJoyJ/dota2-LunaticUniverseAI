@@ -623,7 +623,49 @@ function M.BreakOffFountainSlotDeadlock(bot, state, solver)
 	return true
 end
 
-	M.OFF_FOUNTAIN_DROP_TIER1 = OFF_FOUNTAIN_DROP_TIER1
+-- Shared 9/9 priority-drop picker for mode_roshan_generic / mode_item_generic:
+-- 1. Never manipulates items while stunned/hexed/muted/channeling/invulnerable or as a Meepo clone.
+-- 2. Compares cheapest <=1100g droppable backpack slot (6..8) vs main slot (0..5) and ALWAYS drops
+--    the cheaper item first (preferring backpack on ties!) so a hero drops a 100g Quelling Blade in
+--    slot 6 rather than throwing away a 1000g Ogre Axe recipe component sitting in main slot 4!
+function M.CanManipulateInventoryForDrop(bot)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() then return false end
+	if bot:IsStunned() or bot:IsHexed() or bot:IsMuted() or bot:IsChanneling() or bot:IsInvulnerable() then
+		return false
+	end
+	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_meepo_petrify') then
+		return false
+	end
+	return true
+end
+
+function M.SelectDropSlotForPriorityPickup(bot, mainCheapestSlot, mainCheapestCost, maxDropCost)
+	if not M.CanManipulateInventoryForDrop(bot) then return nil, nil end
+	local cap = maxDropCost or 1100
+	local bpSlot, bpCost = nil, 999999
+	for slot = 6, 8 do
+		local it = bot:GetItemInSlot(slot)
+		if it ~= nil and not it:IsNull() then
+			local n = it:GetName()
+			if n ~= nil and not MAIN_ONLY_PICKUP_ITEMS[n] and n ~= 'item_grisgris' then
+				local c = GetItemCost(n) or 99999
+				if c <= cap and c < bpCost then
+					bpCost, bpSlot = c, slot
+				end
+			end
+		end
+	end
+	local mainValid = (mainCheapestSlot ~= nil and (mainCheapestCost or 99999) <= cap)
+	if bpSlot ~= nil and (not mainValid or bpCost <= mainCheapestCost) then
+		return bpSlot, bpCost
+	end
+	if mainValid then
+		return mainCheapestSlot, mainCheapestCost
+	end
+	return nil, nil
+end
+
+M.OFF_FOUNTAIN_DROP_TIER1 = OFF_FOUNTAIN_DROP_TIER1
 M.OFF_FOUNTAIN_DROP_TIER2 = OFF_FOUNTAIN_DROP_TIER2
 
 return M

@@ -1171,11 +1171,11 @@ if originalActionImmediate_PurchaseItem then
 	function CDOTA_Bot_Script:ActionImmediate_PurchaseItem(sItemName)
 		if self ~= nil and not self:IsNull() and self:IsHero() and sItemName ~= nil
 		and not SLOTLESS_PURCHASE_ITEMS[sItemName] then
-			local occupied, canStack, hasRawBoots, hasUpgBoots = 0, false, false, false
+			local heroOcc, stashOcc, canStack, hasRawBoots, hasUpgBoots = 0, 0, false, false, false
 			for s = 0, 14 do
 				local it = self:GetItemInSlot(s)
 				if it ~= nil then
-					occupied = occupied + 1
+					if s <= 8 then heroOcc = heroOcc + 1 else stashOcc = stashOcc + 1 end
 					local nm = it:GetName()
 					if nm == 'item_boots' then hasRawBoots = true elseif UPGRADED_BOOTS_GUARD[nm] then hasUpgBoots = true end
 					if STACKABLE_PURCHASE_ITEMS[sItemName] then
@@ -1198,14 +1198,32 @@ if originalActionImmediate_PurchaseItem then
 				end
 				if hasRawBoots or (hasUpgBoots and self.currBuyingItemInPurchaseList ~= 'item_travel_boots') then return -99 end
 			end
-			if occupied >= 9 and not canStack then
+			if not canStack then
+				local inFtn = (self:DistanceFromFountain() == 0)
+				local inSecret = (not inFtn and self:DistanceFromSecretShop() == 0)
+				local blocked = false
 				local s0, s1 = 0, 14
-				if self:DistanceFromFountain() > 0 and self:DistanceFromSecretShop() == 0 then
-					s0, s1 = 0, 8
-				elseif self:DistanceFromFountain() > 0 and self:GetItemInSlot(14) ~= nil then
-					s0, s1 = 9, 14
+				if inSecret then
+					-- Secret Shop purchases land directly in hero 0..8
+					if heroOcc >= 9 then blocked = true; s0, s1 = 0, 8 end
+				elseif not inFtn then
+					-- Remote purchases land in Stash 9..14 (6 independent slots!) so a 6-slotted hero
+					-- with a clean backpack can assemble 3-4 component items entirely inside Stash!
+					-- Only block if Stash is 6/6 full OR hero 0..8 is already 9/9 full.
+					if stashOcc >= 6 then
+						blocked = true; s0, s1 = 9, 14
+					elseif heroOcc >= 9 then
+						blocked = true; s0, s1 = 0, 14
+					end
+				else
+					-- Inside Fountain: hero 0..8 + stash 9..14 (block once 9+ hero & 6 stash, or 9+ total with no room)
+					if heroOcc >= 9 and stashOcc >= 6 then
+						blocked = true; s0, s1 = 0, 14
+					elseif heroOcc >= 9 then
+						blocked = true; s0, s1 = 0, 14
+					end
 				end
-				if not CompletesRecipeInRange(self, self.currBuyingItemInPurchaseList, sItemName, s0, s1, 0) then
+				if blocked and not CompletesRecipeInRange(self, self.currBuyingItemInPurchaseList, sItemName, s0, s1, 0) then
 					-- IMPORTANT: PURCHASE_ITEM_SUCCESS is -1 in Dota 2 Lua API! Never return -1 on rejection!
 					return -99
 				end

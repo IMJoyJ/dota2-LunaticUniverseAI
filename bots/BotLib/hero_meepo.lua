@@ -38,12 +38,12 @@ sRoleItemsBuyList['pos_1'] = {
     "item_blink",
     "item_diffusal_blade",
     "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
     "item_skadi",--
     "item_disperser",--
-    "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_butterfly",--
     "item_swift_blink",--
-    "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
 }
@@ -61,12 +61,12 @@ sRoleItemsBuyList['pos_2'] = {
     "item_blink",
     "item_diffusal_blade",
     "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
     "item_skadi",--
     "item_disperser",--
-    "item_ultimate_scepter_2",
+    "item_travel_boots",
     "item_sheepstick",--
     "item_swift_blink",--
-    "item_travel_boots",
     "item_travel_boots_2",--
     "item_moon_shard",
 }
