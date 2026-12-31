@@ -17,7 +17,7 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{3,1,3,2,3,6,3,2,2,2,6,1,1,1,6},--pos1
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--support (pos4/5: Earthshock slow max first)
+						{1,3,3,2,3,6,3,2,2,2,6,1,1,1,6},--support (pos4/5: 1pt Earthshock slow, Lv7 max Fury Swipes + Lv10 max Overpower for early Vladmir solo Roshan!)
 }
 
 local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
@@ -34,6 +34,7 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_magic_wand",
 	"item_phase_boots",
 	"item_bfury",--
+	"item_lifesteal",
 	"item_blink",
 	"item_basher",
 	"item_black_king_bar",--
@@ -57,11 +58,11 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_boots",
+	"item_vladmir",--
 	"item_tranquil_boots",
-	"item_urn_of_shadows",
 	"item_ancient_janggo",
 	"item_glimmer_cape",--
-	"item_spirit_vessel",--
 	"item_aghanims_shard",
 	"item_boots_of_bearing",--
 	"item_pipe",--
@@ -78,6 +79,8 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_boots",
+	"item_vladmir",--
 	"item_arcane_boots",
 	"item_mekansm",
 	"item_glimmer_cape",--

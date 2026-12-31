@@ -284,11 +284,7 @@ function M.Init(S, State, common)
 		return CanSquadBeatEnemy(squadEntries, targetEnemy, extraEnemies or 0)
 	end
 
-	-- Dynamic Bottom-Up Squad Escalation (Pos 5 -> Pos 4 -> Pos 3 -> Pos 2 -> Pos 1):
-	--   * Ahead: if {5, 4} already has enough CC/burst to beat target / EVERY alive enemy -> Pos 3 stays free to farm!
-	--   * Normal: {5, 4, 3} beats every alive enemy -> Pos 1 & Pos 2 keep 3 lanes + our jungle.
-	--   * Behind: if {5, 4, 3} cannot beat the strongest enemy -> MUST escalate to Pos 2 ({5, 4, 3, 2});
-	--             if {5, 4, 3, 2} still cannot beat the strongest enemy -> escalate to Pos 1 ({5, 4, 3, 2, 1})!
+	-- Dynamic Bottom-Up Squad Escalation (Pos 5 -> 4 -> 3 -> 2 -> 1): escalate only when smaller squad cannot beat target.
 	local function IsAllyBusyAway(ally, targetLoc)
 		if ally == nil or ally.unit == nil or ally.unit:IsNull() or ally.loc == nil or targetLoc == nil or J.GetDistance(ally.loc, targetLoc) <= 1800 then return false end
 		local m = ally.unit:GetActiveMode()
@@ -314,7 +310,8 @@ function M.Init(S, State, common)
 			and effPos >= 1 then
 				if planKind ~= "space_push" or effPos >= 3 then
 					local pos1OnCd = (nowB < (State.lastPos1GankEndedAt or -100) + 75.0)
-					local pos2OnCd = (planKind == "invade_jungle") and (nowB < (State.lastPos2GankEndedAt or -100) + 55.0)
+					local pos2OnCd = (planKind == "invade_jungle" and nowB < (State.lastPos2GankEndedAt or -100) + 80.0)
+						or (planKind == "hunt_hero" and dist > 2800 and nowB < (State.lastPos2GankEndedAt or -100) + 45.0)
 					local severeDeficitP1 = ((State.totalEnemyNW or 0) - (State.totalAllyNW or 0)) >= 5500
 					local pos1CoreReady = ((ally.nw or 0) >= 9800) or (nowB >= (turboB and 15 * 60 or 28 * 60) and (ally.nw or 0) >= 8200) or (severeDeficitP1 and nowB >= (turboB and 11 * 60 or 22 * 60) and (ally.nw or 0) >= 6200)
 					local laneCrossMapBlock = inLaneWin and planKind == "hunt_hero" and effPos <= 2 and dist > 2600
@@ -323,7 +320,7 @@ function M.Init(S, State, common)
 							or (not pos1OnCd and planKind == "hunt_hero" and dist <= 2600 and ((ally.nw or 0) >= 8800 or pos1CoreReady))
 							or (not pos1OnCd and behindMid and planKind == "invade_jungle" and pos1CoreReady and dist <= (severeDeficitP1 and 9500 or 5400)))))
 					local maxDist = (planKind == "hunt_hero" or planKind == "counter_gank") and (ally.canTP and 5400 or 4600)
-						or ((effPos == 3 and planKind == "invade_jungle") and 10500 or ((effPos == 2 and planKind == "invade_jungle" and not behindMid) and 3800 or ((effPos <= 2) and (behindMid and 7800 or 6000) or 8400)))
+						or ((effPos == 3 and planKind == "invade_jungle") and 10500 or ((effPos == 2 and planKind == "invade_jungle") and (behindMid and 5800 or 3800) or ((effPos <= 2) and (behindMid and 7600 or 6000) or 8400)))
 					if allowPos1 and dist <= maxDist then
 						if effPos >= 3 then p345Cnt = p345Cnt + 1 end
 						if effPos == 3 then hasPos3 = true end
@@ -349,9 +346,10 @@ function M.Init(S, State, common)
 		local needThree = (planKind == "invade_jungle" and eff.aliveEnemies >= 3)
 			or (planKind == "counter_gank" and (behindMid or (extraEnemies or 0) >= 1))
 			or (planKind == "hunt_hero" and (behindMid or eff.liveLead < 3000 or (extraEnemies or 0) >= 1))
+		-- Test Pos 3/4/5 first at moderate deficits; require 4-man escalation only at severe >=9k deficits on enemy side!
 		local nwDefB = (State.totalEnemyNW or 0) - (State.totalAllyNW or 0)
 		local onEnSideH = (targetLoc ~= nil and S.GetLocationControlInfo ~= nil) and (S.GetLocationControlInfo(targetLoc).isEnemySide == true) or false
-		local needFour = behindMid and eff.aliveEnemies >= 3 and ((planKind == "invade_jungle" and nwDefB >= 4000) or (planKind == "hunt_hero" and nwDefB >= 4000 and onEnSideH and (targetEnemy == nil or (targetEnemy.hp or 1.0) >= 0.40)) or (planKind == "counter_gank" and nwDefB >= 7000 and (targetEnemy == nil or (targetEnemy.hp or 1.0) >= 0.35)))
+		local needFour = behindMid and eff.aliveEnemies >= 3 and nwDefB >= 9000 and ((planKind == "invade_jungle") or (planKind == "hunt_hero" and onEnSideH and (targetEnemy == nil or (targetEnemy.hp or 1.0) >= 0.40)))
 		local minSquadSize = needFour and 4 or (needThree and 3 or 2)
 		for i = 1, #byRole do
 			local c = byRole[i]
@@ -368,8 +366,7 @@ function M.Init(S, State, common)
 		return nil, nil, 0
 	end
 
-	-- Pick an uncleared enemy-side neutral camp (outside enemy base & standing enemy towers)
-	-- so our Pos 3/4/5 invasion squad farms enemy jungle resources when no enemy hero is spotted!
+	-- Pick an uncleared enemy-side neutral camp (outside enemy base & towers), prioritizing carry farm areas!
 	local function PickEnemyJungleCamp(myTeam, enemyAncient, preferLoc, visitedLocs, botLv)
 		local enemyAncLoc = enemyAncient and enemyAncient:GetLocation() or nil
 		local ourAnc = GetAncient(myTeam)
@@ -392,40 +389,41 @@ function M.Init(S, State, common)
 			end
 		end
 
+		local deathballLocs, carryHuntLocs = {}, {}
+		local zonesInv = S.GetEnemyCoreAndClusterZones and S.GetEnemyCoreAndClusterZones(25.0) or {}
+		for _, z in ipairs(zonesInv) do
+			if z.isCluster and (z.clusterSize or 0) >= 3 then deathballLocs[#deathballLocs + 1] = z.loc
+			elseif z.isCore and (not z.isCluster or (z.clusterSize or 0) <= 2) then carryHuntLocs[#carryHuntLocs + 1] = z.loc end
+		end
 		for _, sp in pairs(spawners) do
 			if sp ~= nil and sp.location ~= nil and sp.team ~= myTeam then
-				local loc = sp.location
-				local isAncient = (sp.type == "ancient")
+				local loc, isAncient = sp.location, (sp.type == "ancient")
 				local dOurAnc = (ourAncLoc ~= nil) and J.GetDistance(loc, ourAncLoc) or 7000
 				local isFarCorner = (math.abs(loc.x) > 5800 and math.abs(loc.y) > 5800)
-				if (not isAncient or (botLv or 10) >= 10)
-				and not isFarCorner
-				and (enemyAncLoc == nil or J.GetDistance(loc, enemyAncLoc) >= minEnemyAncDist)
-				and not S.IsLocationThreatenedByEnemyCoreOrGroup(nil, loc, 1850) then
-					-- Use realistic tower safety margins (1050u T1 / 1250u T2 / 1600u T3) so enemy main-jungle camps are NOT blacklisted!
+				local inDeathball = false
+				for _, dbLoc in ipairs(deathballLocs) do if J.GetDistance(loc, dbLoc) <= 2000 then inDeathball = true; break end end
+				if (not isAncient or (botLv or 10) >= 10) and not isFarCorner and not inDeathball
+				and (enemyAncLoc == nil or J.GetDistance(loc, enemyAncLoc) >= minEnemyAncDist) then
 					local underTower = false
 					for idxT, slot in ipairs(ENEMY_FORT_TOWERS) do
 						local tw = GetTower(enemyTeam, slot)
 						local margin = (idxT <= 3) and 1050 or ((idxT <= 6) and 1250 or 1600)
-						if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(loc, tw:GetLocation()) <= margin then
-							underTower = true; break
-						end
+						if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(loc, tw:GetLocation()) <= margin then underTower = true; break end
 					end
 					if not underTower then
 						local recentlyCleared = false
-						for _, vLoc in ipairs(visitedLocs or {}) do
-							if J.GetDistance(loc, vLoc) <= 500 then recentlyCleared = true; break end
-						end
+						for _, vLoc in ipairs(visitedLocs or {}) do if J.GetDistance(loc, vLoc) <= 500 then recentlyCleared = true; break end end
 						if not recentlyCleared then
-							local sc = -dOurAnc * 0.22
-							if preferLoc ~= nil then sc = sc - J.GetDistance(loc, preferLoc) * 0.55 end
+							local sc = -dOurAnc * 0.18
+							if preferLoc ~= nil then sc = sc - J.GetDistance(loc, preferLoc) * 0.40 end
+							for _, cLoc in ipairs(carryHuntLocs) do
+								if J.GetDistance(loc, cLoc) <= 2600 then sc = sc + 1150; break end
+							end
 							local qInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
 							if qInfo ~= nil then sc = sc + (qInfo.control or 0) * 550 end
-							for _, wLoc in ipairs(alliedObsWards) do
-								if J.GetDistance(loc, wLoc) <= 1700 then sc = sc + 650; break end
-							end
-							if isAncient then sc = sc + 300 end
-							if sp.type == "large" then sc = sc + 250 end
+							for _, wLoc in ipairs(alliedObsWards) do if J.GetDistance(loc, wLoc) <= 1700 then sc = sc + 650; break end end
+							if isAncient then sc = sc + 420 end
+							if sp.type == "large" then sc = sc + 280 end
 							if not IsLocationVisible(loc) then sc = sc + 150 end
 							if sc > bestScore then bestScore, bestLoc = sc, loc end
 						end
@@ -641,7 +639,7 @@ function M.Init(S, State, common)
 				for _, spid in ipairs(State.gankPlan.squadList or {}) do
 					local spA = State.allies[spid]
 					if spA ~= nil and spA.pos == 1 then State.lastPos1GankEndedAt = now
-					elseif spA ~= nil and spA.pos == 2 and State.gankPlan.kind == "invade_jungle" then State.lastPos2GankEndedAt = now end
+					elseif spA ~= nil and spA.pos == 2 and (State.gankPlan.kind == "invade_jungle" or State.gankPlan.kind == "hunt_hero") then State.lastPos2GankEndedAt = now end
 				end
 			end
 		end

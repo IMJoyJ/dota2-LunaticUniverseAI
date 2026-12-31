@@ -321,11 +321,11 @@ function M.Init(S, State, common)
 					State.undefendable[lane] = { untilTime = now + 14.0, tower = building }
 					J.Utils.GameStates = J.Utils.GameStates or {}
 					J.Utils.GameStates.undefendableTowers = State.undefendable
-					local threatCorePid = (S.GetHGThreatLaneCorePid ~= nil) and S.GetHGThreatLaneCorePid(lane) or nil
+					local threatCorePids = (S.GetHGThreatLaneCorePids ~= nil) and S.GetHGThreatLaneCorePids(lane) or {}
 					local preAssigned = {}
 					for pidA, allyA in pairs(State.allies) do
 						if allyA.alive and not allyA.isHuman then
-							if pidA ~= threatCorePid then
+							if not threatCorePids[pidA] then
 								preAssigned[pidA] = true
 								State.assignedDefenders[pidA] = { lane = lane, untilTime = now + 2.0 }
 							else
@@ -470,21 +470,27 @@ function M.Init(S, State, common)
 								needHuman = false,
 							}
 						else
-							-- C-02 HG Threat-Lane Exemption: Behind vs enemy 5-man T3 siege (Ancient safe), keep ONE
-							-- distant TP-ready core pushing a threat lane (TPs in to clean up if a fight erupts!)
-							local threatCorePid = (tier == 3 and enemiesAtAncDef == 0 and S.GetHGThreatLaneCorePid ~= nil)
-								and S.GetHGThreatLaneCorePid(lane) or nil
-							State.hg3ManDefense = nil
+							-- C-02 Dual-Core HG Split-Push Exemption: during an unengaged T3 siege (Ancient safe), keep TP-ready
+							-- Pos 1 & Pos 2 split-pushing the other two lanes while Pos 3/4/5 hold HG (TP home on breach/combat/defense!)
+							local threatCorePids = (tier == 3 and enemiesAtAncDef == 0 and S.GetHGThreatLaneCorePids ~= nil)
+								and S.GetHGThreatLaneCorePids(lane) or {}
+							local hasExemptCore = false
 							for _, r in ipairs(botResponders) do
-								if r.pid ~= threatCorePid then
+								if not threatCorePids[r.pid] then
 									assignedIds[r.pid] = true
 									State.assignedDefenders[r.pid] = { lane = lane, untilTime = now + 2.0 }
 								else
+									hasExemptCore = true
 									State.assignedDefenders[r.pid] = nil
 								end
 							end
+							if hasExemptCore then
+								State.hg3ManDefense = { active = true, lane = lane, assignedIds = assignedIds, untilTime = now + 2.0 }
+							else
+								State.hg3ManDefense = nil
+							end
 							eval = {
-								decision = (threatCorePid ~= nil) and "defend_hg_3man" or "must_defend",
+								decision = hasExemptCore and "defend_hg_3man" or "must_defend",
 								attackerCount = attackerCount,
 								attackerNW = attackerNW,
 								totalRespondNW = totalRespondNW,

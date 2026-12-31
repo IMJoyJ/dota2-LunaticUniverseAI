@@ -69,14 +69,14 @@ function M.Init(S, State, common)
 				local cnt, nwSum = 0, 0
 				for _, en in pairs(State.enemies) do
 					if en.alive and en.lastLoc ~= nil and (en.lastLoc.x ~= 0 or en.lastLoc.y ~= 0)
-					and (en.lastSeenAgo or 999) <= 8.0 then
+					and (en.lastSeenAgo or 999) <= 11.0 then
 						local dCheck = J.GetDistance(en.lastLoc, checkLoc)
 						local matched = (dCheck <= scanR)
 						if not matched and dCheck <= corridorMax then
 							local czEn = S.GetLocationControlInfo and S.GetLocationControlInfo(en.lastLoc) or nil
 							if czEn ~= nil and not czEn.isEnemySide and GetAmountAlongLane ~= nil then
 								local okA, lInfo = pcall(GetAmountAlongLane, ln, en.lastLoc)
-								if okA and lInfo ~= nil and (lInfo.distance or 9999) <= 1350 then
+								if okA and lInfo ~= nil and (lInfo.distance or 9999) <= 1750 then
 									matched = true
 								end
 							end
@@ -217,6 +217,127 @@ function M.Init(S, State, common)
 			end
 		end
 		return bestOutPid
+	end
+
+	-- Dual-Core HG Split-Push Exemption (Pos 1 & Pos 2 push opposite 2 lanes while Pos 3/4/5 hold T3 HG):
+	-- Avoids passive 5-man highground turtling; releases TP-ready cores IMMEDIATELY when:
+	--   (A) HG combat breaks out (defender damaged/killed),
+	--   (B) enemies force UP our High Ground (>=4 tight/on-HG, or >=3 on HG elevation hitting weakened T3/rax), OR
+	--   (C) an enemy TPs/rotates back to defend that core's threat lane while <=3 enemies stay at our HG (instant 4v3/5v3 TP wipe!).
+	function S.GetHGThreatLaneCorePids(defendLane)
+		S.UpdateTracker()
+		local exempt = {}
+		local myTeam = GetTeam()
+		local ourAnc = GetAncient(myTeam)
+		local ourAncLoc = (ourAnc ~= nil and not ourAnc:IsNull()) and ourAnc:GetLocation() or nil
+		if ourAncLoc ~= nil and J.Utils.CountEnemyHeroesNear(ourAncLoc, 1650) >= 1 then
+			return exempt
+		end
+		local t4a, t4b = GetTower(myTeam, TOWER_BASE_1), GetTower(myTeam, TOWER_BASE_2)
+		local t4Alive = (t4a ~= nil and not t4a:IsNull() and t4a:IsAlive()) or (t4b ~= nil and not t4b:IsNull() and t4b:IsAlive())
+		if not t4Alive then return exempt end
+
+		local slots = common.LANE_TOWER_SLOTS[defendLane]
+		local t3 = (slots ~= nil) and GetTower(myTeam, slots[3]) or nil
+		local t3Alive = (t3 ~= nil and not t3:IsNull() and t3:IsAlive())
+		local t3HpPct = (t3Alive and (t3:GetMaxHealth() or 0) > 0) and (t3:GetHealth() / t3:GetMaxHealth()) or 0
+		local hubLoc = t3Alive and t3:GetLocation() or ourAncLoc
+		if hubLoc == nil then return exempt end
+
+		local aliveCnt, aliveP345 = 0, 0
+		for _, al in pairs(State.allies) do
+			if al.alive then
+				aliveCnt = aliveCnt + 1
+				if (al.pos or 5) >= 3 then aliveP345 = aliveP345 + 1 end
+			end
+		end
+		if aliveCnt < 3 then return exempt end
+
+		-- Trigger A: Active HG combat (recent ally death or hero damage near T3 hub)
+		local hgCombatActive = (S.HadRecentAllyDeathNear ~= nil and S.HadRecentAllyDeathNear(hubLoc, 1950, 7.0))
+		if not hgCombatActive then
+			for _, al in pairs(State.allies) do
+				if al.alive and al.unit ~= nil and not al.unit:IsNull() and al.loc ~= nil
+				and J.GetDistance(al.loc, hubLoc) <= 1850 and al.unit:WasRecentlyDamagedByAnyHero(3.5) then
+					hgCombatActive = true; break
+				end
+			end
+		end
+
+		-- Trigger B: Count enemies physically forcing UP onto our High Ground plateau (past T3 toward Ancient)
+		-- or actively attacking our T3/Barracks structures ("对面5人强上高地")!
+		local t3AncDist = (t3Alive and ourAncLoc ~= nil) and J.GetDistance(hubLoc, ourAncLoc) or 2200
+		local enemiesPastT3, enemiesHittingHG, enemiesNearHub = 0, 0, 0
+		for _, en in pairs(State.enemies) do
+			if en.alive and en.lastLoc ~= nil and (en.lastLoc.x ~= 0 or en.lastLoc.y ~= 0) and (en.lastSeenAgo or 999) <= 6.0 then
+				local dHub = J.GetDistance(en.lastLoc, hubLoc)
+				if dHub <= 2000 then enemiesNearHub = enemiesNearHub + 1 end
+				local pastT3Line = (ourAncLoc ~= nil and J.GetDistance(en.lastLoc, ourAncLoc) <= t3AncDist + 140)
+				if pastT3Line then enemiesPastT3 = enemiesPastT3 + 1 end
+				local hittingStruct = false
+				if en.unit ~= nil and not en.unit:IsNull() and en.unit:CanBeSeen() then
+					local at = en.unit:GetAttackTarget()
+					if at ~= nil and not at:IsNull() and at:IsBuilding() and at:GetTeam() == myTeam then hittingStruct = true end
+				end
+				if pastT3Line or hittingStruct then enemiesHittingHG = enemiesHittingHG + 1 end
+			end
+		end
+		local enemyForcingHG = (enemiesPastT3 >= 3)
+			or (enemiesHittingHG >= 4)
+			or (enemiesHittingHG >= 3 and (not t3Alive or t3HpPct < 0.70))
+
+		-- Pre-collect incoming enemy TPs for Trigger C (enemy TPing back to defend our split-pusher!)
+		local enemyTeam = GetOpposingTeam()
+		local incomingEnemyTps = {}
+		for _, tp in ipairs(GetIncomingTeleports() or {}) do
+			if tp ~= nil and tp.playerid ~= nil and GetTeamForPlayer(tp.playerid) == enemyTeam and tp.location ~= nil then
+				incomingEnemyTps[#incomingEnemyTps + 1] = tp.location
+			end
+		end
+
+		local function IsOutsideOwnBase(alLoc, minAncDist)
+			return ourAncLoc == nil or J.GetDistance(alLoc, ourAncLoc) > (minAncDist or 3800)
+		end
+
+		local noTpExemptCount = 0
+		for pid, al in pairs(State.allies) do
+			if al.alive and not al.isHuman and (al.pos == 1 or al.pos == 2) and al.loc ~= nil then
+				local dHub = J.GetDistance(al.loc, hubLoc)
+				-- Priority 1: Distant core (>4200u outside base) WITHOUT TP -> keep pushing (walking takes 20-30s)
+				if not al.canTP and IsOutsideOwnBase(al.loc, 4200) and dHub > 4200 then
+					exempt[pid] = true
+					noTpExemptCount = noTpExemptCount + 1
+				end
+			end
+		end
+		-- Only exempt TP-ready cores when no core is already stuck outside without TP (so HG never gets caught 3v5
+		-- with 1 unreachable no-TP core); when BOTH Pos 1 & Pos 2 have TP ready, BOTH push opposite lanes!
+		if noTpExemptCount == 0 and not hgCombatActive and not enemyForcingHG and aliveCnt >= 4 and aliveP345 >= 2 then
+			for pid, al in pairs(State.allies) do
+				if al.alive and not al.isHuman and (al.pos == 1 or al.pos == 2) and al.loc ~= nil
+				and al.canTP and IsOutsideOwnBase(al.loc, 3800) and J.GetDistance(al.loc, hubLoc) > 2600 then
+					-- Trigger C: If enemy TPs back to answer this split-pusher (or rotates to them leaving <=3 at our HG),
+					-- release this TP-ready core so they TP straight home for a numerical-advantage HG wipe!
+					local enemyAnsweredCore = false
+					for _, tpLoc in ipairs(incomingEnemyTps) do
+						if J.GetDistance(tpLoc, al.loc) <= 2800 then enemyAnsweredCore = true; break end
+					end
+					if not enemyAnsweredCore and enemiesNearHub >= 2 and enemiesNearHub <= 3 then
+						for _, en in pairs(State.enemies) do
+							if en.alive and en.lastLoc ~= nil and (en.lastSeenAgo or 999) <= 8.0
+							and J.GetDistance(en.lastLoc, al.loc) <= 2100 then
+								enemyAnsweredCore = true; break
+							end
+						end
+					end
+					if not enemyAnsweredCore then
+						exempt[pid] = true
+					end
+				end
+			end
+		end
+
+		return exempt
 	end
 
 	-- C-02 Mid-Camp Finish Rule ('超过1500码就接着打目前的野，从打野自然转到推线'):
@@ -471,18 +592,17 @@ function M.Init(S, State, common)
 		-- at home staging T3 defense while the exempted threat-lane Pos 1/2 core pushes enemy T2/T3 HG!
 		local threat = S.GetEnemyGroupedPushThreat()
 		local threatOurTier = (threat.active and threat.tier) or 1
-		local hgThreatPid = (threat.active and threatOurTier >= 3) and S.GetHGThreatLaneCorePid(threat.lane) or nil
-		local isExemptHgCore = (hgThreatPid ~= nil and bot:GetPlayerID() == hgThreatPid)
+		local hgThreatPids = (threat.active and threatOurTier >= 3 and S.GetHGThreatLaneCorePids ~= nil) and S.GetHGThreatLaneCorePids(threat.lane) or nil
+		local isExemptHgCore = (hgThreatPids ~= nil and hgThreatPids[bot:GetPlayerID()] == true)
 		if threat.active and (not threat.canBeatStraight or isExemptHgCore) and lane ~= threat.lane and laneTier <= 3 then
 			local myPos = J.GetPosition(bot) or 3
 			local ourAncOrg = GetAncient(myTeam)
-			local alreadyAtOurHG = (threatOurTier >= 3) and (
+			local alreadyAtOurHG = (not isExemptHgCore) and (threatOurTier >= 3) and (
 				(ourAncOrg ~= nil and GetUnitToLocationDistance(bot, ourAncOrg:GetLocation()) <= 3400)
 				or (threat.loc ~= nil and GetUnitToLocationDistance(bot, threat.loc) <= 2800)
 			)
-			-- Behind enemy-push role split: ONLY Pos 1 & Pos 2 counter-push the opposite two lanes (trading towers
-			-- & farming); when enemies already siege our T3 High Ground, ONLY the exempted outside threat-lane core
-			-- stays out — NEVER pull a core ALREADY standing on our High Ground away to counter-push!
+			-- Behind enemy-push role split: Pos 1 & Pos 2 counter-push the opposite two lanes (trading towers & farming);
+			-- during T3 HG standoffs, exempted TP-ready Pos 1/2 cores push opposite lanes and TP back on breach/combat!
 			local canCounterOnHgThreat = (myPos <= 2) and not alreadyAtOurHG and ((threatOurTier < 3) or isExemptHgCore)
 			local maxCounterEnemies = (effAllies >= 2) and 1 or 0
 			if canCounterOnHgThreat and not S.IsAssignedDefender(bot) and effEnemies <= maxCounterEnemies then

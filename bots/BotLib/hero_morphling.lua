@@ -840,9 +840,28 @@ function X.ConsiderAtttributeShift()
         end
     end
 
-    if J.IsLaning(bot) and J.IsInLaningPhase() then
-        local ratio = J.IsCore(bot) and RemapValClamped(bot:GetLevel(), 1, 6, 0.55, 0.6) or 0.25
+    if J.IsLaning(bot) then
+        local ratio = J.IsCore(bot)
+            and (J.IsInLaningPhase() and RemapValClamped(bot:GetLevel(), 1, 6, 0.72, 0.78) or RemapValClamped(botNetworth, 4000, 18000, 0.68, 0.82))
+            or 0.25
 
+        if nAGIRatio < ratio and botHP > 0.35 then
+            if bToggleState__AGI == false then
+                return BOT_ACTION_DESIRE_HIGH, 'agi'
+            end
+            return BOT_ACTION_DESIRE_NONE, ''
+        else
+            if nAGIRatio > ratio + 0.03 then
+                if bToggleState__STR == false then
+                    return BOT_ACTION_DESIRE_HIGH, 'str'
+                end
+                return BOT_ACTION_DESIRE_NONE, ''
+            end
+        end
+    end
+
+    if J.IsFarming(bot) and botHP > 0.3 then
+        local ratio = RemapValClamped(botNetworth, 5000, 20000, 0.68, 0.85)
         if nAGIRatio < ratio then
             if bToggleState__AGI == false then
                 return BOT_ACTION_DESIRE_HIGH, 'agi'
@@ -858,21 +877,12 @@ function X.ConsiderAtttributeShift()
         end
     end
 
-    if J.IsFarming(bot) and botHP > 0.3 then
-        local ratio = RemapValClamped(botNetworth, 5000, 20000, 0.55, 0.85)
-        if nAGIRatio < ratio then
-            if bToggleState__AGI == false then
-                return BOT_ACTION_DESIRE_HIGH, 'agi'
-            end
-            return BOT_ACTION_DESIRE_NONE, ''
-        else
-            if nAGIRatio > ratio + 0.02 then
-                if bToggleState__STR == false then
-                    return BOT_ACTION_DESIRE_HIGH, 'str'
-                end
-                return BOT_ACTION_DESIRE_NONE, ''
-            end
+    -- Out-of-combat AGI recovery: never stay stuck in 100% full STR (0 right-click damage) after a retreat!
+    if J.IsCore(bot) and botHP > 0.55 and #nInRangeEnemy == 0 and not bot:WasRecentlyDamagedByAnyHero(3.5) and nAGIRatio < 0.66 then
+        if bToggleState__AGI == false then
+            return BOT_ACTION_DESIRE_HIGH, 'agi'
         end
+        return BOT_ACTION_DESIRE_NONE, ''
     end
 
     if J.IsDoingRoshan(bot) or J.IsDoingTormentor(bot) then

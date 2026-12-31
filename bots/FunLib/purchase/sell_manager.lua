@@ -590,7 +590,25 @@ function M.BreakOffFountainSlotDeadlock(bot, state, solver)
 		return false
 	end
 
-	-- Search backpack (6..8) first, then main (0..5), in strict priority order
+	-- Search backpack (6..8) first, then main (0..5), in strict priority order.
+	-- First check for muted ally-owned unconsumable drops (e.g. ally's Forager foods with IsActivated()==false).
+	local dropSlot, dropItem, dropName = nil, nil, nil
+	for _, slotRange in ipairs({ { 6, 8 }, { 0, 5 } }) do
+		for s = slotRange[1], slotRange[2] do
+			local it = bot:GetItemInSlot(s)
+			if it ~= nil and not it:IsNull() then
+				local nm = it:GetName()
+				if (nm == 'item_foragers_health' or nm == 'item_foragers_mana' or nm == 'item_foragers_stats')
+					and it.IsActivated ~= nil and not it:IsActivated()
+				then
+					dropSlot, dropItem, dropName = s, it, nm
+					break
+				end
+			end
+		end
+		if dropItem ~= nil then break end
+	end
+
 	local allowTier2 = (currentTime >= 24 * 60 or botWorth >= 12000)
 	local function FindDropCandidate(nameList)
 		for _, itemName in ipairs(nameList) do
@@ -608,7 +626,9 @@ function M.BreakOffFountainSlotDeadlock(bot, state, solver)
 		return nil, nil, nil
 	end
 
-	local dropSlot, dropItem, dropName = FindDropCandidate(OFF_FOUNTAIN_DROP_TIER1)
+	if dropItem == nil then
+		dropSlot, dropItem, dropName = FindDropCandidate(OFF_FOUNTAIN_DROP_TIER1)
+	end
 	if dropItem == nil and allowTier2 then
 		dropSlot, dropItem, dropName = FindDropCandidate(OFF_FOUNTAIN_DROP_TIER2)
 	end

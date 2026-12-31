@@ -190,168 +190,89 @@ local PHYS_CARRY_HEROES = {
 }
 
 local EVASION_HEROES = {
-	npc_dota_hero_phantom_assassin   = true,
-	npc_dota_hero_windrunner         = true,
-	npc_dota_hero_brewmaster         = true,
-	npc_dota_hero_arc_warden         = true,
-	npc_dota_hero_troll_warlord      = true,
-	npc_dota_hero_tinker             = true,
+	npc_dota_hero_phantom_assassin = true, npc_dota_hero_windrunner = true,
+	npc_dota_hero_brewmaster = true, npc_dota_hero_arc_warden = true,
+	npc_dota_hero_troll_warlord = true, npc_dota_hero_tinker = true,
+}
+local HEAVY_EVASION_HEROES = {
+	npc_dota_hero_phantom_assassin = true, npc_dota_hero_windrunner = true, npc_dota_hero_arc_warden = true,
+}
+local RIGHT_CLICK_CORE_ITEMS = {
+	item_manta = true, item_mjollnir = true, item_maelstrom = true, item_desolator = true,
+	item_bfury = true, item_butterfly = true, item_greater_crit = true, item_mask_of_madness = true,
+	item_echo_sabre = true, item_harpoon = true, item_armlet = true, item_satanic = true,
+	item_diffusal_blade = true, item_disperser = true, item_silver_edge = true, item_skadi = true,
+	item_dragon_lance = true,
 }
 
 local REGEN_HEAL_HEROES = {
-	npc_dota_hero_alchemist          = true,
-	npc_dota_hero_necrolyte          = true,
-	npc_dota_hero_huskar             = true,
-	npc_dota_hero_morphling          = true,
-	npc_dota_hero_bristleback        = true,
-	npc_dota_hero_shredder           = true,
-	npc_dota_hero_dragon_knight      = true,
-	npc_dota_hero_skeleton_king      = true,
-	npc_dota_hero_wisp               = true,
-	npc_dota_hero_chen               = true,
-	npc_dota_hero_oracle             = true,
-	npc_dota_hero_dazzle             = true,
-	npc_dota_hero_abaddon            = true,
-	npc_dota_hero_omniknight         = true,
-	npc_dota_hero_pudge              = true,
-	npc_dota_hero_life_stealer       = true,
-	npc_dota_hero_bloodseeker        = true,
-	npc_dota_hero_death_prophet      = true,
-	npc_dota_hero_undying            = true,
-	npc_dota_hero_pugna              = true,
-	npc_dota_hero_slark              = true,
-	npc_dota_hero_enchantress        = true,
-	npc_dota_hero_treant             = true,
-	npc_dota_hero_warlock            = true,
+	npc_dota_hero_alchemist = true, npc_dota_hero_necrolyte = true, npc_dota_hero_huskar = true,
+	npc_dota_hero_morphling = true, npc_dota_hero_bristleback = true, npc_dota_hero_shredder = true,
+	npc_dota_hero_dragon_knight = true, npc_dota_hero_skeleton_king = true, npc_dota_hero_wisp = true,
+	npc_dota_hero_chen = true, npc_dota_hero_oracle = true, npc_dota_hero_dazzle = true,
+	npc_dota_hero_abaddon = true, npc_dota_hero_omniknight = true, npc_dota_hero_pudge = true,
+	npc_dota_hero_life_stealer = true, npc_dota_hero_bloodseeker = true, npc_dota_hero_death_prophet = true,
+	npc_dota_hero_undying = true, npc_dota_hero_pugna = true, npc_dota_hero_slark = true,
+	npc_dota_hero_enchantress = true, npc_dota_hero_treant = true, npc_dota_hero_warlock = true,
 }
 
 local PASSIVE_BREAK_HEROES = {
-	npc_dota_hero_bristleback        = true,
-	npc_dota_hero_huskar             = true,
-	npc_dota_hero_phantom_assassin   = true,
-	npc_dota_hero_spectre            = true,
-	npc_dota_hero_dragon_knight      = true,
-	npc_dota_hero_shredder           = true,
-	npc_dota_hero_tidehunter         = true,
-	npc_dota_hero_enchantress        = true,
-	npc_dota_hero_viper              = true,
-	npc_dota_hero_abaddon            = true,
-	npc_dota_hero_skeleton_king      = true,
-	npc_dota_hero_axe                = true,
-	npc_dota_hero_mars               = true,
-	npc_dota_hero_centaur            = true,
+	npc_dota_hero_bristleback = true, npc_dota_hero_huskar = true, npc_dota_hero_phantom_assassin = true,
+	npc_dota_hero_spectre = true, npc_dota_hero_dragon_knight = true, npc_dota_hero_shredder = true,
+	npc_dota_hero_tidehunter = true, npc_dota_hero_enchantress = true, npc_dota_hero_viper = true,
+	npc_dota_hero_abaddon = true, npc_dota_hero_skeleton_king = true, npc_dota_hero_axe = true,
+	npc_dota_hero_mars = true, npc_dota_hero_centaur = true,
 }
 
 -- Enemies with dangerous silences (drives Manta Style over S&Y for Yasha carries like Lifestealer)
 local SILENCE_HEROES = {
-	npc_dota_hero_drow_ranger        = true,
-	npc_dota_hero_silencer           = true,
-	npc_dota_hero_death_prophet      = true,
-	npc_dota_hero_skywrath_mage      = true,
-	npc_dota_hero_puck               = true,
-	npc_dota_hero_night_stalker      = true,
-	npc_dota_hero_riki               = true,
-	npc_dota_hero_bloodseeker        = true,
-	npc_dota_hero_disruptor          = true,
-	npc_dota_hero_doom_bringer       = true,
-	npc_dota_hero_grimstroke         = true,
-	npc_dota_hero_queenofpain        = true, -- common Orchid carrier
-	npc_dota_hero_storm_spirit       = true, -- common Orchid carrier
-	npc_dota_hero_clinkz             = true, -- common Orchid carrier
-	npc_dota_hero_void_spirit        = true, -- common Orchid carrier
+	npc_dota_hero_drow_ranger = true, npc_dota_hero_silencer = true, npc_dota_hero_death_prophet = true,
+	npc_dota_hero_skywrath_mage = true, npc_dota_hero_puck = true, npc_dota_hero_night_stalker = true,
+	npc_dota_hero_riki = true, npc_dota_hero_bloodseeker = true, npc_dota_hero_disruptor = true,
+	npc_dota_hero_doom_bringer = true, npc_dota_hero_grimstroke = true, npc_dota_hero_queenofpain = true,
+	npc_dota_hero_storm_spirit = true, npc_dota_hero_clinkz = true, npc_dota_hero_void_spirit = true,
 }
 
 -- Extreme HP-regen / sustain monsters (triggers Skadi specifically for heroes like Lifestealer)
 local MEGA_REGEN_HEROES = {
-	npc_dota_hero_alchemist          = true,
-	npc_dota_hero_dragon_knight      = true,
-	npc_dota_hero_huskar             = true,
-	npc_dota_hero_necrolyte          = true,
-	npc_dota_hero_morphling          = true,
-	npc_dota_hero_bristleback        = true,
-	npc_dota_hero_shredder           = true,
+	npc_dota_hero_alchemist = true, npc_dota_hero_dragon_knight = true, npc_dota_hero_huskar = true,
+	npc_dota_hero_necrolyte = true, npc_dota_hero_morphling = true, npc_dota_hero_bristleback = true,
+	npc_dota_hero_shredder = true,
 }
 
 -- Natural ethereal / dispellable-save heroes (drives Nullifier)
 local SAVE_BUFF_HEROES = {
-	npc_dota_hero_necrolyte          = true,
-	npc_dota_hero_pugna              = true,
-	npc_dota_hero_windrunner         = true,
-	npc_dota_hero_omniknight         = true,
-	npc_dota_hero_oracle             = true,
-	npc_dota_hero_abaddon            = true,
+	npc_dota_hero_necrolyte = true, npc_dota_hero_pugna = true, npc_dota_hero_windrunner = true,
+	npc_dota_hero_omniknight = true, npc_dota_hero_oracle = true, npc_dota_hero_abaddon = true,
 }
 
 -- Live defensive save items scanned on visible enemy heroes (drives mid-game Nullifier!)
 local SAVE_ITEMS = {
-	"item_glimmer_cape",
-	"item_ghost",
-	"item_ethereal_blade",
-	"item_aeon_disk",
-	"item_cyclone",
-	"item_wind_waker",
-	"item_force_staff",
+	"item_glimmer_cape", "item_ghost", "item_ethereal_blade", "item_aeon_disk",
+	"item_cyclone", "item_wind_waker", "item_force_staff",
 }
 
 -- Heroes whose Aghanim's Scepter upgrade is high impact for Alchemist gifting
 local HIGH_VALUE_AGHS_HEROES = {
-	npc_dota_hero_dark_willow        = 3.0,
-	npc_dota_hero_invoker            = 2.6,
-	npc_dota_hero_zuus               = 2.6,
-	npc_dota_hero_earthshaker        = 2.7,
-	npc_dota_hero_sand_king          = 2.5,
-	npc_dota_hero_rubick             = 2.8,
-	npc_dota_hero_witch_doctor       = 2.5,
-	npc_dota_hero_warlock            = 2.5,
-	npc_dota_hero_disruptor          = 2.8,
-	npc_dota_hero_luna               = 2.4,
-	npc_dota_hero_gyrocopter         = 2.6,
-	npc_dota_hero_mirana             = 2.2,
-	npc_dota_hero_tidehunter         = 2.4,
-	npc_dota_hero_undying            = 2.5,
-	npc_dota_hero_skeleton_king      = 2.6,
-	npc_dota_hero_nevermore          = 2.4,
-	npc_dota_hero_tiny               = 2.5,
-	npc_dota_hero_leshrac            = 2.3,
-	npc_dota_hero_pugna              = 2.2,
-	npc_dota_hero_enigma             = 2.5,
-	npc_dota_hero_faceless_void      = 2.3,
-	npc_dota_hero_tinker             = 2.5,
-	npc_dota_hero_queenofpain        = 2.5,
-	npc_dota_hero_crystal_maiden     = 2.4,
-	npc_dota_hero_lich               = 2.3,
-	npc_dota_hero_lion               = 2.4,
-	npc_dota_hero_ogre_magi          = 2.6,
-	npc_dota_hero_jakiro             = 2.5,
-	npc_dota_hero_venomancer         = 2.3,
-	npc_dota_hero_phoenix            = 2.4,
-	npc_dota_hero_ancient_apparition = 2.5,
-	npc_dota_hero_axe                = 2.2,
-	npc_dota_hero_sven               = 2.3,
-	npc_dota_hero_drow_ranger        = 2.4,
-	npc_dota_hero_juggernaut         = 2.5,
-	npc_dota_hero_ursa               = 2.4,
-	npc_dota_hero_phantom_assassin   = 2.4,
-	npc_dota_hero_ember_spirit       = 2.4,
-	npc_dota_hero_storm_spirit       = 2.5,
-	npc_dota_hero_puck               = 2.6,
-	npc_dota_hero_kunkka             = 2.5,
-	npc_dota_hero_razor              = 2.3,
-	npc_dota_hero_shadow_shaman      = 2.6,
-	npc_dota_hero_bane               = 2.4,
-	npc_dota_hero_silencer           = 2.3,
-	npc_dota_hero_skywrath_mage      = 2.5,
-	npc_dota_hero_necrolyte          = 2.4,
-	npc_dota_hero_death_prophet      = 2.4,
-	npc_dota_hero_bristleback        = 2.6,
-	npc_dota_hero_magnataur          = 2.3,
-	npc_dota_hero_marci              = 2.4,
-	npc_dota_hero_kez                = 2.4,
-	npc_dota_hero_muerta             = 2.3,
-	npc_dota_hero_primal_beast       = 2.5,
-	npc_dota_hero_hoodwink           = 2.3,
-	npc_dota_hero_snapfire           = 2.3,
-	npc_dota_hero_bex                = 2.5,
+	npc_dota_hero_dark_willow = 3.0, npc_dota_hero_invoker = 2.6, npc_dota_hero_zuus = 2.6,
+	npc_dota_hero_earthshaker = 2.7, npc_dota_hero_sand_king = 2.5, npc_dota_hero_rubick = 2.8,
+	npc_dota_hero_witch_doctor = 2.5, npc_dota_hero_warlock = 2.5, npc_dota_hero_disruptor = 2.8,
+	npc_dota_hero_luna = 2.4, npc_dota_hero_gyrocopter = 2.6, npc_dota_hero_mirana = 2.2,
+	npc_dota_hero_tidehunter = 2.4, npc_dota_hero_undying = 2.5, npc_dota_hero_skeleton_king = 2.6,
+	npc_dota_hero_nevermore = 2.4, npc_dota_hero_tiny = 2.5, npc_dota_hero_leshrac = 2.3,
+	npc_dota_hero_pugna = 2.2, npc_dota_hero_enigma = 2.5, npc_dota_hero_faceless_void = 2.3,
+	npc_dota_hero_tinker = 2.5, npc_dota_hero_queenofpain = 2.5, npc_dota_hero_crystal_maiden = 2.4,
+	npc_dota_hero_lich = 2.3, npc_dota_hero_lion = 2.4, npc_dota_hero_ogre_magi = 2.6,
+	npc_dota_hero_jakiro = 2.5, npc_dota_hero_venomancer = 2.3, npc_dota_hero_phoenix = 2.4,
+	npc_dota_hero_ancient_apparition = 2.5, npc_dota_hero_axe = 2.2, npc_dota_hero_sven = 2.3,
+	npc_dota_hero_drow_ranger = 2.4, npc_dota_hero_juggernaut = 2.5, npc_dota_hero_ursa = 2.4,
+	npc_dota_hero_phantom_assassin = 2.4, npc_dota_hero_ember_spirit = 2.4, npc_dota_hero_storm_spirit = 2.5,
+	npc_dota_hero_puck = 2.6, npc_dota_hero_kunkka = 2.5, npc_dota_hero_razor = 2.3,
+	npc_dota_hero_shadow_shaman = 2.6, npc_dota_hero_bane = 2.4, npc_dota_hero_silencer = 2.3,
+	npc_dota_hero_skywrath_mage = 2.5, npc_dota_hero_necrolyte = 2.4, npc_dota_hero_death_prophet = 2.4,
+	npc_dota_hero_bristleback = 2.6, npc_dota_hero_magnataur = 2.3, npc_dota_hero_marci = 2.4,
+	npc_dota_hero_kez = 2.4, npc_dota_hero_muerta = 2.3, npc_dota_hero_primal_beast = 2.5,
+	npc_dota_hero_hoodwink = 2.3, npc_dota_hero_snapfire = 2.3, npc_dota_hero_bex = 2.5,
 }
 
 -- Early / starter / boots / non-major items to skip over when finding major item slot positions
@@ -429,6 +350,8 @@ function CI.AnalyzeEnemyLineup()
 		magicBurstCount = 0,
 		physCarryCount = 0,
 		evasionCount = 0,
+		heavyEvasionCount = 0,
+		liveEvasionCount = 0,
 		regenHealCount = 0,
 		megaRegenCount = 0,
 		passiveBreakCount = 0,
@@ -463,9 +386,8 @@ function CI.AnalyzeEnemyLineup()
 			if PHYS_CARRY_HEROES[hName] or (roles.carry or 0) >= 2 then
 				profile.physCarryCount = profile.physCarryCount + 1
 			end
-			if EVASION_HEROES[hName] then
-				profile.evasionCount = profile.evasionCount + 1
-			end
+			if EVASION_HEROES[hName] then profile.evasionCount = profile.evasionCount + 1 end
+			if HEAVY_EVASION_HEROES[hName] then profile.heavyEvasionCount = profile.heavyEvasionCount + 1 end
 			if REGEN_HEAL_HEROES[hName] or (roles.healer or 0) >= 1 then
 				profile.regenHealCount = profile.regenHealCount + 1
 			end
@@ -501,6 +423,14 @@ function CI.AnalyzeEnemyLineup()
 			end
 			if Item.HasItem(e, "item_orchid") or Item.HasItem(e, "item_bloodthorn") then
 				profile.silenceCount = profile.silenceCount + 1
+			end
+			if Item.HasItem(e, "item_butterfly") then
+				profile.liveEvasionCount = profile.liveEvasionCount + 1
+				profile.heavyEvasionCount = profile.heavyEvasionCount + 1
+				profile.evasionCount = profile.evasionCount + 1
+			elseif Item.HasItem(e, "item_radiance") then
+				profile.liveEvasionCount = profile.liveEvasionCount + 1
+				profile.evasionCount = profile.evasionCount + 1
 			end
 		end
 	end
@@ -753,7 +683,9 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	local pid = bot:GetPlayerID()
 	local botName = bot:GetUnitName()
 	local roles = HeroRolesMap[botName] or {}
-	local isPhysCore = (pos <= 2) and (PHYS_CARRY_HEROES[botName] or (roles.carry or 0) >= 2)
+	local hasRightClickCore = false
+	for i = 1, #list do if RIGHT_CLICK_CORE_ITEMS[list[i]] then hasRightClickCore = true; break end end
+	local isPhysCore = (pos <= 2) and (PHYS_CARRY_HEROES[botName] or (roles.carry or 0) >= 2 or hasRightClickCore)
 	local isTankFrontline = (pos == 3) or ((roles.durable or 0) >= 2 and pos <= 3)
 
 	-- 1) BKB timing for Pos 1-3 cores vs heavy hard disables / magic burst (ALWAYS after mandatory core items!)
@@ -845,7 +777,7 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	end
 
 	DedupUniqueAura("item_mekansm", { "item_mekansm", "item_guardian_greaves" }, "item_solar_crest")
-	DedupUniqueAura("item_vladmir", { "item_vladmir" }, "item_force_staff")
+	DedupUniqueAura("item_vladmir", { "item_vladmir" }, (botName == "npc_dota_hero_ursa") and "item_lifesteal" or "item_force_staff")
 	DedupUniqueAura("item_pipe", { "item_pipe" }, "item_glimmer_cape")
 	DedupUniqueAura("item_crimson_guard", { "item_crimson_guard" }, nil)
 	DedupUniqueAura("item_assault", { "item_assault" }, nil)
@@ -872,10 +804,23 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		end
 	end
 
-	-- 4) Evasion Counter -> MKB for Pos 1-2 right-click physical carries
+	-- 4) Evasion Counter -> MKB for Pos 1-2 right-click carries (earlier & promoted vs PA/WR/Arc/Butterfly!)
 	if profile.evasionCount >= 1 and isPhysCore then
-		if ListContains(list, "item_monkey_king_bar") == nil and ListContains(list, "item_bloodthorn") == nil then
-			InsertMajorItemIfAbsent(bot, list, "item_monkey_king_bar", 4)
+		local btIdx = ListContains(list, "item_bloodthorn")
+		local mkbIdx = ListContains(list, "item_monkey_king_bar")
+		local bkbPosIdx = ListContains(list, "item_black_king_bar")
+		local heavyEv = (profile.heavyEvasionCount or 0) >= 1
+		local bkbEarly = (bkbPosIdx ~= nil and bkbPosIdx <= FindNthMajorIndex(list, 3))
+		local mkbSlot = (heavyEv and not bkbEarly) and 3 or 4
+		local targetMkbIdx = math.max(FindNthMajorIndex(list, mkbSlot), FindAfterCoreItemsIndex(bot, list))
+		local hasEarlyBt = (btIdx ~= nil and btIdx <= targetMkbIdx)
+		if not hasEarlyBt then
+			if mkbIdx ~= nil and mkbIdx > targetMkbIdx and not Item.HasItem(bot, "item_monkey_king_bar") then
+				table.remove(list, mkbIdx)
+				table.insert(list, math.min(targetMkbIdx, #list + 1), "item_monkey_king_bar")
+			elseif mkbIdx == nil then
+				InsertMajorItemIfAbsent(bot, list, "item_monkey_king_bar", mkbSlot)
+			end
 		end
 	end
 

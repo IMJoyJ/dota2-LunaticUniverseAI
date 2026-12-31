@@ -46,11 +46,11 @@ function M.Init(S, State, common)
 		local ab2 = bot:GetAbilityByName('ursa_overpower')
 		local ab3 = bot:GetAbilityByName('ursa_fury_swipes')
 		local abR = bot:GetAbilityByName('ursa_enrage')
-		-- With Double-Overpower pre-charge (6s wait -> 12 consecutive hits) + Enrage (-80% dmg / -50% stun),
-		-- Ursa can cleanly solo Roshan starting at Overpower Lv3 + Fury Swipes Lv4 + Enrage Lv1 + Morbid Mask!
-		if ab2 == nil or ab2:GetLevel() < 3 then return false end
+		local reqOverpower = (J.GetPosition(bot) >= 4) and 4 or 3
+		if ab2 == nil or ab2:GetLevel() < reqOverpower then return false end
 		if ab3 == nil or ab3:GetLevel() < 4 then return false end
 		if abR == nil or abR:GetLevel() < 1 then return false end
+		if (bot:GetMaxHealth() or 0) < 1050 then return false end
 		return true
 	end
 

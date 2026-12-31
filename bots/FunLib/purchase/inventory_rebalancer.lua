@@ -28,9 +28,6 @@ local NEVER_EVICT_MAIN = {
 	item_moon_shard = true,
 	item_grisgris = true,
 	item_foragers_kit = true,
-	item_foragers_health = true,
-	item_foragers_mana = true,
-	item_foragers_stats = true,
 }
 
 local TOP_TIER_PROMOTION_ITEMS = {

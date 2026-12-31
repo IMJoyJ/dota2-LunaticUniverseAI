@@ -792,6 +792,19 @@ function Think()
 		--     even if no higher-HP tanker is inside the pit (fixes 24.28m Axe/Lion dying to Roshan with 0 enemies around!).
 		--   * If another pit ally (or summon) has HIGHER current HP (`higherTanker == true`) and we're taking aggro,
 		--     step back briefly to hand off Roshan aggro cleanly!
+		-- Emergency RNG bash peel-out for low-level solo Ursa (e.g. Pos 4/5 Vladmir sneak):
+		if dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.12
+			and J.GetHP(bot) < 0.18 and (bot:GetHealth() or 999) < 260
+			and not bot:HasModifier('modifier_ursa_enrage')
+		then
+			bot:SetTarget(nil)
+			local safeOutSolo = J.VectorTowards(rLoc, pitWatchLoc, 1180)
+			if GetUnitToLocationDistance(bot, safeOutSolo) > 140 then
+				bot:Action_MoveToLocation(safeOutSolo)
+			end
+			return
+		end
+
 		if not dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.04 then
 			local higherTanker = HasHigherHpRoshanTanker(rosh)
 			local myHpPct = J.GetHP(bot)

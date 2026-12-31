@@ -382,11 +382,14 @@ function M.ApplyCounterItemAdaptation(bot, state, deps)
 		bot._lsPostPhaseAdapted = true
 		local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or state.sPurchaseList, BotBuild)
 		_applyAdaptedPurchaseList(bot, state, solver, adapted, true)
-	elseif not bot._midGameLiveCounterAdapted and currentTime >= 18 * 60 then
-		-- Mid-game live enemy-item counter check (e.g. enemy stacked Glimmer Capes -> inject Nullifier; Orchid -> Manta!)
+	elseif (not bot._midGameLiveCounterAdapted and currentTime >= 18 * 60)
+		or (not bot._lateMidEvasionAdapted and currentTime >= 28 * 60)
+	then
+		-- Mid-game live enemy-item counter check (Glimmer Capes -> Nullifier; Butterfly/Radiance -> MKB!)
+		if currentTime >= 28 * 60 then bot._lateMidEvasionAdapted = true end
 		bot._midGameLiveCounterAdapted = true
 		local liveProfile = CounterItems.AnalyzeEnemyLineup()
-		if liveProfile.liveGlimmerCount >= 2 or botName == 'npc_dota_hero_life_stealer' then
+		if liveProfile.liveGlimmerCount >= 2 or (liveProfile.liveEvasionCount or 0) >= 1 or botName == 'npc_dota_hero_life_stealer' then
 			local adapted = CounterItems.AdaptPurchaseList(bot, BotBuild['sBuyList'] or state.sPurchaseList, BotBuild)
 			_applyAdaptedPurchaseList(bot, state, solver, adapted, true)
 		end

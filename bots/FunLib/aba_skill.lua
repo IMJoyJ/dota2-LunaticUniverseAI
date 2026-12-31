@@ -350,8 +350,14 @@ end
 -- Returns: chosenIdx, resolvedAbilityName (or nil, nil if nothing is upgradable right now).
 function X.SelectNextUpgradableSkill( bot, botName, botLevel, skillList )
 	if bot == nil or skillList == nil or #skillList == 0 then return nil, nil end
+	-- Never mutate or strip a transformed hero's planned skill list while basic slots are temporarily swapped
+	if bot.HasModifier ~= nil and bot:HasModifier('modifier_morphling_replicate') then
+		return nil, nil
+	end
 
-	-- 1. Strip permanently dead / nil / generic_hidden / already-maxed entries in place.
+	-- 1. Strip ONLY permanently invalid (nil / generic_hidden) or already-maxed entries in place.
+	--    NEVER delete entries whose GetAbilityByName temporarily returns nil (e.g. Morphling Morph /
+	--    temporary ability swaps), otherwise a single transformed tick wipes the hero's entire skill build!
 	local i = 1
 	while i <= #skillList do
 		local abName = skillList[i]
@@ -360,7 +366,7 @@ function X.SelectNextUpgradableSkill( bot, botName, botLevel, skillList )
 		else
 			local ab = X.ResolveHeroAbility(bot, botName, abName)
 			if ab == nil then
-				table.remove(skillList, i)
+				i = i + 1
 			else
 				local maxLv = (ab.GetMaxLevel ~= nil) and ab:GetMaxLevel() or 0
 				if maxLv > 0 and ab:GetLevel() >= maxLv then
