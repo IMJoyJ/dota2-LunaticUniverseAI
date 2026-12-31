@@ -131,14 +131,18 @@ function M.GetDesireHelper(bot, state, deps)
         end
     end
 
-    -- Don't abort Ursa solo Roshan mid-stack when lifesteal is sustaining him and no enemy heroes are present
+    -- Don't abort Ursa solo Roshan mid-stack while Enrage is active/ready or HP is healthy (>=30%)
     if botName == 'npc_dota_hero_ursa'
         and botActiveMode == BOT_MODE_ROSHAN
-        and state.botHP >= 0.22
         and #nEnemyHeroes == 0
     then
-        state.bHardStay = true
-        return BOT_MODE_DESIRE_NONE
+        local abEnrR = bot:GetAbilityByName('ursa_enrage')
+        local enrAvail = bot:HasModifier('modifier_ursa_enrage')
+            or (abEnrR ~= nil and abEnrR:GetLevel() >= 1 and (abEnrR:GetCooldownTimeRemaining() or 99) <= 2.5)
+        if state.botHP >= 0.30 or enrAvail then
+            state.bHardStay = true
+            return BOT_MODE_DESIRE_NONE
+        end
     end
 
     if DotaTime() < 0 and state.botHP < 1 then
@@ -546,15 +550,18 @@ function M.GetDesireHelper(bot, state, deps)
             nDesire = nDesire - 0.60
         end
 
-        -- Exposed low-HP laner (<45% HP OR <=320 abs HP on squishy heroes in 1-nuke lethal range!) away from own tower
-        -- facing >=1 visible enemy -> pull back behind tower before getting 1-shot by early nukers!
+        -- Exposed low-HP laner (<34% HP, OR <=42% when outnumbered/recently hit, OR <=290 abs HP in 1-nuke lethal range!)
+        -- away from own tower facing >=1 visible enemy -> pull back behind tower before getting 1-shot;
+        -- an even-lane core at 35%-45% HP who has NOT been hit recently MUST remain in LANING to contest CS!
         local absHealthNow = state.botHealth or 600
-        local lowAbsLane = (absHealthNow <= 320 and #nEnemyHeroes >= 1 and not bot:HasModifier('modifier_tower_aura_bonus'))
-        if ((rawBotHP <= 0.45 and (nEnemyNearbyCount >= nAllyNearbyCount or rawBotHP <= 0.32)) or lowAbsLane)
+        local lowAbsLane = (absHealthNow <= 290 and #nEnemyHeroes >= 1 and not bot:HasModifier('modifier_tower_aura_bonus'))
+        local riskyLowPct = (rawBotHP <= 0.34)
+            or (rawBotHP <= 0.42 and (nEnemyNearbyCount > nAllyNearbyCount or bot:WasRecentlyDamagedByAnyHero(2.5)))
+        if (riskyLowPct or lowAbsLane)
             and #nEnemyHeroes >= 1
             and not bot:HasModifier('modifier_tower_aura_bonus')
         then
-            local lowLaneRet = RemapValClamped(rawBotHP, 0.45, 0.22, 0.72, 0.90)
+            local lowLaneRet = RemapValClamped(rawBotHP, 0.42, 0.22, 0.72, 0.90)
             local minEnDist = 99999
             for _, eh in pairs(nEnemyHeroes) do
                 if J.IsValidHero(eh) then
@@ -571,7 +578,7 @@ function M.GetDesireHelper(bot, state, deps)
         end
 
         -- Critically low HP laner (<=24% HP, or <=34% HP with ZERO real heal/salve/tango/bottle-charges) ->
-        -- recall only when truly out of sustain; otherwise stay at safe 1200u XP range and ferry regen!
+        -- recall only when truly out of sustain; otherwise stay at safe 1200u XP range behind T1 and ferry regen!
         local hasBottleCharges = J.Item.GetItemCharges(bot, 'item_bottle') > 0
         local hasCourierRegen = (bot.GetCourierValue and (bot:GetCourierValue() or 0) > 0) or false
         local hasActiveOrReadyHeal = bot:HasModifier('modifier_tango_heal')
@@ -581,11 +588,20 @@ function M.GetDesireHelper(bot, state, deps)
             or J.HasItem(bot, 'item_tango')
             or hasBottleCharges
             or hasCourierRegen
+        local hasCloseDiveEnemy = false
+        for _, eh in pairs(nEnemyHeroes) do
+            if J.IsValidHero(eh) and not J.IsSuspiciousIllusion(eh) and GetUnitToUnitDistance(bot, eh) <= 920 then
+                hasCloseDiveEnemy = true
+                break
+            end
+        end
         local safeTowerSoak = bot:HasModifier('modifier_tower_aura_bonus')
-            and #nEnemyHeroes == 0 and not bot:WasRecentlyDamagedByAnyHero(2.5) and rawBotHP >= 0.28
+            and not hasCloseDiveEnemy and not bot:WasRecentlyDamagedByAnyHero(2.5)
+            and (rawBotHP >= 0.28 or (hasActiveOrReadyHeal and rawBotHP >= 0.22))
+        local critHpCutoff = (hasActiveOrReadyHeal and not hasCloseDiveEnemy) and 0.18 or 0.24
         if botName ~= 'npc_dota_hero_huskar'
             and bot:DistanceFromFountain() > 1400
-            and (rawBotHP <= 0.24 or (rawBotHP <= 0.34 and not hasActiveOrReadyHeal and not safeTowerSoak))
+            and (rawBotHP <= critHpCutoff or (rawBotHP <= 0.34 and not hasActiveOrReadyHeal and not safeTowerSoak))
         then
             local critLowLaneRet = RemapValClamped(rawBotHP, 0.34, 0.12, 0.78, 0.94)
             if nDesire < critLowLaneRet then
@@ -593,13 +609,13 @@ function M.GetDesireHelper(bot, state, deps)
             end
         end
 
-        -- Already safely behind our allied T1 with zero visible enemies & active/available REAL lane sustain ->
-        -- stay in lane behind tower to Salve/Tango and soak XP instead of locking RETREAT all the way to Fountain!
-        -- Never trap a 25% HP Mid laner with an EMPTY bottle (0 charges) under tower against a Lv6 nuker!
+        -- Already safely behind our allied T1 with no close diving enemy (<=920u) & active/available REAL lane sustain ->
+        -- stay in lane behind tower to Salve/Tango and soak XP instead of walking all the way to Fountain!
+        -- (Enemies farming creeps 1100-1550u away in lane MUST NOT force a tower-safe healing laner to hike home!)
         if bot:HasModifier('modifier_tower_aura_bonus')
-            and #nEnemyHeroes == 0
+            and not hasCloseDiveEnemy
             and not bot:WasRecentlyDamagedByAnyHero(2.5)
-            and rawBotHP >= 0.34
+            and rawBotHP >= 0.24
             and hasActiveOrReadyHeal
         then
             nDesire = math.min(nDesire, 0.50)

@@ -306,6 +306,76 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
             setBaseThreatUntil(DotaTime() + 2.5);
             panic = { active: true, floor: 0.98, forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(ancLoc, 220) };
             (bot as any).laneToDefend = lane;
+        } else if (candidates.length >= needCreepDefenders) {
+            // Do not let raw GetDefendLaneDesire * 2.5 pull unassigned teammates (e.g. Aegis carry) off a push!
+            setDefendReason(bot, lane, "skip_unassigned_ancient_creep");
+            return BotModeDesire.None;
+        }
+    } else if (enemiesAtAncient === 0 && enemiesOnHG === 0 && buildingTier >= 3 && furthestBuilding !== ancient) {
+        // Pure-creep / summon rat defense for standing T3, Barracks, and T4 towers:
+        // Assign 1 dedicated defender (2 if >=10 creeps) without pulling the Aegis carrier or locking all 5 heroes home!
+        const enemyAncRef = GetAncient(gameState.enemyTeam);
+        const enemyAncFinishing =
+            enemyAncRef !== null &&
+            IsValidBuildingTarget(enemyAncRef) &&
+            jmz.GetHP(enemyAncRef) < 0.45 &&
+            jmz.GetAlliesNearLoc(enemyAncRef.GetLocation(), 2400).length >= 3;
+        if (!enemyAncFinishing) {
+            let creepsNearBaseBld = 0;
+            for (const u of unitState.enemyCreeps) {
+                if (jmz.IsValid(u) && GetUnitToUnitDistance(furthestBuilding, u) <= 1350) {
+                    creepsNearBaseBld++;
+                }
+            }
+            const curBldHp = furthestBuilding.GetHealth();
+            const prevBldHp = (furthestBuilding as any)._prevCreepHpCheck as number | undefined;
+            const nowBldDef = DotaTime();
+            if (prevBldHp !== undefined && prevBldHp - curBldHp > 10) {
+                (furthestBuilding as any)._lastCreepHpDropAt = nowBldDef;
+            }
+            (furthestBuilding as any)._prevCreepHpCheck = curBldHp;
+            const baseBldHitByCreep =
+                nowBldDef - (((furthestBuilding as any)._lastCreepHpDropAt as number | undefined) || -100) <= 4.0 &&
+                creepsNearBaseBld >= 1;
+            if (creepsNearBaseBld >= 3 || baseBldHitByCreep) {
+                const needBldDef = creepsNearBaseBld >= 10 ? 2 : 1;
+                const bldLoc = furthestBuilding.GetLocation();
+                const bldCands: { pid: number; hasAegis: boolean; nearBld: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
+                for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
+                    const m = GetTeamMember(i);
+                    if (m && !m.IsNull() && m.IsAlive() && !m.IsIllusion()) {
+                        const d = GetUnitToLocationDistance(m, bldLoc);
+                        const tp = jmz.GetItem2(m, "item_tpscroll");
+                        const p = jmz.GetPosition(m);
+                        const hasAegis = m.FindItemSlot("item_aegis") >= 0;
+                        const rolePrio = creepsNearBaseBld >= 7 ? (p === 3 ? 0 : p >= 4 ? 1 : 2) : p >= 4 ? 0 : p === 3 ? 1 : 2;
+                        bldCands.push({ pid: m.GetPlayerID(), hasAegis, nearBld: d <= 2200, canTp: d <= 2200 || jmz.CanCastAbility(tp), rolePrio, dist: d });
+                    }
+                }
+                bldCands.sort((a, b) => {
+                    if (a.hasAegis !== b.hasAegis) return a.hasAegis ? 1 : -1;
+                    if (a.nearBld !== b.nearBld) return a.nearBld ? -1 : 1;
+                    if (a.canTp !== b.canTp) return a.canTp ? -1 : 1;
+                    if (a.rolePrio !== b.rolePrio) return a.rolePrio - b.rolePrio;
+                    if (a.dist !== b.dist) return a.dist - b.dist;
+                    return a.pid - b.pid;
+                });
+                const myPidBld = bot.GetPlayerID();
+                let assignedBldDef = false;
+                for (let idx = 0; idx < math.min(needBldDef, bldCands.length); idx++) {
+                    if (bldCands[idx].pid === myPidBld) {
+                        assignedBldDef = true;
+                        break;
+                    }
+                }
+                if (assignedBldDef) {
+                    panic = { active: true, floor: 0.94, forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(bldLoc, 200) };
+                    (bot as any).laneToDefend = lane;
+                } else if (bldCands.length >= needBldDef) {
+                    setDefendReason(bot, lane, "skip_unassigned_base_creep");
+                    return BotModeDesire.None;
+                }
+            }
         }
     }
 

@@ -76,47 +76,54 @@ function M.Think(bot, state, deps)
 		end
 	end
 
-	-- Wisdom Rune
+	-- Wisdom Shrine (Patch 7.42: stand strictly inside <160u capture ring for >=4.2s after slotStart, using pathfinding!)
 	local nShrineOfWisdomTeam = state.nShrineOfWisdomTeam
 	local nShrineOfWisdomTime = state.nShrineOfWisdomTime
-	if nShrineOfWisdomTeam and DotaTime() >= 7 * 60
+	if nShrineOfWisdomTeam and nShrineOfWisdomTime >= 7 and DotaTime() >= (nShrineOfWisdomTime * 60 - 12)
 	and bot.rune and bot.rune.wisdom and bot.rune.wisdom[nShrineOfWisdomTime]
 	then
 		local wisdom = bot.rune.wisdom[nShrineOfWisdomTime]
 		if wisdom then
 			local vLocation = wisdom.spot[nShrineOfWisdomTeam].location
-			local nInRangeEnemy = J.GetEnemiesNearLoc(vLocation, 1600)
+			local slotStart = nShrineOfWisdomTime * 60
+			local nContestEnemy = J.GetEnemiesNearLoc(vLocation, 550)
 
 			if wisdom.spot[nShrineOfWisdomTeam].status == false then
-				for _, enemyHero in pairs(nInRangeEnemy) do
+				for _, enemyHero in pairs(nContestEnemy) do
 					if J.IsValidHero(enemyHero)
-					and ((not enemyHero:IsBot())
-						or (GetUnitToLocationDistance(enemyHero, vLocation) + 400 < GetUnitToLocationDistance(bot, vLocation)))
+					and GetUnitToLocationDistance(enemyHero, vLocation) + 250 < GetUnitToLocationDistance(bot, vLocation)
 					then
 						wisdom.spot[nShrineOfWisdomTeam].status = true
 					end
 				end
 
-				if GetUnitToLocationDistance(bot, vLocation) < 250 then
+				local dShrine = GetUnitToLocationDistance(bot, vLocation)
+				if dShrine < 160 then
 					if wisdom.spot[nShrineOfWisdomTeam].status == false then
-						wisdom.time = DotaTime()
+						wisdom.time = math.max(DotaTime(), slotStart)
 					end
 					wisdom.spot[nShrineOfWisdomTeam].status = true
+					bot:Action_ClearActions(false)
+					return
 				end
 
 				bot.rune.location = vLocation
-				bot:Action_MoveDirectly(vLocation)
+				bot:Action_MoveToLocation(vLocation)
 				return
 			else
-				nInRangeEnemy = J.GetEnemiesNearLoc(vLocation, 300)
-				if GetUnitToLocationDistance(bot, vLocation) < 300 and #nInRangeEnemy > 0 then
+				local nInRingEnemy = J.GetEnemiesNearLoc(vLocation, 350)
+				if GetUnitToLocationDistance(bot, vLocation) < 300 and #nInRingEnemy > 0 then
 					wisdom.spot[nShrineOfWisdomTeam].status = false
-					wisdom.time = DotaTime()
+					wisdom.time = math.max(DotaTime(), slotStart)
 				end
 			end
 
-			if DotaTime() < wisdom.time + 3.5 then
-				bot:Action_ClearActions(false)
+			if wisdom.time > 0 and DotaTime() < wisdom.time + 4.2 then
+				if GetUnitToLocationDistance(bot, vLocation) > 150 then
+					bot:Action_MoveToLocation(vLocation)
+				else
+					bot:Action_ClearActions(false)
+				end
 				return
 			end
 		end

@@ -451,20 +451,37 @@ function ____exports.WhichLaneToPush(_bot, _lane)
             botLaneScore = botLaneScore * 4
         end
     end
-    if midTier < topTier and midTier < botTier then
-        midLaneScore = midLaneScore * 0.5
-        if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Mid) then
+    local topRaxExposed = topTier == 3 and GetTower(gameState.enemyTeam, Tower.Top3) == nil
+    local midRaxExposed = midTier == 3 and GetTower(gameState.enemyTeam, Tower.Mid3) == nil
+    local botRaxExposed = botTier == 3 and GetTower(gameState.enemyTeam, Tower.Bot3) == nil
+    local anyRaxExposedForHG = hgEval.allowed and aliveEnemyT2 <= 1 and (topRaxExposed or midRaxExposed or botRaxExposed)
+    if anyRaxExposedForHG then
+        if topRaxExposed then
+            topLaneScore = topLaneScore * 0.42
+        end
+        if midRaxExposed then
+            midLaneScore = midLaneScore * 0.42
+        end
+        if botRaxExposed then
+            botLaneScore = botLaneScore * 0.42
+        end
+    end
+    if not anyRaxExposedForHG then
+        if midTier < topTier and midTier < botTier then
             midLaneScore = midLaneScore * 0.5
-        end
-    elseif topTier < midTier and topTier < botTier then
-        topLaneScore = topLaneScore * 0.5
-        if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Top) then
+            if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Mid) then
+                midLaneScore = midLaneScore * 0.5
+            end
+        elseif topTier < midTier and topTier < botTier then
             topLaneScore = topLaneScore * 0.5
-        end
-    elseif botTier < topTier and botTier < midTier then
-        botLaneScore = botLaneScore * 0.5
-        if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Bot) then
+            if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Top) then
+                topLaneScore = topLaneScore * 0.5
+            end
+        elseif botTier < topTier and botTier < midTier then
             botLaneScore = botLaneScore * 0.5
+            if not jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Bot) then
+                botLaneScore = botLaneScore * 0.5
+            end
         end
     end
     topLaneScore = presence_adjust(topLaneScore, vTop)

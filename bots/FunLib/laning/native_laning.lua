@@ -313,14 +313,17 @@ local function ComputeLaneAnchor(bot, lane, s, nAllyCreeps, nEnemyCreeps, nAllyH
 	if threat.posture == 'cautious' then heroAggro = math.min(heroAggro, 0.78)
 	elseif threat.posture == 'confident' and botHp >= 0.70 and not threat.outnumbered then heroAggro = math.max(heroAggro, 1.04) end
 	standback = Clamp((2.0 - heroAggro) * (regenBonus + standback), 120.0, 1280.0)
-	local lowAbsHpSt = (bot:GetHealth() or 600) <= 340
-	if (botHp < 0.44 or lowAbsHpSt) and #(nEnemyHeroes or {}) >= 1 then
-		local effLowPct = lowAbsHpSt and math.min(botHp, RemapValClamped(bot:GetHealth() or 300, 340, 220, 0.42, 0.25)) or botHp
+	local absHpSt = bot:GetHealth() or 600
+	local hardLowHpSt = (botHp < 0.34 or absHpSt <= 285) or ((botHp < 0.43 or absHpSt <= 330) and (threat.outnumbered or bot:WasRecentlyDamagedByAnyHero(2.5) or (threat.enemyLvlLead or 0) >= 2))
+	if hardLowHpSt and #(nEnemyHeroes or {}) >= 1 then
+		local effLowPct = (absHpSt <= 330) and math.min(botHp, RemapValClamped(absHpSt, 330, 210, 0.42, 0.25)) or botHp
 		local inTwAura = bot:HasModifier('modifier_tower_aura_bonus')
-		if not inTwAura then standback = math.max(standback, RemapValClamped(effLowPct, 0.44, 0.25, 860.0, 1220.0))
+		if not inTwAura then standback = math.max(standback, RemapValClamped(effLowPct, 0.43, 0.25, 840.0, 1220.0))
 		elseif threat.outnumbered or (threat.dangerousEnemy ~= nil and GetUnitToUnitDistance(bot, threat.dangerousEnemy) <= 680) then
-			standback = math.max(standback, RemapValClamped(effLowPct, 0.44, 0.25, 720.0, 980.0))
+			standback = math.max(standback, RemapValClamped(effLowPct, 0.43, 0.25, 700.0, 960.0))
 		end
+	elseif botHp < 0.45 and #(nEnemyHeroes or {}) >= 1 and not bot:HasModifier('modifier_tower_aura_bonus') then
+		standback = math.min(standback, 620.0)
 	end
 
 	local midBurstCaution = (threat.posture == 'cautious' and (threat.lethalRatio or 0) >= 0.68 and botHp < 0.76)
@@ -497,10 +500,13 @@ local function IsCreepPositionUnsafe(bot, creep, isImmediate, s, nEnemyTowers, t
 		if GetUnitToLocationDistance(tw, standPos) < 820
 		and not Strategy.HasSafeTowerCreepCushion(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then return true end
 	end
-	if (J.GetHP(bot) < 0.44 or (bot:GetHealth() or 600) <= 340) and threat.dangerousEnemy ~= nil then
+	local hpPctU, absHpU = J.GetHP(bot), bot:GetHealth() or 600
+	local hardUnsafeHp = (hpPctU < 0.34 or absHpU <= 285) or ((hpPctU < 0.43 or absHpU <= 330) and (threat.outnumbered or bot:WasRecentlyDamagedByAnyHero(2.5) or (threat.enemyLvlLead or 0) >= 2))
+	if threat.dangerousEnemy ~= nil and (hardUnsafeHp or (not isImmediate and hpPctU < 0.42)) then
 		local ownTw = (nAllyTowers ~= nil) and nAllyTowers[1] or nil
 		local safeTowerCS = J.IsValidBuilding(ownTw) and GetUnitToUnitDistance(creep, ownTw) <= 850 and GetUnitToUnitDistance(creep, threat.dangerousEnemy) > 540
-		if not safeTowerCS and GetUnitToUnitDistance(creep, threat.dangerousEnemy) <= math.max(600, SafeNumber(threat.dangerousEnemy:GetAttackRange(), 150) + 200) then return true end
+		local blockRad = hardUnsafeHp and math.max(600, SafeNumber(threat.dangerousEnemy:GetAttackRange(), 150) + 200) or 360
+		if not safeTowerCS and GetUnitToUnitDistance(creep, threat.dangerousEnemy) <= blockRad then return true end
 	end
 	if threat.posture == 'cautious' and threat.dangerousEnemy ~= nil and J.GetHP(bot) < 0.48 and (threat.lethalRatio or 0) >= 0.90 then
 		return (not isImmediate) and GetUnitToUnitDistance(creep, threat.dangerousEnemy) <= 360
@@ -602,7 +608,9 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 	if canLastHit then EvaluateList(nEnemyCreeps, true) end
 	EvaluateList(nAllyCreeps, false)
 
-	local soonEImminent = best.soonE ~= nil and best.soonE.timeToKillable <= (best.soonE.trueStrikeTime + 0.42)
+	-- Cores protect their next full attack cycle for enemy CS (never burn swing CD on a deny right before an enemy creep dies!)
+	local csDenyGuard = (not bSupport and canLastHit) and ((bot.GetSecondsPerAttack and SafeNumber(bot:GetSecondsPerAttack(), 1.1) or 1.1) + 0.15) or 0.42
+	local soonEImminent = best.soonE ~= nil and best.soonE.timeToKillable <= (best.soonE.trueStrikeTime + csDenyGuard)
 	local chosen = (bSupport and not canLastHit) and (best.immD or best.soonD)
 		or (best.immE or (soonEImminent and best.soonE or nil) or best.immD or best.soonE or best.soonD)
 
@@ -872,8 +880,12 @@ function M.GetDesire(bot, state)
 			local e = nInRangeEnemy[i]
 			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) then
 				local eDist, eHp, eDis = GetUnitToUnitDistance(bot, e), J.GetHP(e), (e:IsStunned() or e:IsRooted() or e:IsHexed())
-				if hasAllyAtk and eDist < 950 and ((not IsCoreRole(bot)) or (not bHasImmCS and J.GetHP(bot) >= 0.55 and (eHp < 0.62 or eDis or eDist < 580))) then return 0.15 end
-				if eDist < 900 and ((not IsCoreRole(bot) and (eHp < 0.45 or eDis)) or (not bHasImmCS and J.GetHP(bot) >= 0.52 and (eHp < 0.30 or (eDis and eHp < 0.55)))) then return 0.14 end
+				if not IsCoreRole(bot) then
+					if (hasAllyAtk and eDist < 950) or (eDist < 900 and (eHp < 0.45 or eDis)) then return 0.15 end
+				elseif not bHasImmCS and J.GetHP(bot) >= 0.60 and eDist < 900
+				and ((hasAllyAtk and (eHp < 0.50 or eDis)) or eHp < 0.30 or (eDis and eHp < 0.55)) then
+					return 0.56
+				end
 			end
 		end
 	end
@@ -968,12 +980,9 @@ function M.Think(bot, state)
 		if hasDisabledPunish and TrySafeLaneHarass(bot, s, laneAnchor, nEnemyHeroes, nEnemyCreeps, nEnemyTowers, threat, canLastHit) then return end
 		if CountNonKillableCreepAggro(bot, s, nEnemyCreeps, nAllyCreeps, nAllyTowers, nAllyHeroes, nEnemyHeroes, canLastHit) >= 2 then
 			local curInfo = GetAmountAlongLane(lane, bot:GetLocation())
-			local baseAmt = (curInfo ~= nil and type(curInfo.amount) == 'number') and curInfo.amount or frontAmt
-			bot:Action_MoveToLocation(GetPointBehindLaneAmount(lane, baseAmt, 500.0, unitsPerAmount))
-			return
+			bot:Action_MoveToLocation(GetPointBehindLaneAmount(lane, (curInfo ~= nil and type(curInfo.amount) == 'number') and curInfo.amount or frontAmt, 500.0, unitsPerAmount)); return
 		end
-		local distToAnchor = (laneAnchor ~= nil) and GetUnitToLocationDistance(bot, laneAnchor) or 0
-		if distToAnchor <= 550 then
+		if (laneAnchor ~= nil and GetUnitToLocationDistance(bot, laneAnchor) or 0) <= 550 then
 			if TrySafeLaneHarass(bot, s, laneAnchor, nEnemyHeroes, nEnemyCreeps, nEnemyTowers, threat, canLastHit) then return end
 			if TrySafeTowerChip(bot, s, laneAnchor, nAllyCreeps, nEnemyHeroes, nEnemyTowers) then return end
 		end
@@ -981,9 +990,8 @@ function M.Think(bot, state)
 	end
 	if laneAnchor ~= nil and now >= s.nextLaneMoveTime then
 		local distToAnchor = GetUnitToLocationDistance(bot, laneAnchor)
-		if distToAnchor > 900 then bot:Action_MoveToLocation(laneAnchor); s.nextLaneMoveTime = now + RandomFloat(0.45, 0.70)
-		elseif distToAnchor > 165 then bot:Action_MoveToLocation(laneAnchor + RandomVector(55)); s.nextLaneMoveTime = now + RandomFloat(0.25, 0.42)
-		else bot:Action_MoveToLocation(laneAnchor + RandomVector(75)); s.nextLaneMoveTime = now + RandomFloat(1.05, 1.65) end
+		local movePt, delay = (distToAnchor > 900) and laneAnchor or (laneAnchor + RandomVector(distToAnchor > 165 and 55 or 75)), (distToAnchor > 900) and RandomFloat(0.45, 0.70) or ((distToAnchor > 165) and RandomFloat(0.25, 0.42) or RandomFloat(1.05, 1.65))
+		bot:Action_MoveToLocation(movePt); s.nextLaneMoveTime = now + delay
 	end
 end
 

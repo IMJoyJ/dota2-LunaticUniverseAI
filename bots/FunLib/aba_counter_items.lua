@@ -462,6 +462,7 @@ local HERO_CORE_ITEMS = {
 	npc_dota_hero_crystal_maiden = { core = { "item_glimmer_cape", "item_aghanims_shard" }, sup = { "item_glimmer_cape" } },
 	npc_dota_hero_lion = { core = { "item_blink", "item_kaya" }, sup = { "item_blink" } },
 	npc_dota_hero_juggernaut = { core = { "item_maelstrom", "item_manta" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_marci = { core = { "item_bfury", "item_black_king_bar" }, sup = { "item_solar_crest" } },
 	npc_dota_hero_antimage = { core = { "item_bfury", "item_manta" }, sup = { "item_glimmer_cape" } },
 	npc_dota_hero_phantom_assassin = { core = { "item_bfury", "item_desolator" }, sup = { "item_glimmer_cape" } },
 	npc_dota_hero_terrorblade = { core = { "item_dragon_lance", "item_manta" }, sup = { "item_glimmer_cape" } },
@@ -804,14 +805,12 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		end
 	end
 
-	-- 4) Evasion Counter -> MKB for Pos 1-2 right-click carries (earlier & promoted vs PA/WR/Arc/Butterfly!)
+	-- 4) Evasion Counter -> MKB for Pos 1-2 right-click carries (ALWAYS major slot 3 vs PA/WR/Arc/Butterfly!)
 	if profile.evasionCount >= 1 and isPhysCore then
 		local btIdx = ListContains(list, "item_bloodthorn")
 		local mkbIdx = ListContains(list, "item_monkey_king_bar")
-		local bkbPosIdx = ListContains(list, "item_black_king_bar")
 		local heavyEv = (profile.heavyEvasionCount or 0) >= 1
-		local bkbEarly = (bkbPosIdx ~= nil and bkbPosIdx <= FindNthMajorIndex(list, 3))
-		local mkbSlot = (heavyEv and not bkbEarly) and 3 or 4
+		local mkbSlot = heavyEv and 3 or 4
 		local targetMkbIdx = math.max(FindNthMajorIndex(list, mkbSlot), FindAfterCoreItemsIndex(bot, list))
 		local hasEarlyBt = (btIdx ~= nil and btIdx <= targetMkbIdx)
 		if not hasEarlyBt then
@@ -845,7 +844,8 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	if profile.passiveBreakCount >= 1 and isPhysCore and not skipSilverEdge and not IsTeamAuraTaken(bot, "item_silver_edge") then
 		if ListContains(list, "item_silver_edge") == nil and ListContains(list, "item_invis_sword") == nil then
 			local mantaIdx = ListContains(list, "item_manta")
-			local seSlot = (mantaIdx ~= nil and mantaIdx <= FindNthMajorIndex(list, 4)) and 5 or 4
+			local hasHeavyEv = (profile.heavyEvasionCount or 0) >= 1
+			local seSlot = (hasHeavyEv or (mantaIdx ~= nil and mantaIdx <= FindNthMajorIndex(list, 4))) and 5 or 4
 			if InsertMajorItemIfAbsent(bot, list, "item_silver_edge", seSlot) then
 				TeamAuraClaims["item_silver_edge"] = pid
 			end

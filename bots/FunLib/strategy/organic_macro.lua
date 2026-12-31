@@ -608,7 +608,7 @@ function M.Init(S, State, common)
 			if canCounterOnHgThreat and not S.IsAssignedDefender(bot) and effEnemies <= maxCounterEnemies then
 				local assignedCounter = S.GetAssignedCounterPushLane(bot, threat)
 				if assignedCounter == lane then
-					return { allow = true, mustPeel = false, desire = 0.84, mode = "counter_push", reason = "ok_immediate_counter_push" }
+					return { allow = true, mustPeel = false, desire = 0.88, mode = "counter_push", reason = "ok_immediate_counter_push" }
 				end
 			end
 		end
@@ -683,6 +683,16 @@ function M.Init(S, State, common)
 				and (objLoc ~= nil and GetUnitToLocationDistance(bot, objLoc) > 1600)
 			local earlyOomBlock = (laneTier == 1) and (t1HpPctOrg >= 0.35) and (now < (turbo and (7 * 60) or (14 * 60)))
 				and ((bot:GetMaxMana() or 0) >= 250) and (J.GetMP(bot) < 0.20) and (effAllies < 4)
+			-- Free uncontested enemy T1 finish: a Pos 1-3 core already standing next to an undefended enemy T1
+			-- with an allied creep wave pushing into it while >=3 enemies are visibly far (>=3800u) or dead finishes
+			-- the free T1 tower instead of walking past it into neutral camps!
+			if laneTier == 1 and not inActiveHuntSquad and not hgBlockOtherLane and not enemyGroupedOnThisLane
+			and (J.GetPosition(bot) or 5) <= 3 and objLoc ~= nil and GetUnitToLocationDistance(bot, objLoc) <= 2200
+			and effEnemies == 0 and unconfirmedEnemies <= 2 and J.GetHP(bot) >= 0.50
+			and S.CountAlliedWaveCreepsNear(objLoc, 1600) >= 3 then
+				return { allow = true, mustPeel = false, desire = 0.88, mode = "counter_push", reason = "ok_free_t1_finish" }
+			end
+
 			if not inActiveHuntSquad and not hgBlockOtherLane and not enemyGroupedOnThisLane and not avoidT1CoreClump and not earlyOomBlock and botNearLane and effAllies >= minAlliesOrg and effAllies > effEnemies
 			and safeFogPush and allowBehindOrgPush then
 				if S.IsBotFinishingDistantCamp(bot, objLoc, laneTier) then
@@ -693,6 +703,20 @@ function M.Init(S, State, common)
 		end
 
 		return { allow = false, mustPeel = false, desire = 0, mode = "none", reason = "no_organic_trigger" }
+	end
+
+	-- Let active BOT_MODE_FARM(0.84*1.10=0.924) yield cleanly when an immediate counter-push or free T1 finish is ready!
+	function S.ShouldYieldFarmToOrganicPush(bot)
+		if bot == nil or bot:IsNull() or not bot:IsAlive() or J.IsInLaningPhase() then return false end
+		if (J.GetPosition(bot) or 5) > 3 or S.IsAssignedDefender(bot) then return false end
+		if S.GetTormentorLockLevel() ~= "none" or S.IsRoshanCommitted() then return false end
+		for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+			local res = S.EvaluateOrganicLanePush(bot, ln)
+			if res ~= nil and res.allow and res.mode == "counter_push" then
+				return true
+			end
+		end
+		return false
 	end
 end
 

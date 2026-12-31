@@ -99,6 +99,7 @@ function M.GetDesireHelper(bot, state, deps)
 		or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or (Strategy.ShouldJoinPushCampaign(bot) and not finishingDistantCampEarly)))
 		or (bNotClone and not J.IsInLaningPhase() and J.GetHP(bot) >= 0.42 and Strategy.IsInGankSquad ~= nil and Strategy.IsInGankSquad(bot))
 		or (bNotClone and Strategy.IsSoloPickoffActive ~= nil and Strategy.IsSoloPickoffActive(bot))
+		or (bNotClone and Strategy.ShouldYieldFarmToOrganicPush ~= nil and Strategy.ShouldYieldFarmToOrganicPush(bot))
 		or DotaTime() < 25
 		or ((botActiveMode == BOT_MODE_SECRET_SHOP or botActiveMode == BOT_MODE_RUNE
 			or botActiveMode == BOT_MODE_WARD or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire >= 0.50)

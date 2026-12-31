@@ -3,17 +3,8 @@ local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
 
 local M, TEAM_FOCUS, CALLER_TARGET = {}, {}, {}
-local HIGH_PRIORITY_BONUS = {
-	npc_dota_hero_sniper = 0.22, npc_dota_hero_drow_ranger = 0.18, npc_dota_hero_crystal_maiden = 0.16,
-	npc_dota_hero_nevermore = 0.16, npc_dota_hero_skywrath_mage = 0.15, npc_dota_hero_oracle = 0.16,
-	npc_dota_hero_dazzle = 0.16, npc_dota_hero_zuus = 0.15, npc_dota_hero_warlock = 0.14,
-	npc_dota_hero_lion = 0.14, npc_dota_hero_jakiro = 0.12, npc_dota_hero_bane = 0.14,
-	npc_dota_hero_medusa = 0.10, npc_dota_hero_witch_doctor = 0.15, npc_dota_hero_lina = 0.16,
-}
-local LOW_PRIORITY_TANKS = {
-	npc_dota_hero_bristleback = true, npc_dota_hero_tidehunter = true, npc_dota_hero_centaur = true,
-	npc_dota_hero_axe = true, npc_dota_hero_primal_beast = true, npc_dota_hero_abyssal_underlord = true,
-}
+local HIGH_PRIORITY_BONUS = { npc_dota_hero_sniper = 0.22, npc_dota_hero_drow_ranger = 0.18, npc_dota_hero_crystal_maiden = 0.16, npc_dota_hero_nevermore = 0.16, npc_dota_hero_skywrath_mage = 0.15, npc_dota_hero_oracle = 0.16, npc_dota_hero_dazzle = 0.16, npc_dota_hero_zuus = 0.15, npc_dota_hero_warlock = 0.14, npc_dota_hero_lion = 0.14, npc_dota_hero_jakiro = 0.12, npc_dota_hero_bane = 0.14, npc_dota_hero_medusa = 0.10, npc_dota_hero_witch_doctor = 0.15, npc_dota_hero_lina = 0.16 }
+local LOW_PRIORITY_TANKS = { npc_dota_hero_bristleback = true, npc_dota_hero_tidehunter = true, npc_dota_hero_centaur = true, npc_dota_hero_axe = true, npc_dota_hero_primal_beast = true, npc_dota_hero_abyssal_underlord = true }
 local TOWER_HIGH_TIER_SLOTS = { TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }
 local LANE_TOWER_SLOTS = { [LANE_TOP] = { TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3 }, [LANE_MID] = { TOWER_MID_1, TOWER_MID_2, TOWER_MID_3 }, [LANE_BOT] = { TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3 } }
 local BLINK_ITEMS = { 'item_blink', 'item_overwhelming_blink', 'item_swift_blink', 'item_arcane_blink', 'item_harpoon', 'item_force_staff', 'item_hurricane_pike' }
@@ -192,10 +183,19 @@ local function IsUnderDangerousEnemyTower(bot, target, ctx)
 			local tw = ctx.enemyTowersNear[i]; if J.IsValidBuilding(tw) and J.GetDistance(attackPos, eaL) < J.GetDistance(tw:GetLocation(), eaL) - 140 then return true end
 		end
 	end
-	if not ctx.bLaning and ctx.enemyAncient ~= nil and tHp >= 0.16 and (not ctx.inPushCamp or #ctx.enemyHeroes >= 2) and J.GetDistance(attackPos, ctx.enemyAncient:GetLocation()) < 4250 then
-		local et, aliveT2 = GetOpposingTeam(), 0
-		for _, sl in ipairs({ TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }) do local tw2 = GetTower(et, sl); if tw2 ~= nil and not tw2:IsNull() and tw2:IsAlive() then aliveT2 = aliveT2 + 1 end end
-		if aliveT2 >= 2 then return true end
+	if not ctx.bLaning and ctx.enemyAncient ~= nil then
+		local et, eaL, aliveEn = GetOpposingTeam(), ctx.enemyAncient:GetLocation(), J.GetNumOfAliveHeroes(true)
+		-- Never chase deep behind an ALIVE enemy T1 (into the T1-T2 pinch corridor) while alive enemies outnumber our local squad!
+		if aliveEn > #ctx.alliesWithin2000 and (tHp >= 0.18 or SafeDist(bot, target) > ctx.botAttackRange + 200) then
+			for _, sl1 in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1 }) do
+				local t1 = GetTower(et, sl1); if J.IsValidBuilding(t1) and GetUnitToLocationDistance(t1, attackPos) <= 2100 and J.GetDistance(attackPos, eaL) < J.GetDistance(t1:GetLocation(), eaL) - 260 then return true end
+			end
+		end
+		if tHp >= 0.16 and (not ctx.inPushCamp or #ctx.enemyHeroes >= 2) and J.GetDistance(attackPos, eaL) < 4250 then
+			local aliveT2 = 0
+			for _, sl in ipairs({ TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }) do local tw2 = GetTower(et, sl); if tw2 ~= nil and not tw2:IsNull() and tw2:IsAlive() then aliveT2 = aliveT2 + 1 end end
+			if aliveT2 >= 2 then return true end
+		end
 	end
 	local coveringTowers, coveringHighTier, coveringT2, firstTower = 0, false, false, nil
 	for i = 1, #ctx.enemyTowersAll do

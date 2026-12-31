@@ -254,7 +254,8 @@ function ____exports.PushThink(bot, lane)
         bot:GetMaxHealth()
     ) >= 0.45 and (objHp <= 350 and #alliesHere >= 2 or objMaxHp > 0 and objHp / objMaxHp <= 0.1 and objHp <= 450 and #alliesHere >= 3 or objHp <= 220 and bot:GetAttackDamage() >= 160 and #enemiesHere == 0)
     local ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400
-    local squadAlreadyAtObjWithBaseWave = #alliesHere >= 3 and distBotToObj <= 2400 and ourFrontDistToObj > 7200 and enemiesNearOurWave == 0
+    local ourWaveBlockedByEnemyWave = enemyLaneFront ~= nil and jmz.GetDistance(ourLaneFront, enemyLaneFront) <= 2200
+    local squadAlreadyAtObjWithBaseWave = not ourWaveBlockedByEnemyWave and #alliesHere >= 3 and distBotToObj <= 2400 and ourFrontDistToObj > 7200 and enemiesNearOurWave == 0
     local mustEscortAlliedWave = not crossLaneHGBackdoorOff and not squadAlreadyAtObjWithBaseWave and not canBurstLowBackdoorObj and laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2600 and (objHasBackdoor or enemiesNearOurWave >= 1 or distBotToObj > 2500 or ourFrontDistToObj > 3200 and ourFrontOutsideBase)
     local formationLoc = safeHoldLoc
     if hasValidCreepWave and frontRangedCreep ~= nil then

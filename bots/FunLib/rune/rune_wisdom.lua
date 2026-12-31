@@ -46,12 +46,12 @@ end
 
 function M.GetCurrentWisdomTime(state)
 	-- Patch 7.42 server.dll: dota_xp_fountain_activation_interval = 420s (7:00) in BOTH Normal & Turbo (2x XP in Turbo).
-	-- Compute floor(dt / 420) * 7 directly so skipping an exact minute tick can never miss a 7-min cycle!
+	-- Start moving 12s before each 7:00 cycle (6:48, 13:48, 20:48...) so our support arrives right as the Shrine activates!
 	local dt = DotaTime()
-	if dt < 420 then
+	if dt < 408 then
 		return 0
 	end
-	local curSlot = math.floor(dt / 420) * 7
+	local curSlot = math.floor((dt + 12) / 420) * 7
 	if curSlot > state.nMinuteLast then
 		state.nMinuteLast = curSlot
 	end
@@ -59,11 +59,13 @@ function M.GetCurrentWisdomTime(state)
 end
 
 function M.GetWisdomAlly(vLocation)
+	local okS, Strat = pcall(require, GetScriptDirectory() .. '/FunLib/aba_strategy')
 	local target = nil
 	local targetScore = math.huge
 	for i = 1, 5 do
 		local member = GetTeamMember(i)
-		if J.IsValidHero(member) and not J.IsDoingTormentor(member) then
+		if J.IsValidHero(member) and not J.IsDoingTormentor(member)
+		and not (okS and Strat ~= nil and Strat.ShouldJoinPushCampaign ~= nil and Strat.ShouldJoinPushCampaign(member)) then
 			local pos = J.GetPosition(member)
 			-- Prioritize Pos 4/5 supports (and low-level heroes); never pull Pos 1/2 across the map when a support can go!
 			local posPenalty = (pos <= 2 and 3800) or (pos == 3 and 1600) or 0
@@ -128,15 +130,29 @@ function M.GetWisdomDesire(bot, state, vLocation, rules)
 
 	local nDesire = 0
 	local botLevel = bot:GetLevel()
+	local isOwnShrine = (state == nil or state.nShrineOfWisdomTeam == nil or state.nShrineOfWisdomTeam == GetTeam())
 
-	if botLevel < 12 then
-		nDesire = RemapValClamped(distance, 6400, 3200, 0.72, 0.84)
-	elseif botLevel < 18 then
-		nDesire = RemapValClamped(distance, 6400, 3200, 0.62, 0.82)
-	elseif botLevel < 25 then
-		nDesire = RemapValClamped(distance, 6400, 2400, 0.52, 0.80)
-	elseif botLevel < 30 then
-		nDesire = RemapValClamped(distance, 6400, 2400, 0.45, 0.78)
+	if isOwnShrine then
+		-- Own Wisdom Shrine is huge early/mid XP for Pos 4/5 (and lowest-XP ally): must beat LANE(0.64-0.84) & FARM(0.73-0.84)!
+		if botLevel < 12 then
+			nDesire = RemapValClamped(distance, 7500, 2000, 0.86, 0.92)
+		elseif botLevel < 18 then
+			nDesire = RemapValClamped(distance, 6800, 2400, 0.82, 0.88)
+		elseif botLevel < 25 then
+			nDesire = RemapValClamped(distance, 6000, 2400, 0.62, 0.82)
+		elseif botLevel < 30 then
+			nDesire = RemapValClamped(distance, 6000, 2400, 0.50, 0.78)
+		end
+	else
+		if botLevel < 12 then
+			nDesire = RemapValClamped(distance, 6400, 3200, 0.72, 0.84)
+		elseif botLevel < 18 then
+			nDesire = RemapValClamped(distance, 6400, 3200, 0.62, 0.82)
+		elseif botLevel < 25 then
+			nDesire = RemapValClamped(distance, 6400, 2400, 0.52, 0.80)
+		elseif botLevel < 30 then
+			nDesire = RemapValClamped(distance, 6400, 2400, 0.45, 0.78)
+		end
 	end
 
 	return nDesire
@@ -154,6 +170,7 @@ function M.GetShrineOfWisdomTeam(bot)
 			if hTower == nil or not hTower:IsAlive() or dist2 <= 1600 then
 				return TEAM_DIRE
 			end
+			return TEAM_RADIANT
 		end
 	elseif GetTeam() == TEAM_DIRE then
 		if dist1 > dist2 then
@@ -163,6 +180,7 @@ function M.GetShrineOfWisdomTeam(bot)
 			if hTower == nil or not hTower:IsAlive() or dist1 <= 1600 then
 				return TEAM_RADIANT
 			end
+			return TEAM_DIRE
 		end
 	end
 

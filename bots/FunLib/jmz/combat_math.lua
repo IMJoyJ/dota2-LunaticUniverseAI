@@ -717,17 +717,24 @@ function J.GetArmorReducers(hero)
 end
 
 local killTime = 0.0
+local killDotaTime = nil
 local roshKillCount = 0
 function J.IsRoshanAlive()
 	local apiKill = GetRoshanKillTime()
-	if apiKill > killTime
-	then
+	if apiKill <= 0 then
+		return true
+	end
+	if apiKill > killTime then
+		-- Only anchor killDotaTime when transitioning from an observed earlier state (live kill);
+		-- if apiKill was already >0 on first load/reload, use min(DotaTime-apiKill, GameTime-apiKill)
+		-- so GameTime vs DotaTime clock offsets NEVER falsely report Roshan alive 3m after death!
+		if killTime > 0 or (DotaTime() - apiKill) < 120 or (GameTime ~= nil and math.abs(GameTime() - apiKill) <= 10.0) then
+			killDotaTime = DotaTime()
+		else
+			killDotaTime = nil
+		end
 		killTime = apiKill
 		roshKillCount = roshKillCount + 1
-	end
-
-	if apiKill == 0 then
-		return true
 	end
 
 	-- If a live Roshan unit is directly visible in the pit, immediately report alive (handles early random spawns!)
@@ -746,8 +753,10 @@ function J.IsRoshanAlive()
 		maxRespawn = math.max(4 * 60, (5.5 * 60) - 30 * (kills - 1))
 	end
 
-	if DotaTime() - killTime > maxRespawn
-	then
+	local elapsed = (killDotaTime ~= nil)
+		and (DotaTime() - killDotaTime)
+		or math.min(DotaTime() - killTime, ((GameTime ~= nil and GameTime()) or DotaTime()) - killTime)
+	if elapsed > maxRespawn then
 		return true
 	end
 

@@ -774,13 +774,9 @@ function Think()
 					end
 					return
 				elseif hasOP then
-					-- Overpower CD <= 2.8s: pop Enrage right on engagement so first 12 hits can't be bash-interrupted!
+					-- Overpower CD <= 2.8s: open fire with 12 instant Overpower hits at full HP;
+					-- save Enrage for <54% HP via hero_ursa.lua so 80% dmg reduction + Fury Swipes lifesteal heals back up!
 					bot._ursaPrechargingRosh = false
-					if enrage ~= nil and enrage:IsFullyCastable() and GetUnitToUnitDistance(bot, rosh) <= 360 then
-						bot:SetTarget(rosh)
-						bot:Action_UseAbility(enrage)
-						return
-					end
 				end
 			end
 		else
@@ -793,16 +789,22 @@ function Think()
 		--   * If another pit ally (or summon) has HIGHER current HP (`higherTanker == true`) and we're taking aggro,
 		--     step back briefly to hand off Roshan aggro cleanly!
 		-- Emergency RNG bash peel-out for low-level solo Ursa (e.g. Pos 4/5 Vladmir sneak):
-		if dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.12
-			and J.GetHP(bot) < 0.18 and (bot:GetHealth() or 999) < 260
+		-- Never die to Roshan when Enrage is already spent; peel out early & set 90s solo-Rosh cooldown!
+		if dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.14
 			and not bot:HasModifier('modifier_ursa_enrage')
 		then
-			bot:SetTarget(nil)
-			local safeOutSolo = J.VectorTowards(rLoc, pitWatchLoc, 1180)
-			if GetUnitToLocationDistance(bot, safeOutSolo) > 140 then
-				bot:Action_MoveToLocation(safeOutSolo)
+			local abEnr = bot:GetAbilityByName('ursa_enrage')
+			local enrOnCd = (abEnr == nil or (abEnr:GetCooldownTimeRemaining() or 0) > 2.5)
+			local uHpP, uHpC = J.GetHP(bot), (bot:GetHealth() or 999)
+			if enrOnCd and ((uHpP < 0.28 or uHpC < 340) or (uHpP < 0.34 and J.GetHP(rosh) > 0.45)) then
+				if Strategy.MarkSoloRoshFailed ~= nil then Strategy.MarkSoloRoshFailed(90.0) end
+				bot:SetTarget(nil)
+				local safeOutSolo = J.VectorTowards(rLoc, pitWatchLoc, 1180)
+				if GetUnitToLocationDistance(bot, safeOutSolo) > 140 then
+					bot:Action_MoveToLocation(safeOutSolo)
+				end
+				return
 			end
-			return
 		end
 
 		if not dec.isSolo and IsRealHeroUnit(bot) and J.GetHP(rosh) > 0.04 then

@@ -241,7 +241,16 @@ export function PushThink(bot: Unit, lane: Lane): void {
             (objMaxHp > 0 && objHp / objMaxHp <= 0.1 && objHp <= 450 && alliesHere.length >= 3) ||
             (objHp <= 220 && bot.GetAttackDamage() >= 160 && enemiesHere.length === 0));
     const ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400;
-    const squadAlreadyAtObjWithBaseWave = alliesHere.length >= 3 && distBotToObj <= 2400 && ourFrontDistToObj > 7200 && enemiesNearOurWave === 0;
+    const ourWaveBlockedByEnemyWave =
+        enemyLaneFront !== null && jmz.GetDistance(ourLaneFront, enemyLaneFront) <= 2200;
+    // Never stand frozen at a backdoored tower when enemy lane creeps are physically blocking our wave across the map;
+    // keep the anti-scatter guard ONLY when our wave is unobstructed (e.g. freshly spawned base wave marching freely!).
+    const squadAlreadyAtObjWithBaseWave =
+        !ourWaveBlockedByEnemyWave &&
+        alliesHere.length >= 3 &&
+        distBotToObj <= 2400 &&
+        ourFrontDistToObj > 7200 &&
+        enemiesNearOurWave === 0;
     const mustEscortAlliedWave =
         !crossLaneHGBackdoorOff &&
         !squadAlreadyAtObjWithBaseWave &&

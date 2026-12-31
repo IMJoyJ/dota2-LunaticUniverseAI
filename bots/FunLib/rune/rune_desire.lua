@@ -139,7 +139,55 @@ function M.GetDesire(bot, state, deps)
 		end
 	end
 
-	-- Drop rune desire when outnumbered or taking damage so attack/retreat can take over.
+	-- Wisdom Shrine (Patch 7.42: evaluated before lane-enemy rune guard so Pos 4/5 can safely walk BACK
+	-- to our own uncontested corner Wisdom Shrine even if lane enemies are visible nearby or during an invade_jungle roam!)
+	if not joiningPush and bot:GetLevel() < 30 then
+		state.nShrineOfWisdomTime = wisdomMod.GetCurrentWisdomTime(state)
+		wisdomMod.UpdateWisdom(bot, state)
+
+		if  state.nShrineOfWisdomTime >= 7
+		and DotaTime() >= (state.nShrineOfWisdomTime * 60 - 12)
+		and not J.IsMeepoClone(bot)
+		and not bot:HasModifier('modifier_arc_warden_tempest_double')
+		and bot.rune and bot.rune.wisdom and bot.rune.wisdom[state.nShrineOfWisdomTime]
+		then
+			local wisdom = bot.rune.wisdom[state.nShrineOfWisdomTime]
+
+			state.nShrineOfWisdomTeam = wisdomMod.GetShrineOfWisdomTeam(bot)
+			if state.nShrineOfWisdomTeam and (not inGankSquad or state.nShrineOfWisdomTeam == GetTeam()) then
+				local bChecked  = wisdom.spot[state.nShrineOfWisdomTeam].status
+				local vLocation = wisdom.spot[state.nShrineOfWisdomTeam].location
+				-- Only the designated collector already at the shrine holds the 4.5s channel window
+				-- (NEVER pull all 5 bots via shared `wisdom.time`!)
+				if wisdom.time > 0 and DotaTime() < wisdom.time + 4.5 and GetUnitToLocationDistance(bot, vLocation) <= 650 then
+					if not bot:WasRecentlyDamagedByAnyHero(3.0) and #nEnemyHeroes <= #nAllyHeroes then
+						state.activeSubMode = "wisdom"
+						return 0.90
+					end
+				end
+
+				local nEnemyTowers = bot:GetNearbyTowers(700, true)
+				local nEnemiesAtShrine = J.GetEnemiesNearLoc(vLocation, 1000)
+				if not ((#nEnemyTowers > 0 and bot:WasRecentlyDamagedByTower(1.0) and botHP < 0.3)
+					or (bot:WasRecentlyDamagedByAnyHero(2.5) and botHP < 0.55)
+					or (#nEnemiesAtShrine > 0 and #nEnemiesAtShrine > #J.GetAlliesNearLoc(vLocation, 1200) and not J.IsRealInvisible(bot)))
+				then
+					local wFight = strategy.EvaluateAreaFight(vLocation, 1400, bot)
+					if bChecked == false and (wFight.enemyCount == 0 or (not wFight.suicide and wFight.ratio >= 0.90)) then
+						if bot == wisdomMod.GetWisdomAlly(vLocation) then
+							local wisdomDesire = wisdomMod.GetWisdomDesire(bot, state, vLocation, rules)
+							if wisdomDesire > 0 then
+								state.activeSubMode = "wisdom"
+								return wisdomDesire
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- Drop river/bounty rune desire when outnumbered or taking damage so attack/retreat can take over.
 	-- This prevents bots from walking into 5-man ambushes at rune spots.
 	if #nEnemyHeroes > 0 then
 		if #nEnemyHeroes > #nAllyHeroes then
@@ -149,54 +197,6 @@ function M.GetDesire(bot, state, deps)
 		if bot:WasRecentlyDamagedByAnyHero(2.0) and botHP < 0.7 then
 			state.activeSubMode = "none"
 			return BOT_MODE_DESIRE_NONE
-		end
-	end
-
-	-- Wisdom Rune (skip during active team push or coordinated gank squad so nobody splits off!)
-	if not joiningPush and not inGankSquad and bot:GetLevel() < 30 then
-		state.nShrineOfWisdomTime = wisdomMod.GetCurrentWisdomTime(state)
-		wisdomMod.UpdateWisdom(bot, state)
-
-		if  DotaTime() >= 7 * 60
-		and not J.IsMeepoClone(bot)
-		and not bot:HasModifier('modifier_arc_warden_tempest_double')
-		and bot.rune and bot.rune.wisdom and bot.rune.wisdom[state.nShrineOfWisdomTime]
-		then
-			local wisdom = bot.rune.wisdom[state.nShrineOfWisdomTime]
-
-			state.nShrineOfWisdomTeam = wisdomMod.GetShrineOfWisdomTeam(bot)
-			if state.nShrineOfWisdomTeam then
-				local bChecked  = wisdom.spot[state.nShrineOfWisdomTeam].status
-				local vLocation = wisdom.spot[state.nShrineOfWisdomTeam].location
-				-- Only the designated collector already at the shrine holds the 3.5s channel window
-				-- (NEVER pull all 5 bots via shared `wisdom.time`!)
-				if DotaTime() < wisdom.time + 3.5 and GetUnitToLocationDistance(bot, vLocation) <= 650 then
-					if not bot:WasRecentlyDamagedByAnyHero(3.0) and #nEnemyHeroes <= #nAllyHeroes then
-						state.activeSubMode = "wisdom"
-						return 0.88
-					end
-				end
-
-				local nEnemyTowers = bot:GetNearbyTowers(700, true)
-				local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200)
-				if (#nEnemyTowers > 0 and bot:WasRecentlyDamagedByTower(1.0) and botHP < 0.3)
-				or (#nInRangeEnemy > 0 and not J.IsRealInvisible(bot))
-				then
-					state.activeSubMode = "none"
-					return 0
-				end
-
-				local wFight = strategy.EvaluateAreaFight(vLocation, 1400, bot)
-				if bChecked == false and (wFight.enemyCount == 0 or (not wFight.suicide and wFight.ratio >= 0.90)) then
-					if bot == wisdomMod.GetWisdomAlly(vLocation) then
-						local wisdomDesire = wisdomMod.GetWisdomDesire(bot, state, vLocation, rules)
-						if wisdomDesire > 0 then
-							state.activeSubMode = "wisdom"
-							return wisdomDesire
-						end
-					end
-				end
-			end
 		end
 	end
 

@@ -58,13 +58,14 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_lifesteal",
 	"item_boots",
 	"item_vladmir",--
-	"item_tranquil_boots",
-	"item_ancient_janggo",
+	"item_phase_boots",
+	"item_pavise",
+	"item_solar_crest",--
 	"item_glimmer_cape",--
 	"item_aghanims_shard",
-	"item_boots_of_bearing",--
 	"item_pipe",--
 	"item_lotus_orb",--
 	"item_sheepstick",--
@@ -79,15 +80,15 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_lifesteal",
 	"item_boots",
 	"item_vladmir",--
-	"item_arcane_boots",
-	"item_mekansm",
+	"item_phase_boots",
+	"item_pavise",
 	"item_glimmer_cape",--
-	"item_force_staff",--
-	"item_guardian_greaves",--
-	"item_aghanims_shard",
 	"item_solar_crest",--
+	"item_force_staff",--
+	"item_aghanims_shard",
 	"item_lotus_orb",--
 	"item_sheepstick",--
 	"item_ultimate_scepter_2",
@@ -129,6 +130,10 @@ if J.Role.IsPvNMode() or J.Role.IsAllShadow() then X['sBuyList'], X['sSellList']
 nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] = J.SetUserHeroInit( nAbilityBuildList, nTalentBuildList, X['sBuyList'], X['sSellList'] )
 
 X['sSkillList'] = J.Skill.GetSkillList( sAbilityList, nAbilityBuildList, sTalentList, nTalentBuildList )
+-- Take Overpower Lv4 AT Level 10 (before the Lv10 talent at Lv11) so early Morbid Mask solo-Roshan fires right at Lv10!
+if X['sSkillList'] ~= nil and X['sSkillList'][11] == 'ursa_overpower' then
+	X['sSkillList'][10], X['sSkillList'][11] = X['sSkillList'][11], X['sSkillList'][10]
+end
 
 X['bDeafaultAbility'] = false
 X['bDeafaultItem'] = false
@@ -527,11 +532,9 @@ function X.ConsiderEnrage()
 			end
 		end
 		if roshTarget ~= nil and J.IsInRange(bot, roshTarget, 360) then
-			-- Low-level opening 12-hit protection (pop Enrage on engagement so bash doesn't interrupt Fury Swipes stack)
-			-- or mid-fight survivability threshold (<50% HP so double-bash doesn't burst Ursa down)
-			if (bot:GetLevel() < 16 and bot:HasModifier('modifier_ursa_overpower') and J.GetHP(roshTarget) >= 0.88)
-			or J.GetHP(bot) < 0.50
-			then
+			-- Save Enrage until <54% HP so 80% dmg reduction + Fury Swipes lifesteal heals Ursa back up
+			-- instead of wasting Enrage at 100% HP on hit #1!
+			if J.GetHP(bot) < 0.54 then
 				return BOT_ACTION_DESIRE_HIGH
 			end
 		end

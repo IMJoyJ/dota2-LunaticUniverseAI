@@ -53,7 +53,19 @@ function X.HealingWardThink(minion)
 	else
 		if weakestHero ~= nil
 		then
-			targetLocation = weakestHero:GetLocation()
+			local hLoc = weakestHero:GetLocation()
+			if vTeamAncientLoc ~= nil then
+				-- Keep Healing Ward 280u behind the injured ally (inside 500u heal aura, out of enemy 1-shot range!)
+				local dx, dy = vTeamAncientLoc.x - hLoc.x, vTeamAncientLoc.y - hLoc.y
+				local dLen = math.sqrt( dx * dx + dy * dy )
+				if dLen > 1 then
+					targetLocation = Vector( hLoc.x + (dx / dLen) * 280, hLoc.y + (dy / dLen) * 280, hLoc.z )
+				else
+					targetLocation = hLoc
+				end
+			else
+				targetLocation = hLoc
+			end
 		end
 	end
 

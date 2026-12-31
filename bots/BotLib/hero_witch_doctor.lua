@@ -24,7 +24,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,3,1,3,6,3,1,1,2,6,2,2,2,6},--pos4,5
+						{1,3,3,2,3,6,1,1,1,2,6,2,2,2,6},--pos4,5 (Lv4 value W for carry sustain in lane)
 						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3
 }
 
@@ -748,13 +748,15 @@ function X.ConsiderW()
 
 	local bWOn = ( abilityW:GetToggleState() == true )
 	local nHealThresh = bWOn and 0.88 or ( J.IsFarming( bot ) and 0.78 or 0.70 )
+	local nCloseEnemies = J.GetNearbyHeroes( bot, 650, true, BOT_MODE_NONE ) or {}
+	local bSafeToChannelHeal = (#nInRangeEnemy == 0) or (J.IsInLaningPhase() and #nCloseEnemies == 0)
 	local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), nRadius)
 	for _, allyHero in pairs(nInRangeAlly)
 	do
 		if J.IsValidHero(allyHero)
-		and J.GetHP(allyHero) < nHealThresh
+		and J.GetHP(allyHero) < ( (#nInRangeEnemy == 0) and nHealThresh or (bWOn and 0.82 or 0.62) )
 		and ( bWOn or J.GetMP(bot) > 0.42 )
-		and nInRangeEnemy ~= nil and #nInRangeEnemy == 0
+		and bSafeToChannelHeal
 		and not J.IsSuspiciousIllusion(allyHero)
 		and not allyHero:HasModifier('modifier_skeleton_king_reincarnation_scepter_active')
 		and not allyHero:HasModifier('modifier_oracle_false_promise_timer')

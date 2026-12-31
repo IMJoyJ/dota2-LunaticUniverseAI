@@ -665,8 +665,8 @@ function M.Init(S, State, common)
 		end
 
 		-- Post-Roshan / post-fight Aegis reset gate: Aegis lasts 5 minutes! If <4 allies alive, >=2 allies need
-		-- fountain reset, or core/Aegis HP is battered, wait 15-20s to regroup/heal instead of trickling 1-by-1!
-		if not isStayCheck and eff.teamHasAegis and tier >= 2 and eff.aliveEnemies >= 2 then
+		-- fountain reset, or core/Aegis HP is battered, wait 15-20s to regroup/heal instead of trickling 3v5!
+		if not isStayCheck and eff.teamHasAegis and (tier >= 2 or eff.aliveEnemies >= 3) and eff.aliveEnemies >= 2 then
 			local aegisAlly = (eff.aegisAllyPid ~= nil) and State.allies[eff.aegisAllyPid] or nil
 			local lowCoresA = 0
 			for _, al in pairs(State.allies) do

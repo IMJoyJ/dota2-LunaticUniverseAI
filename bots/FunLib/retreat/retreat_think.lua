@@ -450,8 +450,11 @@ function M.FindSafeAlliedTower(bot, botLoc, fountain, distFountain)
 			if twLoc ~= nil then
 				local dBotTw = Dist2D(botLoc, twLoc)
 				local twDistFountain = Dist2D(twLoc, fountain)
-				-- Within 2000u and generally toward our side (never run deeper into enemy territory)
-				if dBotTw <= 2000 and twDistFountain <= distFountain + 350 then
+				-- Within 2000u (2900u & +900u slack in laning so sidelane equilibrium/pull-camp retreats hug own T1 instead of hiking to Fountain!)
+				local bInLaning = J.IsInLaningPhase()
+				local maxTwDist = bInLaning and 2900 or 2000
+				local maxFtnSlack = bInLaning and 900 or 350
+				if dBotTw <= maxTwDist and twDistFountain <= distFountain + maxFtnSlack then
 					local enemiesNearTower = 0
 					local enemyDivingPast = false
 					for eIdx = 1, #allEnemyLocs do

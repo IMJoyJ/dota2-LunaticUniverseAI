@@ -25,32 +25,47 @@ function M.Init(S, State, common)
 		return false
 	end
 
-	function S.CanUrsaSoloRoshan(bot)
+	function S.MarkSoloRoshFailed(cdSec)
+		State.soloRoshFailUntil = DotaTime() + (cdSec or 90.0)
+	end
+
+	function S.CanUrsaSoloRoshan(bot, roshLocOpt)
 		if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
 		if bot:GetUnitName() ~= 'npc_dota_hero_ursa' then return false end
 		if not J.IsRoshanAlive() then return false end
+		local now = DotaTime()
+		if now < (State.soloRoshFailUntil or -100) then return false end
 
-		local hasLifesteal = false
+		local lsSources, hasStrongLs = 0, false
 		for slot = 0, 5 do
 			local item = bot:GetItemInSlot(slot)
 			if item ~= nil then
 				local n = item:GetName()
 				if n == 'item_lifesteal' or n == 'item_vladmir' or n == 'item_satanic' or n == 'item_mask_of_madness' then
-					hasLifesteal = true
-					break
+					lsSources = lsSources + 1
+					if n == 'item_satanic' or n == 'item_mask_of_madness' then hasStrongLs = true end
 				end
 			end
 		end
-		if not hasLifesteal then return false end
+		if lsSources == 0 then return false end
 
-		local ab2 = bot:GetAbilityByName('ursa_overpower')
-		local ab3 = bot:GetAbilityByName('ursa_fury_swipes')
-		local abR = bot:GetAbilityByName('ursa_enrage')
-		local reqOverpower = (J.GetPosition(bot) >= 4) and 4 or 3
-		if ab2 == nil or ab2:GetLevel() < reqOverpower then return false end
-		if ab3 == nil or ab3:GetLevel() < 4 then return false end
-		if abR == nil or abR:GetLevel() < 1 then return false end
-		if (bot:GetMaxHealth() or 0) < 1050 then return false end
+		local ab2, ab3, abR = bot:GetAbilityByName('ursa_overpower'), bot:GetAbilityByName('ursa_fury_swipes'), bot:GetAbilityByName('ursa_enrage')
+		if ab2 == nil or ab2:GetLevel() < 3 or ab3 == nil or ab3:GetLevel() < 4 or abR == nil or abR:GetLevel() < 1 then return false end
+		local maxHp = bot:GetMaxHealth() or 0
+		if maxHp < 1050 then return false end
+
+		local rLocCheck = roshLocOpt or (J.GetCurrentRoshanLocation and J.GetCurrentRoshanLocation() or nil)
+		local engagedInPit = (rLocCheck ~= nil and GetUnitToLocationDistance(bot, rLocCheck) <= 650
+			and State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and J.GetHP(State.roshanLiveUnit) < 0.96)
+		if not engagedInPit then
+			-- Require Enrage ready soon and Patch 7.42 time-scaled physEHP (40% creep lifesteal penalty on Roshan!)
+			if (abR:GetCooldownTimeRemaining() or 0) > 12.0 then return false end
+			local m = math.max(0, now / 60.0) * (common.IsTurbo() and 1.4 or 1.0)
+			local armor = math.max(0, (bot.GetArmor and bot:GetArmor()) or 8)
+			local physEhp = maxHp * (1.0 + 0.06 * armor) * ((lsSources >= 2 or hasStrongLs) and 1.35 or 1.0)
+			local reqEhp = (m <= 18) and 1620 or ((m <= 24) and 1850 or (2100 + (m - 24) * 55))
+			if physEhp < reqEhp then return false end
+		end
 		return true
 	end
 
@@ -84,9 +99,8 @@ function M.Init(S, State, common)
 			State.roshanPitOverride = nil
 		end
 
-		-- 3. Self-healing empty-pit check: if Roshan is alive and bot is inside the pit with vision but no Roshan,
-		--    flip immediately to the other river pit (handles Night Stalker / Phoenix day-night shifts!)
-		if roshAlive and bot ~= nil and not bot:IsNull() and bot:IsAlive() and GetUnitToLocationDistance(bot, loc) <= 340 then
+		-- 3. Self-healing empty-pit check (skip first 38s after a 5-min day/night flip while Roshan walks across river!)
+		if roshAlive and (now % 300) > 38.0 and bot ~= nil and not bot:IsNull() and bot:IsAlive() and GetUnitToLocationDistance(bot, loc) <= 340 then
 			local found = false
 			for _, c in pairs(bot:GetNearbyNeutralCreeps(850) or {}) do
 				if J.IsValid(c) and c:IsAlive() and string.find(c:GetUnitName(), 'roshan') then
@@ -401,19 +415,16 @@ function M.Init(S, State, common)
 			elseif ancientUnderSiege then
 				shouldExit = true
 				exitReason = "ancient_siege"
-			elseif camp.startPitSide ~= nil and ((roshLoc.x < 0) and "top" or "bot") ~= camp.startPitSide
+			elseif camp.startPitSide ~= nil and math.floor(math.max(0, camp.startedAt or now) / 300) ~= math.floor(math.max(0, now) / 300)
+			and (((J.GetCurrentRoshanLocation and J.GetCurrentRoshanLocation() or roshLoc).x < 0) and "top" or "bot") ~= camp.startPitSide
 			and camp.reason ~= "rosh_human_ping" then
-				-- Roshan relocated across the entire map at a 5-min day/night boundary!
-				-- Abort cleanly unless enemy team is wiped (>=3 dead) and our squad is healthy (>=70% avg HP)
-				-- so 5 battered heroes NEVER waste 2.5 minutes walking home & across the whole map!
+				-- Roshan relocated at a 5-min boundary AFTER campaign started! Abort unless enemy wiped & healthy!
 				local sumHpR, cntHpR = 0, 0
 				for _, al in pairs(State.allies) do if al.alive then sumHpR = sumHpR + (al.hp or 1.0); cntHpR = cntHpR + 1 end end
-				local avgHpR = (cntHpR > 0) and (sumHpR / cntHpR) or 1.0
-				if deadEnemies < 3 or avgHpR < 0.70 then
-					shouldExit = true
-					exitReason = "roshan_relocated"
+				if deadEnemies < 3 or ((cntHpR > 0 and (sumHpR / cntHpR) or 1.0) < 0.70) then
+					shouldExit, exitReason = true, "roshan_relocated"
 				else
-					camp.startPitSide = (roshLoc.x < 0) and "top" or "bot"
+					camp.startPitSide = ((J.GetCurrentRoshanLocation and J.GetCurrentRoshanLocation() or roshLoc).x < 0) and "top" or "bot"
 				end
 			elseif camp.reason ~= "rosh_human_ping" and common.IsEnemyThreateningOurHighGround() then
 				local roshHpCheck = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive())
@@ -508,6 +519,9 @@ function M.Init(S, State, common)
 					local abortCd = (exitReason == "roshan_relocated") and 18.0
 						or ((exitReason == "squad_battered") and (turbo and 95.0 or 180.0) or (turbo and 75.0 or 120.0))
 					State.roshanAbortCooldownUntil = now + abortCd
+					if exitReason == "enemy_contest_abort" or exitReason == "ally_casualty" or exitReason == "behind_even_casualty" or exitReason == "squad_battered" then
+						S.MarkSoloRoshFailed(45.0)
+					end
 				end
 				State.roshanCampaign = nil
 				return { active = false, isSolo = false, phase = "exited", reason = exitReason, roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
@@ -946,48 +960,34 @@ function M.Init(S, State, common)
 			end
 		end
 
-		-- 3. Special Solo Ursa Sneak: Morbid/Lifesteal + Overpower Lv4 + Fury Swipes Lv4 -> sneak solo whenever Rosh is alive!
+		-- 3. Special Solo Ursa Sneak: Vladmir/Lifesteal + Overpower Lv4 + Fury Swipes Lv4 + 7.42 physEHP -> sneak solo!
 		if bot ~= nil and not bot:IsNull() and baseSafe then
-			if S.CanUrsaSoloRoshan(bot) then
-				local enemiesAtPit = J.GetEnemiesNearLoc(roshLoc, 1200)
-				if not (#enemiesAtPit >= 2 and J.GetHP(bot) < 0.35) then
+			if S.CanUrsaSoloRoshan(bot, roshLoc) then
+				local pitSecLeftSolo = 300 - (now % 300)
+				local engagedSolo = (GetUnitToLocationDistance(bot, roshLoc) <= 650
+					and State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and J.GetHP(State.roshanLiveUnit) < 0.96)
+				local enemiesAtPit = J.GetLastSeenEnemiesNearLoc(roshLoc, 2100) or {}
+				local pitContested = (#enemiesAtPit >= 2 and not (engagedSolo and State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and J.GetHP(State.roshanLiveUnit) < 0.18))
+					or (not engagedSolo and #enemiesAtPit >= 1)
+				if pitContested then
+					S.MarkSoloRoshFailed(45.0)
+				elseif engagedSolo or pitSecLeftSolo > 42 then
 					State.ursaRoshHealFlags = State.ursaRoshHealFlags or {}
-					local needHeal = common.CheckBotNeedsFountainRefill(bot, State.ursaRoshHealFlags, roshLoc, false)
-					return {
-						active = true,
-						isSolo = true,
-						phase = "solo_ursa",
-						reason = "ursa_solo_rosh",
-						roshanLoc = roshLoc,
-						stagingLoc = stagingLoc,
-						needHeal = needHeal,
-						desire = 0.92,
-					}
+					local uPid, dPitU = bot:GetPlayerID(), GetUnitToLocationDistance(bot, roshLoc)
+					if engagedSolo or (dPitU <= 3800 and J.GetHP(bot) >= 0.45 and J.GetMP(bot) >= 0.22) then
+						State.ursaRoshHealFlags[uPid] = nil
+					elseif J.GetHP(bot) < 0.52 or J.GetMP(bot) < 0.28 then
+						State.ursaRoshHealFlags[uPid] = true
+					end
+					local needHeal = common.CheckBotNeedsFountainRefill(bot, State.ursaRoshHealFlags, roshLoc, not engagedSolo)
+					return { active = true, isSolo = true, phase = "solo_ursa", reason = "ursa_solo_rosh", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = needHeal, desire = 0.92 }
 				end
 			elseif bot:GetUnitName() == 'npc_dota_hero_ursa' and not roshAlive and GetUnitToLocationDistance(bot, roshLoc) <= 1000 and HasRoshanDropsNear(roshLoc, 1000) then
-				return {
-					active = true,
-					isSolo = true,
-					phase = "pickup",
-					reason = "ursa_pickup_aegis",
-					roshanLoc = roshLoc,
-					stagingLoc = stagingLoc,
-					needHeal = false,
-					desire = 0.95,
-				}
+				return { active = true, isSolo = true, phase = "pickup", reason = "ursa_pickup_aegis", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0.95 }
 			end
 		end
 
-		return {
-			active = false,
-			isSolo = false,
-			phase = "inactive",
-			reason = activePushInProgress and "defer_active_push" or "none",
-			roshanLoc = roshLoc,
-			stagingLoc = stagingLoc,
-			needHeal = false,
-			desire = 0,
-		}
+		return { active = false, isSolo = false, phase = "inactive", reason = activePushInProgress and "defer_active_push" or "none", roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = false, desire = 0 }
 	end
 end
 

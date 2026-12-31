@@ -111,9 +111,7 @@ function M.Init(S, State, common)
 		return State.hgCache
 	end
 
-	-- Check if our pushing squad is battered/low-HP after a fight AND enemy high-value cores
-	-- are about to respawn (or already back at full HP). Even with a net worth lead, fighting
-	-- full-HP respawned cores on low HP is a bad trade — disband & reset cleanly!
+	-- Disband battered push when enemy high-value cores are about to respawn or already defending.
 	local function EvaluateEnemyRespawnDisband(lane, tier, now)
 		local enemyAncient = GetAncient(GetOpposingTeam())
 		if S.AreAllLanesRazed() and enemyAncient ~= nil and enemyAncient:CanBeSeen() and enemyAncient:GetMaxHealth() > 0
@@ -185,11 +183,16 @@ function M.Init(S, State, common)
 		if aliveEnemiesNear >= 2 and squadAvgHP < 0.42 and squadCount <= aliveEnemiesNear + 1 then return true end
 		if tier >= 3 and aliveEnemiesNear >= 3 and squadCount <= aliveEnemiesNear and squadHealthy <= 1 and squadAvgHP < 0.60 then return true end
 		if not (squadHealthy <= 1 and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))) then return false end
-		-- Outnumbering contesting enemies by >=2 (e.g. 5v2) -> keep pushing tower until dead cores enter pre-respawn window!
+		-- Outnumbering contesting enemies by >=2 -> keep pushing; finish exposed low-HP Barracks or Aegis push!
 		if not enemyThreatImminent and squadCount >= aliveEnemiesNear + 2 then return false end
 		local objBuilding = GetLaneObjectiveBuilding(lane, tier)
-		if objBuilding ~= nil and objBuilding:CanBeSeen() and objBuilding:GetMaxHealth() > 0
-		and (objBuilding:GetHealth() / objBuilding:GetMaxHealth()) < 0.28 and aliveHVNear == 0 and minHVRevive > 3.0 then return false end
+		local isExposedRax = (tier >= 3 and objBuilding ~= nil and not objBuilding:IsNull() and string.find(objBuilding:GetUnitName() or "", "rax") ~= nil)
+		local effDis = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW() or nil
+		if isExposedRax and effDis ~= nil and effDis.teamHasAegis and squadCount >= 4 and squadCount >= aliveEnemiesNear + 2 and squadAvgHP >= 0.45 then return false end
+		if objBuilding ~= nil and objBuilding:CanBeSeen() and objBuilding:GetMaxHealth() > 0 then
+			local finishThresh = isExposedRax and 0.45 or 0.28
+			if (objBuilding:GetHealth() / objBuilding:GetMaxHealth()) < finishThresh and aliveHVNear == 0 and minHVRevive > 2.5 then return false end
+		end
 		return enemyThreatImminent or (enemyThreatAliveNear and squadAvgHP < 0.45)
 	end
 
@@ -225,10 +228,7 @@ function M.Init(S, State, common)
 		return nil
 	end
 
-	-- Returns true when >=2 enemies are actively pushing / contesting OUR side of `lane`
-	-- (near our front allied tower on `lane`, or pushing along `lane` on our half of the map).
-	-- Prevents behind-team `counter_push` from walking down the EXACT same lane the enemy is pushing
-	-- (which caused mutual creep-cutting in front of each other's T2 towers at 23:00!).
+	-- Returns true when >=2 enemies are actively pushing/contesting OUR side of `lane`.
 	function S.IsEnemyPushingOurLane(lane)
 		local myTeam = GetTeam()
 		local enemyTeam = GetOpposingTeam()
@@ -322,14 +322,11 @@ function M.Init(S, State, common)
 		if IsEnemyThreateningOurHighGround() then return false end
 		local avgLevel = totalLevel / #aliveUnits
 
-		-- Always verify real 7.42 Roshan armor/HP/Slam/sustain & live HP feasibility (no 64%-HP premature aborts!)
+		-- Always verify real 7.42 Roshan armor/HP/Slam/sustain & live HP feasibility
 		local eval = S.EvaluateRoshanSquadCanKill and S.EvaluateRoshanSquadCanKill(aliveUnits, now, turbo, eff.deadEnemies >= 3) or nil
-		if eval ~= nil and not eval.canKill then
-			return false
-		end
+		if eval ~= nil and not eval.canKill then return false end
 
-		-- Exact 60-Second End-to-End Roshan Budget (Invariant I-4 — from decision start to Aegis drop <= 60s!):
-		-- Sum REAL uncapped travel time + pre-shove overhead + realistic pit combat killSec (0.72 uptime already baked in).
+		-- Exact 60-Second End-to-End Roshan Budget (Invariant I-4)
 		local roshLoc = J.GetCurrentRoshanLocation and J.GetCurrentRoshanLocation() or nil
 		local realTravelSec, ourRoshNW = 10.0, 0
 		for _, ally in pairs(State.allies) do
@@ -430,22 +427,15 @@ function M.Init(S, State, common)
 		local turbo = common.IsTurbo()
 
 		-- Explicit human ping on an enemy T3/Barracks/Ancient resets HG rally cooldown & gather timer!
-		local hgTargets = {}
-		local hgTargetLanes = {}
+		local hgTargets, hgTargetLanes = {}, {}
 		for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
 			if S.GetLaneTier(ln) >= 3 and not S.IsLaneRazed(ln) then
 				local bLoc = GetLaneObjectiveLocation(ln, 3)
-				if bLoc ~= nil then
-					hgTargets[#hgTargets + 1] = bLoc
-					hgTargetLanes[#hgTargetLanes + 1] = ln
-				end
+				if bLoc ~= nil then hgTargets[#hgTargets + 1] = bLoc; hgTargetLanes[#hgTargetLanes + 1] = ln end
 			end
 		end
 		local enemyAncObj = GetAncient(GetOpposingTeam())
-		if enemyAncObj ~= nil then
-			hgTargets[#hgTargets + 1] = enemyAncObj:GetLocation()
-			hgTargetLanes[#hgTargetLanes + 1] = LANE_MID
-		end
+		if enemyAncObj ~= nil then hgTargets[#hgTargets + 1] = enemyAncObj:GetLocation(); hgTargetLanes[#hgTargetLanes + 1] = LANE_MID end
 		if #hgTargets > 0 then
 			local pingHuman, hgPing = common.DetectNewHumanPingNear(hgTargets, 1100, State.lastHGPingTime)
 			if pingHuman ~= nil and hgPing ~= nil then
@@ -564,7 +554,7 @@ function M.Init(S, State, common)
 					local coreAvgHp = (cCnt > 0) and (cSum / cCnt) or 1.0
 					local effNow = S.GetEffectiveTeamNW()
 					local continueT2 = (finishedTier == 1 and coreAvgHp >= 0.62
-						and (hgEval.aliveAllies > hgEval.aliveEnemies or (effNow.teamHasAegis and hgEval.aliveAllies >= 4)))
+						and (hgEval.aliveAllies > hgEval.aliveEnemies or (effNow.teamHasAegis and hgEval.aliveAllies >= 4 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0)) >= 2500)))
 					local continueHG = (finishedTier == 2 and CountAliveEnemyT2() <= 1 and hgEval.allowed and coreAvgHp >= 0.72
 						and hgEval.aliveAllies >= 4 and (hgEval.aliveAllies > hgEval.aliveEnemies or effNow.teamHasAegis))
 					if continueT2 or continueHG then
@@ -669,8 +659,25 @@ function M.Init(S, State, common)
 			local pickoffWindow = (now >= minCampaignTime and enemyDead >= 1 and hgEval.aliveAllies > hgEval.aliveEnemies)
 				or (now >= earlyWipeTime and enemyDead >= 2)
 			local lane = allRazed and LANE_MID or preferredLane
-			-- On pickoff OR when HG is gated (I-16 >=2 T2s alive / rally CD), redirect cleanly to best outer T1/T2 lane!
-			local preferOuter = not allRazed and (pickoffWindow or (lane ~= nil and S.GetLaneTier(lane) >= 3 and not hgEval.allowed))
+			-- Exposed Barracks priority: when HG is allowed & a lane's T3 is ALREADY dead with Barracks standing, finish it instead of detouring to a lone T2!
+			local exposedRaxLane, bestRaxSc = nil, -999999
+			if not allRazed and hgEval.allowed then
+				local enT = GetOpposingTeam()
+				for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
+					if not S.IsLaneRazed(ln) and S.GetLaneTier(ln) == 3 then
+						local t3 = GetTower(enT, common.LANE_TOWER_SLOTS[ln][3])
+						if t3 == nil or t3:IsNull() or not t3:IsAlive() then
+							local oLoc = GetLaneObjectiveLocation(ln, 3)
+							local sc = (oLoc and CountAliveAlliesNearLoc(oLoc, 3800) or 0) * 1000 + (GetLaneFrontAmount(myTeam, ln, false) or 0.5) * 800
+							if sc > bestRaxSc then bestRaxSc, exposedRaxLane = sc, ln end
+						end
+					end
+				end
+			end
+			if exposedRaxLane ~= nil then lane = exposedRaxLane end
+			-- Redirect pickoffs to outer T1/T2 ONLY when HG is blocked (I-16 >=2 T2s alive / NW gate) or already on an outer lane!
+			local laneIsAllowedHG = (lane ~= nil and S.GetLaneTier(lane) >= 3 and hgEval.allowed and (exposedRaxLane ~= nil or CountAliveEnemyT2() <= 1))
+			local preferOuter = not allRazed and not laneIsAllowedHG and (pickoffWindow or (lane ~= nil and S.GetLaneTier(lane) >= 3 and not hgEval.allowed))
 			if preferOuter then
 				local bestPickLane, bestPickScore = nil, -999999
 				local tcx, tcy, tcc = 0, 0, 0
@@ -734,8 +741,7 @@ function M.Init(S, State, common)
 					end
 				end
 			end
-			-- Strict Advantage-Push / Disadvantage-Gank discipline:
-			-- When behind and dynamic BuildPushSquad returns nil, stay in Pos 1/2 farm + Pos 3/4/5 gank mode (no suicide counter-push)!
+		-- Strict Advantage-Push / Disadvantage-Gank discipline (nil BuildPushSquad -> farm + 3/4/5 gank)
 		end
 
 		if camp ~= nil then
@@ -743,27 +749,14 @@ function M.Init(S, State, common)
 				or (camp.targetTier >= 4 and "ok_end_mid"
 				or (camp.targetTier == 3 and ("ok_hg_lead(" .. tostring(hgEval.lead) .. ")")
 				or ("ok_campaign_t" .. tostring(camp.targetTier))))
-			return {
-				active = true,
-				lane = camp.lane,
-				targetTier = camp.targetTier,
-				reason = reason,
-				hgAllowed = true,
-				lead = hgEval.lead,
-				teamPowerRatio = teamPower.ratio,
-				startedAt = camp.startedAt,
-				isCounterPush = camp.isCounterPush == true,
-			}
+			return { active = true, lane = camp.lane, targetTier = camp.targetTier, reason = reason, hgAllowed = true, lead = hgEval.lead, teamPowerRatio = teamPower.ratio, startedAt = camp.startedAt, isCounterPush = camp.isCounterPush == true }
 		end
 
 		local idleReason = hgEval.onRallyCooldown and "ret_hg_rally_cooldown" or (hgEval.allowed and "idle_no_lane" or "ret_hg_nw_gate")
 		return MakeIdleCampaign(idleReason, hgEval, teamPower)
 	end
 
-	-- Tormentor-style HG rally & staging status (supports 0..5 human players cleanly!):
-	-- If missing human player(s) are needed for HG, call them by exact position + hero name
-	-- with a countdown; on gather timeout without on-site advantage, cancel HG push and enter a
-	-- multi-minute rally cooldown (3-4 min; reset immediately on enemy wipe or human HG ping!).
+	-- Tormentor-style HG rally & staging status (supports 0..5 human players cleanly!)
 	function S.GetHighGroundStagingStatus(lane, laneFrontLoc)
 		S.UpdateTracker()
 		local now = DotaTime()
@@ -967,14 +960,15 @@ function M.Init(S, State, common)
 		if missingHumanCore and not missingBotCore and stagedBots >= math.min(3, aliveBots) and stagedNW >= localDefenseNW + 600 then camp.outerStageSince = nil; return true end
 		local missingCore = missingBotCore or missingHumanCore
 		if not missingCore and stagedCount >= math.min(4, eff.aliveAllies) and stagedNW >= defenseNW - 400 then camp.outerStageSince = nil; return true end
-		if (not missingCore or eff.aliveEnemies <= 2) and stagedCount >= math.min(3, eff.aliveAllies) and stagedNW >= defenseNW + 2800 then camp.outerStageSince = nil; return true end
-		-- Staging timeout: never release without carry/Aegis core; allow extra time when escorting a distant wave or pure-bot walk
+		local minGroupVsFull = (eff.aliveEnemies >= 4 and eff.aliveAllies >= 4 and farOccupied < 3) and 4 or math.min(3, eff.aliveAllies)
+		if (not missingCore or eff.aliveEnemies <= 2) and stagedCount >= minGroupVsFull and stagedNW >= defenseNW + 2800 then camp.outerStageSince = nil; return true end
+		-- Staging timeout: never release 3v5 without 4+ gathered (or carry/Aegis); extra time for wave escort
 		if stagedCount >= 2 then
 			if camp.outerStageSince == nil then camp.outerStageSince = now end
 			local waited = now - camp.outerStageSince
 			local wf = GetLaneFrontLocation(GetTeam(), lane, 0)
 			local abortSec = (wf ~= nil and J.GetDistance(wf, objLoc) > 2200) and 48.0 or (missingHumanCore and 22.0 or 36.0)
-			if waited >= 14.0 and stagedCount >= 3 and not missingCarryOrAegis and ((not missingBotCore and (stagedHasAegis or stagedNW >= localDefenseNW - 600)) or stagedNW >= localDefenseNW + 2500) then
+			if waited >= 14.0 and stagedCount >= minGroupVsFull and not missingCarryOrAegis and ((not missingBotCore and (stagedHasAegis or stagedNW >= localDefenseNW - 600)) or stagedNW >= localDefenseNW + 2500) then
 				camp.outerStageSince = nil; return true
 			elseif waited >= abortSec then
 				State.lastOuterPushEndedAt = now

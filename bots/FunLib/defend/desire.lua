@@ -310,6 +310,102 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                 forceLoc = jmz.AdjustLocationWithOffsetTowardsFountain(ancLoc, 220)
             }
             bot.laneToDefend = lane
+        elseif #candidates >= needCreepDefenders then
+            setDefendReason(bot, lane, "skip_unassigned_ancient_creep")
+            return BotModeDesire.None
+        end
+    elseif enemiesAtAncient == 0 and enemiesOnHG == 0 and buildingTier >= 3 and furthestBuilding ~= ancient then
+        local enemyAncRef = GetAncient(gameState.enemyTeam)
+        local enemyAncFinishing = enemyAncRef ~= nil and IsValidBuildingTarget(enemyAncRef) and jmz.GetHP(enemyAncRef) < 0.45 and #jmz.GetAlliesNearLoc(
+            enemyAncRef:GetLocation(),
+            2400
+        ) >= 3
+        if not enemyAncFinishing then
+            local creepsNearBaseBld = 0
+            for ____, u in ipairs(unitState.enemyCreeps) do
+                if jmz.IsValid(u) and GetUnitToUnitDistance(furthestBuilding, u) <= 1350 then
+                    creepsNearBaseBld = creepsNearBaseBld + 1
+                end
+            end
+            local curBldHp = furthestBuilding:GetHealth()
+            local prevBldHp = furthestBuilding._prevCreepHpCheck
+            local nowBldDef = DotaTime()
+            if prevBldHp ~= nil and prevBldHp - curBldHp > 10 then
+                furthestBuilding._lastCreepHpDropAt = nowBldDef
+            end
+            furthestBuilding._prevCreepHpCheck = curBldHp
+            local baseBldHitByCreep = nowBldDef - (furthestBuilding._lastCreepHpDropAt or -100) <= 4 and creepsNearBaseBld >= 1
+            if creepsNearBaseBld >= 3 or baseBldHitByCreep then
+                local needBldDef = creepsNearBaseBld >= 10 and 2 or 1
+                local bldLoc = furthestBuilding:GetLocation()
+                local bldCands = {}
+                do
+                    local i = 1
+                    while i <= #GetTeamPlayers(nTeam) do
+                        local m = GetTeamMember(i)
+                        if m and not m:IsNull() and m:IsAlive() and not m:IsIllusion() then
+                            local d = GetUnitToLocationDistance(m, bldLoc)
+                            local tp = jmz.GetItem2(m, "item_tpscroll")
+                            local p = jmz.GetPosition(m)
+                            local hasAegis = m:FindItemSlot("item_aegis") >= 0
+                            local rolePrio = creepsNearBaseBld >= 7 and (p == 3 and 0 or (p >= 4 and 1 or 2)) or (p >= 4 and 0 or (p == 3 and 1 or 2))
+                            bldCands[#bldCands + 1] = {
+                                pid = m:GetPlayerID(),
+                                hasAegis = hasAegis,
+                                nearBld = d <= 2200,
+                                canTp = d <= 2200 or jmz.CanCastAbility(tp),
+                                rolePrio = rolePrio,
+                                dist = d
+                            }
+                        end
+                        i = i + 1
+                    end
+                end
+                __TS__ArraySort(
+                    bldCands,
+                    function(____, a, b)
+                        if a.hasAegis ~= b.hasAegis then
+                            return a.hasAegis and 1 or -1
+                        end
+                        if a.nearBld ~= b.nearBld then
+                            return a.nearBld and -1 or 1
+                        end
+                        if a.canTp ~= b.canTp then
+                            return a.canTp and -1 or 1
+                        end
+                        if a.rolePrio ~= b.rolePrio then
+                            return a.rolePrio - b.rolePrio
+                        end
+                        if a.dist ~= b.dist then
+                            return a.dist - b.dist
+                        end
+                        return a.pid - b.pid
+                    end
+                )
+                local myPidBld = bot:GetPlayerID()
+                local assignedBldDef = false
+                do
+                    local idx = 0
+                    while idx < math.min(needBldDef, #bldCands) do
+                        if bldCands[idx + 1].pid == myPidBld then
+                            assignedBldDef = true
+                            break
+                        end
+                        idx = idx + 1
+                    end
+                end
+                if assignedBldDef then
+                    panic = {
+                        active = true,
+                        floor = 0.94,
+                        forceLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bldLoc, 200)
+                    }
+                    bot.laneToDefend = lane
+                elseif #bldCands >= needBldDef then
+                    setDefendReason(bot, lane, "skip_unassigned_base_creep")
+                    return BotModeDesire.None
+                end
+            end
         end
     end
     if not panic.active and buildingTier <= 2 and defenseEval.attackerCount == 0 then

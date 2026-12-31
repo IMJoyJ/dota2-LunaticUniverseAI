@@ -468,10 +468,11 @@ function M.Register( X, state )
 		-- than TPing back to our own tower + marching, AND saves 80s TP cooldown + gather delay.
 		if J.IsDoingRoshan(bot)
 		and nEnemyCount == 0
+		and J.IsRoshanAlive()
 		and not J.IsRoshanCloseToChangingSides()
 		then
 			local roshDec = Strategy.EvaluateRoshanDecision(bot)
-			if roshDec ~= nil and roshDec.active and not roshDec.needHeal then
+			if roshDec ~= nil and roshDec.active and not roshDec.needHeal and roshDec.phase ~= "pickup" then
 				local roshLoc = roshDec.roshanLoc or J.GetCurrentRoshanLocation()
 				local destLoc = (roshDec.phase == "gather" and roshDec.stagingLoc) or roshLoc
 				local targetLoc = J.GetNearbyLocationToTp(destLoc)

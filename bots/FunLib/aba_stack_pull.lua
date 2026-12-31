@@ -62,11 +62,11 @@ local CAMPS_742 = {
 --   * NEVER stack Side Large Camps (good_2 / evil_1) during laning phase (hands enemy a free stack).
 local LANE_PULL_CAMPS = {
 	[TEAM_RADIANT] = {
-		[LANE_BOT] = { "neutralcamp_good_1" }, -- Safelane Small Camp
+		[LANE_BOT] = { "neutralcamp_good_1", "neutralcamp_good_2" }, -- Safelane Small (+ Large fallback when shoved)
 		[LANE_TOP] = { "neutralcamp_evil_1" }, -- Offlane Side Large Camp (pull Left/West)
 	},
 	[TEAM_DIRE] = {
-		[LANE_TOP] = { "neutralcamp_evil_2" }, -- Safelane Small Camp
+		[LANE_TOP] = { "neutralcamp_evil_2", "neutralcamp_evil_1" }, -- Safelane Small (+ Large fallback when shoved)
 		[LANE_BOT] = { "neutralcamp_good_2" }, -- Offlane Side Large Camp (pull Right/East)
 	},
 }
@@ -373,8 +373,8 @@ local function EvaluateLanePull(bot, bs)
 	local enFrontInfo = (enFrontLoc ~= nil) and GetAmountAlongLane(lane, enFrontLoc) or nil
 	local eqAmt = (enFrontInfo ~= nil and type(enFrontInfo.amount) == "number") and math.max(frontAmt, enFrontInfo.amount) or frontAmt
 	local wavePushed = Strategy.IsLanePushedToEnemyTower(lane, 2800)
-		or (isSafelane and eqAmt >= 0.40)
-		or ((not isSafelane) and eqAmt >= 0.42)
+		or (isSafelane and eqAmt >= 0.37)
+		or ((not isSafelane) and eqAmt >= 0.39)
 	if not wavePushed then
 		return 0
 	end
@@ -404,10 +404,22 @@ local function EvaluateLanePull(bot, bs)
 			local maxDist = (camp.ctype == 0) and 2800 or 2600
 			if distToCamp <= maxDist then
 				local isSideLarge = (camp.ctype == 2)
+				-- Safelane Small: defer in :39.5..:58 to double-stack first; at :21 only single-pull an unstacked small
+				-- camp if wave is heavily shoved (eqAmt>=0.48) so we don't double-wave AND wreck the camp before :55!
+				local deferToStackSmall = false
+				if camp.ctype == 0 and bs.task ~= "pull" then
+					local visNeuts = (distToCamp <= 950 and IsLocationVisible(camp.loc)) and #GetCampNeutrals(bot, camp.loc, 750) or nil
+					local isUnstacked = (visNeuts ~= nil and visNeuts <= 4) or (visNeuts == nil and bs.lastStackMin < curMin - 1)
+					if isUnstacked and ((sec >= 39.5 and sec <= 58.0) or (eqAmt < 0.48 and not Strategy.IsLanePushedToEnemyTower(lane, 2400))) then
+						deferToStackSmall = true
+					end
+				elseif isSideLarge and isSafelane and eqAmt < 0.44 and not Strategy.IsLanePushedToEnemyTower(lane, 2600) then
+					deferToStackSmall = true
+				end
 				local scanRad = isSideLarge and 820 or 760
 				local enemiesCamp = J.GetEnemiesNearLoc(camp.loc, scanRad)
 				local alliesCamp = J.GetAlliesNearLoc(camp.loc, 1050)
-				local campSafe = (not isSideLarge or J.GetHP(bot) >= (#enemiesCamp == 0 and 0.42 or 0.62))
+				local campSafe = (not deferToStackSmall) and (not isSideLarge or J.GetHP(bot) >= (#enemiesCamp == 0 and 0.42 or 0.62))
 					and (#enemiesCamp == 0 or (isSideLarge and #alliesCamp > #enemiesCamp) or ((not isSideLarge) and #alliesCamp >= #enemiesCamp))
 					and not IsAnyAllyActivelyFarmingCamp(bot, camp.loc)
 				if campSafe and distToCamp <= 900 and IsLocationVisible(camp.loc) then
@@ -535,8 +547,8 @@ local function EvaluateJungleStack(bot, bs)
 	local safelaneTeam = (team == TEAM_RADIANT) and LANE_BOT or LANE_TOP
 	local isSafelaneSupEarly = (not bCore) and J.IsInLaningPhase() and (bot:GetAssignedLane() == safelaneTeam)
 	local isMidGameSupStack = (not bCore) and now >= (J.IsModeTurbo() and 3.5 * 60 or 6.0 * 60)
-	local wakeSec = (isSafelaneSupEarly or isMidGameSupStack or (not bCore and isDownHeroes and now >= 5 * 60)) and 41.5
-		or (isLosingMid and 47.5 or (bCore and 48.0 or 44.5))
+	local wakeSec = isSafelaneSupEarly and 39.5 or ((isMidGameSupStack or (not bCore and isDownHeroes and now >= 5 * 60)) and 41.5
+		or (isLosingMid and 47.5 or (bCore and 48.0 or 44.5)))
 	if sec < wakeSec then
 		return 0
 	end
@@ -642,7 +654,7 @@ local function EvaluateJungleStack(bot, bs)
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
 		local isOwnSafeSmall = isSafelaneSup and (camp.name == safeSmallName)
-		local campMaxDist = isOwnSafeSmall and 2100 or maxScanDist
+		local campMaxDist = isOwnSafeSmall and 2900 or maxScanDist
 		if camp.team == team
 		and not (inLaning and NO_LANING_STACK_CAMPS[camp.name])
 		and SharedCampEmptyMin[camp.name] ~= curMin

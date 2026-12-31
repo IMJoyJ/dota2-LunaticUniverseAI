@@ -77,10 +77,10 @@ function M.Init(S, State, common)
 			eval = cached.eval
 		else
 			local loc = building:GetLocation()
-			-- 1750u trigger catches frontline siegers; after laning, expand T1/T2 scan to 2450u once triggered so
-			-- backline ranged carries/supports behind a tank are counted immediately (prevents 3v5 T1/T2 traps!).
+			-- Match defend/desire's 2500u scan on post-laning T2 so tower_defense NEVER returns "no_heroes"
+			-- while 3-5 enemies (or Aegis pushers) sit 1800-2500u from T2 and defend/desire TPs our whole team onto a doomed T2!
 			local inLaningWindow = now < (turbo and (5.5 * 60) or (11 * 60))
-			local threatRadius = (tier <= 2) and 1750 or 2000
+			local threatRadius = (not inLaningWindow and tier == 2) and 2500 or ((tier <= 2) and 1950 or 2200)
 			local attackers, attackerNW = GetEnemyAttackersNear(loc, threatRadius)
 			local attackerCount = #attackers
 			if tier <= 3 and not inLaningWindow and attackerCount >= 1 then
@@ -265,7 +265,8 @@ function M.Init(S, State, common)
 					and ((attackerCount >= 4 and responderCount <= 3) or (attackerCount >= 3 and responderCount <= attackerCount - 2))
 					and (totalRespondNW + towerAdvantage < effAttackerNW * 1.10)
 				local enemyTeamAegis = attackerHasAegis or (S.DoesEnemyTeamHaveAegis ~= nil and S.DoesEnemyTeamHaveAegis())
-				local aegisOuterSuicide = isGroupedPush and (tier <= 2) and enemyTeamAegis and attackerCount >= 3
+				local aegisOuterSuicide = isGroupedPush and (tier <= 2) and enemyTeamAegis
+					and (attackerCount >= 3 or (tier == 2 and totalLeadDef < -2500 and attackerCount >= 2))
 					and (totalLeadDef < 6000 or totalRespondNW + towerAdvantage < attackerNW * 1.08)
 				local nwUndefendable = (not useBehind345Outer) and isGroupedPush and (tier <= 2) and (attackerCount >= 3) and (totalRespondNW + towerAdvantage < effAttackerNW * 0.96)
 				local powerUndefendable = (not useBehind345Outer) and isGroupedPush and (tier <= 2) and (attackerCount >= 3) and (responderPower < attackerPower * 0.80)
@@ -306,7 +307,8 @@ function M.Init(S, State, common)
 					table.sort(etas)
 					local needIdx = math.min(#etas, math.max(2, math.min(useBehind345Outer and 3 or 4, attackerCount)))
 					local gatherSec = (needIdx >= 1 and etas[needIdx] ~= nil) and etas[needIdx] or 99.0
-					if (gatherSec >= 2.0 and towerTTD < gatherSec + 2.5) or (tier == 2 and twHpPct <= 0.12 and attackerCount >= 2) then
+					local t1LocalWaveClear = (tier == 1 and attackerCount <= 2 and twHpPct >= 0.35 and etas[1] ~= nil and etas[1] <= 3.5)
+					if (not t1LocalWaveClear and gatherSec >= 2.0 and towerTTD < gatherSec + 2.5) or (tier == 2 and twHpPct <= 0.12 and attackerCount >= 2) then
 						doomedBeforeGather = true
 					end
 				end

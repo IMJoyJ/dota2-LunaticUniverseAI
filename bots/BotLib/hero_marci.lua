@@ -61,9 +61,9 @@ sRoleItemsBuyList['pos_1'] = {
     "item_magic_wand",
 
     "item_phase_boots",
-    "item_soul_ring",
-    "item_basher",
+    "item_bfury",
     "item_black_king_bar",--
+    "item_basher",
     "item_greater_crit",--
     "item_abyssal_blade",--
     "item_satanic",--

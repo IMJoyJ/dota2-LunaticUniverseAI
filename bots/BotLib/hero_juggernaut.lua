@@ -527,30 +527,38 @@ function X.ConsiderW()
 		end
 	end
 
-	--对线/平时队友续航 (especially valuable for Support Pos 4/5 Juggernaut!)
-	if ( J.GetPosition( bot ) >= 4 or nMP > 0.55 )
-		and bot:DistanceFromFountain() > 1400
+	--对线/平时自我与队友续航 (Solo/Core self-sustain <62% HP + Support Pos 4/5 lane healing;
+	-- place Healing Ward 220u behind hero toward Fountain so ranged lane enemies don't 1-shot it!)
+	if bot:DistanceFromFountain() > 1400
 		and not bot:HasModifier( 'modifier_juggernaut_healing_ward_heal' )
+		and not bot:HasModifier( 'modifier_fountain_aura_buff' )
 	then
-		local injuredAllies = 0
-		local totalMissingHP = 0
-		for _, npcAlly in pairs( hAllyList ) do
-			if J.IsValidHero( npcAlly )
-				and not npcAlly:IsIllusion()
-				and J.IsInRange( bot, npcAlly, 900 )
-				and not npcAlly:HasModifier( 'modifier_fountain_aura_buff' )
-			then
-				local miss = 1 - npcAlly:GetHealth() / math.max( 1, npcAlly:GetMaxHealth() )
-				if miss >= 0.35 then
-					injuredAllies = injuredAllies + 1
-					totalMissingHP = totalMissingHP + miss
+		local isSoloOrCoreHurt = ( nHP < 0.62 and bot:GetMana() >= nManaCost + 90 and not bot:HasModifier( 'modifier_flask_healing' ) )
+			or ( nHP < 0.45 and bot:GetMana() >= nManaCost )
+		if isSoloOrCoreHurt then
+			local safeWardLoc = J.VectorTowards( bot:GetLocation(), J.GetTeamFountain(), 220 )
+			return BOT_ACTION_DESIRE_HIGH, safeWardLoc, 'W-对线自我续航'
+		end
+		if J.GetPosition( bot ) >= 4 or nMP > 0.55 then
+			local injuredAllies = 0
+			local totalMissingHP = 0
+			for _, npcAlly in pairs( hAllyList ) do
+				if J.IsValidHero( npcAlly )
+					and not npcAlly:IsIllusion()
+					and J.IsInRange( bot, npcAlly, 900 )
+					and not npcAlly:HasModifier( 'modifier_fountain_aura_buff' )
+				then
+					local miss = 1 - npcAlly:GetHealth() / math.max( 1, npcAlly:GetMaxHealth() )
+					if miss >= 0.35 then
+						injuredAllies = injuredAllies + 1
+						totalMissingHP = totalMissingHP + miss
+					end
 				end
 			end
-		end
-		if totalMissingHP >= 0.70 or ( J.GetPosition( bot ) >= 4 and injuredAllies >= 1 and totalMissingHP >= 0.40 and nMP > 0.45 ) then
-			hCastTarget = J.GetFaceTowardDistanceLocation( bot, 16 )
-			sCastMotive = 'W-队友续航'
-			return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive
+			if totalMissingHP >= 0.70 or ( J.GetPosition( bot ) >= 4 and injuredAllies >= 1 and totalMissingHP >= 0.40 and nMP > 0.45 ) then
+				local safeWardLoc = J.VectorTowards( bot:GetLocation(), J.GetTeamFountain(), 200 )
+				return BOT_ACTION_DESIRE_HIGH, safeWardLoc, 'W-队友续航'
+			end
 		end
 	end
 

@@ -372,15 +372,29 @@ export function WhichLaneToPush(_bot: Unit, _lane: Lane): Lane {
         if (botTier >= 3) botLaneScore *= 4.0;
     }
 
-    if (midTier < topTier && midTier < botTier) {
-        midLaneScore *= 0.5;
-        if (!jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Mid)) midLaneScore *= 0.5;
-    } else if (topTier < midTier && topTier < botTier) {
-        topLaneScore *= 0.5;
-        if (!jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Top)) topLaneScore *= 0.5;
-    } else if (botTier < topTier && botTier < midTier) {
-        botLaneScore *= 0.5;
-        if (!jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Bot)) botLaneScore *= 0.5;
+    // Prioritize already-breached High-Ground lanes (T3 dead, Barracks exposed!) once HG gate & I-16 are met,
+    // so a lone remote T2 never drags the whole team off an open 700-HP Barracks!
+    const topRaxExposed = topTier === 3 && GetTower(gameState.enemyTeam, Tower.Top3) === null;
+    const midRaxExposed = midTier === 3 && GetTower(gameState.enemyTeam, Tower.Mid3) === null;
+    const botRaxExposed = botTier === 3 && GetTower(gameState.enemyTeam, Tower.Bot3) === null;
+    const anyRaxExposedForHG = hgEval.allowed && aliveEnemyT2 <= 1 && (topRaxExposed || midRaxExposed || botRaxExposed);
+    if (anyRaxExposedForHG) {
+        if (topRaxExposed) topLaneScore *= 0.42;
+        if (midRaxExposed) midLaneScore *= 0.42;
+        if (botRaxExposed) botLaneScore *= 0.42;
+    }
+
+    if (!anyRaxExposedForHG) {
+        if (midTier < topTier && midTier < botTier) {
+            midLaneScore *= 0.5;
+            if (!jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Mid)) midLaneScore *= 0.5;
+        } else if (topTier < midTier && topTier < botTier) {
+            topLaneScore *= 0.5;
+            if (!jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Top)) topLaneScore *= 0.5;
+        } else if (botTier < topTier && botTier < midTier) {
+            botLaneScore *= 0.5;
+            if (!jmz.Utils.IsAnyBarracksOnLaneAlive(false, Lane.Bot)) botLaneScore *= 0.5;
+        }
     }
 
     // Pull toward lanes where allies already are
