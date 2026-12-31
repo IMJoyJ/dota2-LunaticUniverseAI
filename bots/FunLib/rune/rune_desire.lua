@@ -7,6 +7,43 @@ local RuneWisdom = require(GetScriptDirectory()..'/FunLib/rune/rune_wisdom')
 
 local M = {}
 
+local function HasPriorityGroundDropNear(bot)
+	local drops = GetDroppedItemList and GetDroppedItemList() or nil
+	if drops == nil then return false end
+	for _, drop in pairs(drops) do
+		if drop ~= nil and drop.item ~= nil and drop.location ~= nil then
+			local n = drop.item:GetName()
+			if (n == 'item_aegis' or n == 'item_rapier' or n == 'item_refresher_shard'
+			or n == 'item_cheese' or n == 'item_aghanims_shard_roshan'
+			or n == 'item_roshans_banner' or n == 'item_bottle')
+			and GetUnitToLocationDistance(bot, drop.location) <= 2800 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function SetNativeItemMode(bot, enabled)
+	local fn = bot._setNativeItemMode
+	if fn == nil and J.Role ~= nil and J.Role._nativeItemToggles ~= nil then
+		fn = J.Role._nativeItemToggles[bot:GetPlayerID()]
+	end
+	if fn ~= nil then
+		fn(enabled == true)
+		bot._nativeItemModeActive = (enabled == true)
+		return true
+	end
+	return false
+end
+
+local function ClearNativeRuneHandoff(bot)
+	if bot._nativeRuneHandoff ~= nil or bot._nativeItemModeActive then
+		bot._nativeRuneHandoff = nil
+		SetNativeItemMode(bot, false)
+	end
+end
+
 --------------------------------------------------------------------
 -- GetDesire  (reference structure, with local additions)
 --------------------------------------------------------------------
@@ -18,6 +55,36 @@ function M.GetDesire(bot, state, deps)
 	local wisdomMod = (deps and deps.wisdom) or RuneWisdom
 
 	selection.InitRune(bot)
+
+	-- Maintain or cleanly terminate temporary native C++ CDOTA_BotMode_Item rune handoff
+	-- (bypasses server.dll Action_PickUpRune NULL m_hPowerupRune_1 bug on 0:00 river bounties & dual water runes).
+	if bot._nativeRuneHandoff ~= nil then
+		local h = bot._nativeRuneHandoff
+		local nowH = DotaTime()
+		local rStat = GetRuneStatus(h.rune)
+		local rDist = GetUnitToLocationDistance(bot, GetRuneSpawnLocation(h.rune))
+		local safeToContinue = bot:IsAlive()
+			and nowH >= 0 and nowH < h.untilTime
+			and rStat == RUNE_STATUS_AVAILABLE
+			and rDist <= 420
+			and not HasPriorityGroundDropNear(bot)
+			and strategy.GetTormentorLockLevel() == "none"
+			and not strategy.IsRoshanCommitted()
+			and not strategy.IsAssignedDefender(bot)
+			and not (bot:WasRecentlyDamagedByAnyHero(1.5) and J.GetHP(bot) < 0.45)
+		if safeToContinue then
+			SetNativeItemMode(bot, true)
+			state.activeSubMode = "none"
+			return BOT_MODE_DESIRE_NONE
+		end
+		local timedOutStillAvail = (nowH >= h.untilTime and rStat == RUNE_STATUS_AVAILABLE)
+		ClearNativeRuneHandoff(bot)
+		if timedOutStillAvail then
+			rules.MarkRuneUnpickable(h.rune)
+		end
+	elseif bot._nativeItemModeActive then
+		SetNativeItemMode(bot, false)
+	end
 
 	local bBottle = bot:FindItemSlot('item_bottle') >= 0
 	local botHP = J.GetHP(bot)
@@ -302,8 +369,21 @@ function M.GetDesire(bot, state, deps)
 
 			-- Opening 0:00 Bounty Runes: race to click immediately on tick 1 without yielding when right on top (<=600u),
 			-- AND keep marching toward a fogged opening bounty (RUNE_STATUS_UNKNOWN) during 0:00..0:45 instead of abandoning it!
+			-- For 0:00 river bounties (RUNE_POWERUP_1/2), Valve's Action_PickUpRune reads NULL m_hPowerupRune_1 (+0x1d00):
+			-- once within <=360u of an AVAILABLE opening river bounty, briefly hand off to native C++ CDOTA_BotMode_Item
+			-- (which scans CDOTA_Item_Rune directly via 0x2b90500) and restore Lua mode_item_generic immediately after pickup!
 			if isOpeningBounty and rune.status == RUNE_STATUS_AVAILABLE then
 				if rune.distance > 600 and selection.IsEnemyPickRune(bot, state, rune.location) then return BOT_MODE_DESIRE_NONE end
+				if (rune.location == RUNE_POWERUP_1 or rune.location == RUNE_POWERUP_2)
+				and DotaTime() >= 0 and DotaTime() <= 55
+				and rune.distance <= 360
+				and not HasPriorityGroundDropNear(bot) then
+					if SetNativeItemMode(bot, true) then
+						bot._nativeRuneHandoff = { rune = rune.location, untilTime = DotaTime() + 2.5 }
+						state.activeSubMode = "none"
+						return BOT_MODE_DESIRE_NONE
+					end
+				end
 				if rune.distance <= 2800 then
 					resDesire = selection.GetScaledDesire(bot, 0.95, rune.distance, 3400)
 				end
@@ -338,6 +418,9 @@ function M.GetDesire(bot, state, deps)
 						end
 					elseif postLaning and rune.distance <= 2600 then
 						resDesire = selection.GetScaledDesire(bot, 0.84, rune.distance, 3400)
+					elseif isOwnBounty and botPos >= 4 and rune.distance <= 3200 then
+						-- Own-jungle 4:00/8:00+ team bounty beats routine laning/ward/stack so supports never leave +200g sitting for minutes!
+						resDesire = Clamp(RemapValClamped(rune.distance, 0, 3200, 0.88, 0.855), 0.855, 0.88)
 					elseif isOwnBounty and (isSupportOrPos3 or rune.distance <= 2600) then
 						resDesire = Clamp(RemapValClamped(rune.distance, 0, 5000, 0.84, 0.72), 0.70, 0.84)
 					elseif bBottle or (botPos >= 4 and not selection.IsThereAllyWithBottle(bot, vRuneLocation, 1600)) then
@@ -354,16 +437,24 @@ function M.GetDesire(bot, state, deps)
 					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 5000)
 						or rune.distance <= nProximityRadius * 1.8)
 					then
-						resDesire = isOwnBounty
-							and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.83, 0.72), 0.70, 0.83)
-							or selection.GetScaledDesire(bot, 0.78, rune.distance, nProximityRadius * 2.0)
+						if isOwnBounty and botPos >= 4 and rune.distance <= 3200 then
+							resDesire = Clamp(RemapValClamped(rune.distance, 0, 3200, 0.875, 0.85), 0.85, 0.875)
+						else
+							resDesire = isOwnBounty
+								and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.83, 0.72), 0.70, 0.83)
+								or selection.GetScaledDesire(bot, 0.78, rune.distance, nProximityRadius * 2.0)
+						end
 					elseif DotaTime() >= 240
 					and ((isOwnBounty and botPos >= 4 and rune.distance <= 5000)
 						or rune.distance <= 2000)
 					then
-						resDesire = isOwnBounty
-							and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.81, 0.71), 0.70, 0.81)
-							or selection.GetScaledDesire(bot, 0.76, rune.distance, 2400)
+						if isOwnBounty and botPos >= 4 and rune.distance <= 3000 then
+							resDesire = Clamp(RemapValClamped(rune.distance, 0, 3000, 0.865, 0.845), 0.845, 0.865)
+						else
+							resDesire = isOwnBounty
+								and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.81, 0.71), 0.70, 0.81)
+								or selection.GetScaledDesire(bot, 0.76, rune.distance, 2400)
+						end
 					end
 				elseif not enemyBountyBlocked and not isCarryPostLane
 					and rune.status == RUNE_STATUS_MISSING
@@ -372,9 +463,13 @@ function M.GetDesire(bot, state, deps)
 					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 5000)
 						or rune.distance <= nProximityRadius * 1.6)
 				then
-					resDesire = isOwnBounty
-						and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.82, 0.71), 0.70, 0.82)
-						or selection.GetScaledDesire(bot, 0.76, rune.distance, nProximityRadius * 2.2)
+					if isOwnBounty and botPos >= 4 and rune.distance <= 3200 then
+						resDesire = Clamp(RemapValClamped(rune.distance, 0, 3200, 0.865, 0.845), 0.845, 0.865)
+					else
+						resDesire = isOwnBounty
+							and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.82, 0.71), 0.70, 0.82)
+							or selection.GetScaledDesire(bot, 0.76, rune.distance, nProximityRadius * 2.2)
+					end
 				end
 			else
 				-- Power rune / water rune

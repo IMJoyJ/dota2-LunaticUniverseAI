@@ -527,7 +527,7 @@ function M.Register( X, state )
 				if nLostHealth > nUseTangoLostHealth then
 					return BOT_ACTION_DESIRE_HIGH, nearTree, sCastType, '近处的树'
 				end
-				if nLostHealth > nUseTangoLostHealth * 0.38
+				if nLostHealth > nUseTangoLostHealth * 0.68
 					and bot:WasRecentlyDamagedByAnyHero( 2.0 )
 					and ( bot:GetActiveMode() == BOT_MODE_ATTACK
 						 or ( bot:GetActiveMode() == BOT_MODE_RETREAT

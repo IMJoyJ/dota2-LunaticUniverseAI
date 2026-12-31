@@ -223,6 +223,9 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 	if J.GetPosition(bot) >= 4
 	then
 		if currentTime > 30 and currentTime < 8 * 60 and not bot.hasBuyClarity
+			and J.GetMP(bot) < 0.45
+			and bot:GetManaRegen() < 5.5
+			and not J.HasItem(bot, 'item_arcane_boots')
 			and botCourierValue == 0
 			and botStashValue == 0
 			and Item.GetItemCharges(bot, 'item_clarity') <= 0
@@ -248,27 +251,40 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 		end
 	end
 
-	-- Disciplined laning courier sustain (Pos 2 <=5, Pos 1/3 <=4, Pos 4/5 <=3;
-	-- supports and offlaners facing heavy ranged poke MUST be able to ship Tangos & Salves
-	-- instead of sitting at 30% HP behind tower for 5 minutes after exhausting a 1-2 buy cap!):
+	-- ============================================================================
+	-- LOCKED DESIGN CONTRACT — EARLY-GAME CONSUMABLE SUSTAIN (DO NOT PING-PONG!)
+	-- Historical note: This policy previously oscillated between "zero/minimal buys"
+	-- (laners stuck at 30% HP behind tower) and "unbounded buys" (bleeding ~1.6k NW
+	-- vs bots that don't consume Tangos). The parameters below are LOCKED as the
+	-- balanced equilibrium — do NOT remove sustain caps OR zero out courier sustain
+	-- in future iterations without an explicit user redesign request:
+	--   1. Support Clarity requires MP < 45% (no unconditional 0:31 full-mana buy).
+	--   2. Bottle Mid skips Salve/Tango when charged, >=40% HP, or <=25s before an
+	--      even-minute river rune refill.
+	--   3. Balanced caps & cooldowns: Pos 2 <=4 (55s), Pos 1/3 <=3 (65s), Pos 4/5 <=2 (85s).
+	-- ============================================================================
 	local myPosSus = J.GetPosition(bot) or 3
-	local sustainCap = (myPosSus == 2) and 5 or ((myPosSus <= 3) and 4 or 3)
-	local sustainCD = (myPosSus == 2) and 45 or ((myPosSus <= 3) and 55 or 70)
+	local sustainCap = (myPosSus == 2) and 4 or ((myPosSus <= 3) and 3 or 2)
+	local sustainCD = (myPosSus == 2) and 55 or ((myPosSus <= 3) and 65 or 85)
 	if currentTime > 30 and currentTime < 10 * 60
 	and J.IsInLaningPhase()
 	and botLevel <= 8
 	and (bot._laneSustainBuys or 0) < sustainCap
 	and currentTime >= (bot._lastSustainBuyTime or -999) + sustainCD
 	then
-		local hasChargedBottle = J.HasItem(bot, 'item_bottle') and (Item.GetItemCharges(bot, 'item_bottle') or 0) > 0
-		local hasSustainItem = hasChargedBottle
+		local curHpSus = J.GetHP(bot)
+		local hasBottleSus = J.HasItem(bot, 'item_bottle')
+		local bottleChargesSus = hasBottleSus and (Item.GetItemCharges(bot, 'item_bottle') or 0) or 0
+		local secMod120 = currentTime % 120
+		local nearRiverRuneRefill = hasBottleSus and currentTime >= 90 and (secMod120 >= 95 or secMod120 <= 8)
+		local bottleCoversSustain = hasBottleSus and (bottleChargesSus > 0 or nearRiverRuneRefill or curHpSus >= 0.40)
+		local hasSustainItem = bottleCoversSustain
 			or J.HasItem(bot, 'item_tranquil_boots')
 			or J.HasItem(bot, 'item_ring_of_health')
 			or J.HasItem(bot, 'item_lifesteal')
 			or J.HasItem(bot, 'item_mask_of_madness')
-		local salveHpThresh = (myPosSus == 2) and 0.62 or ((myPosSus == 1) and 0.54 or ((myPosSus == 3) and 0.48 or 0.40))
-		local tangoHpThresh = (myPosSus <= 3) and 0.64 or 0.56
-		local curHpSus = J.GetHP(bot)
+		local salveHpThresh = (myPosSus == 2) and 0.58 or ((myPosSus == 1) and 0.50 or ((myPosSus == 3) and 0.44 or 0.36))
+		local tangoHpThresh = (myPosSus <= 3) and 0.58 or 0.48
 		local outOfTangoUrgent = (myPosSus <= 3) and (curHpSus < salveHpThresh)
 		if not hasSustainItem
 		and bot:IsAlive()

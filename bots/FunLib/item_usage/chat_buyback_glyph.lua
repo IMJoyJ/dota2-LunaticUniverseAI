@@ -49,6 +49,7 @@ function M.Register( X, state )
 		{ key = 'vlad',    patterns = { 'vladmir', 'vlads', '祭品', '吸血光环', 'владимир', 'ヴラドミア' } },
 		{ key = 'crimson', patterns = { 'crimson', '赤红甲', 'кримсон', 'クリムゾン' } },
 		{ key = 'assault', patterns = { 'assault', 'cuirass', '强袭', 'кирасу', 'アサルト' } },
+		{ key = 'shiva',   patterns = { 'shiva', '希瓦', '冰甲', 'шиву', 'шива', 'シヴァ' } },
 	}
 
 	local function ParseTeamAuraChatClaim(tChat)
@@ -92,6 +93,7 @@ function M.Register( X, state )
 			item_vladmir          = { key = 'vlad',    loc = 'aura_vlad' },
 			item_crimson_guard    = { key = 'crimson', loc = 'aura_crimson' },
 			item_assault          = { key = 'assault', loc = 'aura_assault' },
+			item_shivas_guard     = { key = 'shiva',   loc = 'aura_shiva' },
 		}
 		local claims = _G.__TEAM_AURA_CHAT_CLAIMS or {}
 		local planned = {}

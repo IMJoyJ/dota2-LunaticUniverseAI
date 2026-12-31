@@ -135,6 +135,21 @@ Areas where parameters were adjusted multiple times across v1–v47 (MUST audit 
 - If `m_hAttackTarget` dies, becomes magic-immune/invulnerable, or fails `0x2bbd9e0`, C++ jumps to `0x2cdd6ee` and dereferences `[m_pBladeFury + 0x498]` (NULL) inside `FindBestAoELocation` (`server.dll+0x2c99f05`), crashing the server process immediately.
 - **Permanent Mitigation**: `mode_attack_generic.lua` yields `BOT_MODE_DESIRE_NONE` whenever Juggernaut has `modifier_juggernaut_blade_fury`, while `mode_roam_generic.lua` (`modeID ~= 2`) takes over responsive Blade Fury chase. Never remove this guard unless Valve fixes `0x2cdd73a`.
 
+### Engine Pitfall #25: `0:00` Opening River Bounty `Action_PickUpRune` NULL `m_hPowerupRune_1` (`server.dll+0x2c03250`)
+- At `0:00`, `SpawnBountyRunes` (`0x201c619..0x201d5ab`) populates `m_hBountyRune_1..4` (`+0x1d08..+0x1d14`) and leaves `m_hPowerupRune_1` (`+0x1d00`) = `0xffffffff`.
+- Lua `Action_PickUpRune(0/1)` calls `GetPowerupRune` (`0x1f90530`) which reads only `+0x1d00` -> NULL -> silent no-op, whereas native C++ `CDOTA_BotMode_Item::Think` (`0x2bd0eea`) scans `CDOTA_Item_Rune` ground entities via RTTI and invokes `IssueOrder_PickUpRune` (`0x2b90500`) directly.
+- **Permanent Mitigation**: `bots/mode_item_generic.lua` exposes `bot._setNativeItemMode(useNative)` toggling `GetDesire`/`OnStart`/`OnEnd`/`Think` between `nil` and our Lua handlers (`CallLuaModeFunc` @ `0x2c1ab40` looks up all 4 dynamically every tick). `rune_desire.lua` / `rune_think.lua` hand off briefly (`<= 2.5s`, only when no priority ground drops like Aegis/Rapier/Bottle are nearby) and immediately restore Lua `mode_item_generic` once collected/left/timed out.
+
+### Locked Contract — Early-Game Consumable Sustain (`consumables_and_special.lua`)
+- **DO NOT PING-PONG**: Early-game courier sustain previously oscillated between near-zero buys (laners stuck at 30% HP behind tower) and unbounded buys (bleeding ~1.6k NW vs bots that fail tree checks). Locked equilibrium:
+  - Support `0:30` Clarity requires `MP < 45%` and `manaRegen < 5.5` (no unconditional full-mana buy).
+  - Bottle Mid skips Salve/Tango when charged, `>= 40%` HP, or within `25s` of an even-minute river rune spawn.
+  - Balanced caps & cooldowns: `Pos 2 <= 4 (55s)`, `Pos 1/3 <= 3 (65s)`, `Pos 4/5 <= 2 (85s)`, and premature Tango eat threshold raised from `0.38` -> `0.68`.
+
+### Team-Unique Aura Dedup & Line-Wall Hazard Avoidance
+- **Team-Unique Auras**: `item_shivas_guard` joins `mekansm/greaves`, `vladmir`, `pipe`, `crimson_guard`, and `assault` across static dedup (`aba_counter_items.lua`), cross-VM runtime + team-chat dedup (`shop_execution.lua` / `chat_buyback_glyph.lua`), and localization.
+- **Wall of Replica Avoidance**: `J.IsSuspiciousIllusion` never poisons cache while target is unseen in fog and flags public-scoreboard player/unit hero mismatches (`GetSelectedHeroName(pid) ~= unitName`, excluding Morphling/Rubick). `hazard_avoidance.lua` detects Wall windup + fresh wall slow + replica spawn coordinates (2-point axis reconstruction), prefers same-side perpendicular sidesteps without crossing the wall, and routes chases around wall endpoints via `Strategy.GetWallBypassLocation`.
+
 ### Architecture Backlog — Alchemist Aghanim's Scepter Gifting Role Matrix
 - **Context**: `CI.PickAlchemistScepterRecipient` (`bots/FunLib/aba_counter_items.lua`) currently excludes `pos_1/2` Chen (where Scepter turns Hand of God into a channeled spell that cripples right-click carry DPS) and prioritizes `pos_3/4/5` Chen (team-wide channeled BKB).
 - **Future Work (Alchemist Iteration)**: Perform a full 128-hero role-aware audit for Alchemist Scepter gifting (`HIGH_VALUE_AGHS_HEROES` + role-harmful exclusion table) so role-swapped carries/supports never receive a Scepter that actively disrupts their role mechanics, while prioritizing game-changing role-specific Scepters and 4200g/5800g refunds cleanly.

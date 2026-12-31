@@ -183,6 +183,7 @@ local Localization = {
         aura_vlad = "Vladmir's",
         aura_crimson = "Crimson Guard",
         aura_assault = "Assault Cuirass",
+        aura_shiva = "Shiva's Guard",
     },
     zh = {
         welcome_msgs = {
@@ -368,6 +369,7 @@ local Localization = {
         aura_vlad = "祭品",
         aura_crimson = "赤红甲",
         aura_assault = "强袭",
+        aura_shiva = "希瓦",
     },
     ru = {
         welcome_msgs = {
@@ -572,6 +574,7 @@ local Localization = {
         aura_vlad = "Владимир",
         aura_crimson = "Кримсон",
         aura_assault = "Кирасу",
+        aura_shiva = "Шиву",
     },
     ja = {
         welcome_msgs = {
@@ -750,6 +753,7 @@ local Localization = {
         aura_vlad = "ヴラドミア",
         aura_crimson = "クリムゾンガード",
         aura_assault = "アサルトキュイラス",
+        aura_shiva = "シヴァズガード",
     },
 }
 

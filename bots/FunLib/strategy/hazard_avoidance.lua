@@ -11,11 +11,14 @@ local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local M = {}
 
 function M.Init(S, State, common)
-	local hazards = {} -- [key] = { ox, oy, dx, dy, length, halfWidth, expiresAt, castStartedAt, castConfirmAt, caster, piercesMagicImmune }
+	local hazards = {} -- [key] = { ox, oy, dx, dy, length, halfWidth, expiresAt, castStartedAt, castConfirmAt, caster, piercesMagicImmune, isWall }
 	local circleHazards = {} -- [key] = { cx, cy, radius, expiresAt, caster, piercesMagicImmune }
 	local lastScanAt = -999
 	local lastLineCasterLoc = nil
 	local lastLineCasterScep = false
+	local lastWallCasterLoc = nil
+	local wallContacts = {} -- { { x = ..., y = ..., t = ... }, ... }
+	local seenWallReplicas = {} -- [unit] = firstSeenTime
 
 	local CHANNELED_CIRCLE_SPELLS = {
 		['witch_doctor_death_ward'] = { radius = 840, piercesMI = true, duration = 6.5 },
@@ -69,11 +72,39 @@ function M.Init(S, State, common)
 		return false, nil
 	end
 
-	local function RegisterLineHazard(key, origin, dx, dy, length, halfWidth, duration, caster, piercesMI, isWindup)
+	local function IsWallOfReplicaCast(enemy)
+		if enemy == nil or enemy:IsNull() or not enemy:IsAlive() or not enemy:CanBeSeen() then return false, nil end
+		if not (enemy:IsCastingAbility() or enemy:IsUsingAbility()) then return false, nil end
+		local ab = enemy.GetCurrentActiveAbility and enemy:GetCurrentActiveAbility() or nil
+		if ab ~= nil and not ab:IsNull() and ab:GetName() == 'dark_seer_wall_of_replica' then
+			return true, ab
+		end
+		return false, nil
+	end
+
+	local function RegisterWallContact(x, y, now)
+		if x == nil or y == nil then return end
+		for i = #wallContacts, 1, -1 do
+			if now - wallContacts[i].t > 30.0 then
+				table.remove(wallContacts, i)
+			end
+		end
+		for _, pt in ipairs(wallContacts) do
+			local dx, dy = pt.x - x, pt.y - y
+			if (dx * dx + dy * dy) < 3600 then
+				pt.t = now
+				return
+			end
+		end
+		wallContacts[#wallContacts + 1] = { x = x, y = y, t = now }
+	end
+
+	function S.RegisterLineHazard(key, origin, dx, dy, length, halfWidth, duration, caster, piercesMI, isWindup, isWall)
 		local len = math.sqrt(dx * dx + dy * dy)
 		if len < 0.001 then return end
 		dx, dy = dx / len, dy / len
 		local now = DotaTime()
+		local confirmDelay = isWall and 0.28 or 0.45
 		hazards[key] = {
 			ox = origin.x, oy = origin.y,
 			dx = dx, dy = dy,
@@ -81,9 +112,10 @@ function M.Init(S, State, common)
 			halfWidth = halfWidth,
 			expiresAt = now + duration,
 			castStartedAt = isWindup and now or nil,
-			castConfirmAt = isWindup and (now + 0.45) or nil,
+			castConfirmAt = isWindup and (now + confirmDelay) or nil,
 			caster = caster,
 			piercesMagicImmune = (piercesMI == true),
+			isWall = (isWall == true),
 		}
 	end
 
@@ -124,38 +156,77 @@ function M.Init(S, State, common)
 			end
 		end
 
-		-- 2. Detect Jakiro Macropyre windup AND channeled circular AoE killzones (Death Ward / Freezing Field / etc.)
+		-- 2. Detect Jakiro Macropyre windup, Dark Seer Wall of Replica windup/replicas, AND channeled circular AoE killzones
 		local enemyHeroes = GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}
+		local allyHeroes = GetUnitList(UNIT_LIST_ALLIED_HEROES) or {}
 		local jakiroUnit = nil
 		local wdCaster = nil
 		for _, e in ipairs(enemyHeroes) do
-			if e ~= nil and not e:IsNull() and e:IsHero() and e:IsAlive() and e:CanBeSeen() and not J.IsSuspiciousIllusion(e) then
+			if e ~= nil and not e:IsNull() and e:IsHero() and e:IsAlive() and e:CanBeSeen() then
 				local uName = e:GetUnitName() or ''
-				local pid = (e.GetPlayerID and e:GetPlayerID()) or 0
-				if uName == 'npc_dota_hero_jakiro' then
-					jakiroUnit = e
-					lastLineCasterLoc = e:GetLocation()
-					lastLineCasterScep = (e.HasScepter and e:HasScepter()) == true
-				end
-				local castingMacro, _ = IsMacropyreCast(e)
-				if castingMacro then
-					local loc = e:GetLocation()
-					local rad = math.rad((e.GetFacing and e:GetFacing()) or 0)
-					local hasScep = (e.HasScepter and e:HasScepter()) == true
-					local length = hasScep and 1850 or 1450
-					local duration = hasScep and 15.5 or 10.5
-					RegisterLineHazard('macro_' .. tostring(pid), loc, math.cos(rad), math.sin(rad), length, 340, duration, e, hasScep, true)
-				end
-				-- Channeled circular AoE ultimates & invulnerable shard wards
-				if e:HasModifier('modifier_witch_doctor_voodoo_switcheroo') then
-					RegisterCircleHazard('c_sw_' .. tostring(pid), e:GetLocation(), 700, 1.2, nil, true)
-				elseif e:IsChanneling() or e:IsCastingAbility() then
-					local ab = e.GetCurrentActiveAbility and e:GetCurrentActiveAbility() or nil
-					local abName = (ab ~= nil and not ab:IsNull()) and ab:GetName() or nil
-					local spec = abName and CHANNELED_CIRCLE_SPELLS[abName] or nil
-					if spec ~= nil then
-						if abName == 'witch_doctor_death_ward' then wdCaster = e end
-						RegisterCircleHazard('c_ch_' .. tostring(pid), e:GetLocation(), spec.radius, spec.duration, e, spec.piercesMI)
+				local pid = (e.GetPlayerID and e:GetPlayerID()) or -1
+				-- Wall of Replica illusions spawn directly on top of the wall: capture first-seen coordinates!
+				local isWallReplica = e:HasModifier('modifier_darkseer_wallofreplica_illusion')
+					or (pid >= 0 and GetSelectedHeroName ~= nil and GetSelectedHeroName(pid) == 'npc_dota_hero_dark_seer' and uName ~= 'npc_dota_hero_dark_seer')
+				if isWallReplica then
+					if seenWallReplicas[e] == nil then
+						seenWallReplicas[e] = now
+						local rLoc = e:GetLocation()
+						if rLoc ~= nil then RegisterWallContact(rLoc.x, rLoc.y, now) end
+					end
+				elseif not J.IsSuspiciousIllusion(e) then
+					if uName == 'npc_dota_hero_jakiro' then
+						jakiroUnit = e
+						lastLineCasterLoc = e:GetLocation()
+						lastLineCasterScep = (e.HasScepter and e:HasScepter()) == true
+					elseif uName == 'npc_dota_hero_dark_seer' then
+						lastWallCasterLoc = e:GetLocation()
+					end
+					local castingMacro, _ = IsMacropyreCast(e)
+					if castingMacro then
+						local loc = e:GetLocation()
+						local rad = math.rad((e.GetFacing and e:GetFacing()) or 0)
+						local hasScep = (e.HasScepter and e:HasScepter()) == true
+						local length = hasScep and 1850 or 1450
+						local duration = hasScep and 15.5 or 10.5
+						S.RegisterLineHazard('macro_' .. tostring(pid), loc, math.cos(rad), math.sin(rad), length, 340, duration, e, hasScep, true, false)
+					end
+					local castingWall, _ = IsWallOfReplicaCast(e)
+					if castingWall then
+						local loc = e:GetLocation()
+						local rad = math.rad((e.GetFacing and e:GetFacing()) or 0)
+						local fx, fy = math.cos(rad), math.sin(rad)
+						-- Wall center lies along Dark Seer's facing ray (prefer allied cluster center in front <=1350u; else 650u ahead)
+						local sumX, sumY, cnt = 0, 0, 0
+						for _, al in ipairs(allyHeroes) do
+							if al ~= nil and not al:IsNull() and al:IsAlive() then
+								local alLoc = al:GetLocation()
+								if alLoc ~= nil then
+									local vx, vy = alLoc.x - loc.x, alLoc.y - loc.y
+									local vd = math.sqrt(vx * vx + vy * vy)
+									if vd >= 50 and vd <= 1350 and (vx * fx + vy * fy) / vd >= 0.25 then
+										sumX, sumY, cnt = sumX + alLoc.x, sumY + alLoc.y, cnt + 1
+									end
+								end
+							end
+						end
+						local cx = (cnt > 0) and (sumX / cnt) or (loc.x + fx * 650)
+						local cy = (cnt > 0) and (sumY / cnt) or (loc.y + fy * 650)
+						local wx, wy = -fy, fx
+						local wallOrigin = Vector(cx - wx * 700, cy - wy * 700, loc.z)
+						S.RegisterLineHazard('wall_ds_' .. tostring(pid), wallOrigin, wx, wy, 1400, 220, 30.0, e, true, true, true)
+					end
+					-- Channeled circular AoE ultimates & invulnerable shard wards
+					if e:HasModifier('modifier_witch_doctor_voodoo_switcheroo') then
+						RegisterCircleHazard('c_sw_' .. tostring(pid), e:GetLocation(), 700, 1.2, nil, true)
+					elseif e:IsChanneling() or e:IsCastingAbility() then
+						local ab = e.GetCurrentActiveAbility and e:GetCurrentActiveAbility() or nil
+						local abName = (ab ~= nil and not ab:IsNull()) and ab:GetName() or nil
+						local spec = abName and CHANNELED_CIRCLE_SPELLS[abName] or nil
+						if spec ~= nil then
+							if abName == 'witch_doctor_death_ward' then wdCaster = e end
+							RegisterCircleHazard('c_ch_' .. tostring(pid), e:GetLocation(), spec.radius, spec.duration, e, spec.piercesMI)
+						end
 					end
 				end
 			end
@@ -188,42 +259,109 @@ function M.Init(S, State, common)
 			end
 		end
 
-		-- 3. Fog-cast fallback: if any allied hero already has modifier_jakiro_macropyre_burn and no active line covers them,
-		--    reconstruct the flame axis from Jakiro's live/last-seen location toward the burning ally!
-		local allyHeroes = GetUnitList(UNIT_LIST_ALLIED_HEROES) or {}
+		-- 3. Fog-cast / contact fallback: Macropyre burn AND Wall of Replica contact/replica 2-point axis reconstruction
+		for u, tSeen in pairs(seenWallReplicas) do
+			if now - tSeen > 45.0 then seenWallReplicas[u] = nil end
+		end
 		for _, al in ipairs(allyHeroes) do
-			if al ~= nil and not al:IsNull() and al:IsAlive() and al:HasModifier('modifier_jakiro_macropyre_burn') then
+			if al ~= nil and not al:IsNull() and al:IsAlive() then
 				local alLoc = al:GetLocation()
-				local covered = false
-				for _, h in pairs(hazards) do
-					local rx, ry = alLoc.x - h.ox, alLoc.y - h.oy
+				if alLoc ~= nil and al:HasModifier('modifier_dark_seer_wall_slow') then
+					local remSlow = J.GetModifierTime and J.GetModifierTime(al, 'modifier_dark_seer_wall_slow') or 0
+					if remSlow == 0 or remSlow >= 0.72 then
+						RegisterWallContact(alLoc.x, alLoc.y, now)
+					end
+				end
+				if alLoc ~= nil and al:HasModifier('modifier_jakiro_macropyre_burn') then
+					local covered = false
+					for _, h in pairs(hazards) do
+						if not h.isWall then
+							local rx, ry = alLoc.x - h.ox, alLoc.y - h.oy
+							local along = rx * h.dx + ry * h.dy
+							local lat = math.abs(rx * (-h.dy) + ry * h.dx)
+							if along >= -150 and along <= h.length + 150 and lat <= h.halfWidth + 80 then
+								covered = true; break
+							end
+						end
+					end
+					if not covered then
+						local orig = nil
+						local hasScep = false
+						if jakiroUnit ~= nil then
+							orig = jakiroUnit:GetLocation()
+							hasScep = (jakiroUnit.HasScepter and jakiroUnit:HasScepter()) == true
+						elseif lastLineCasterLoc ~= nil then
+							orig = lastLineCasterLoc
+							hasScep = lastLineCasterScep
+						else
+							for _, enRec in pairs(State.enemies or {}) do
+								if enRec.lastLoc ~= nil and (enRec.lastLoc.x ~= 0 or enRec.lastLoc.y ~= 0)
+								and enRec.unit ~= nil and not enRec.unit:IsNull() and (enRec.unit:GetUnitName() or '') == 'npc_dota_hero_jakiro' then
+									orig = enRec.lastLoc
+									hasScep = (enRec.unit.HasScepter and enRec.unit:HasScepter()) == true
+									break
+								end
+							end
+						end
+						if orig ~= nil and J.GetDistance(orig, alLoc) >= 40 then
+							S.RegisterLineHazard('macro_fog', orig, alLoc.x - orig.x, alLoc.y - orig.y, hasScep and 1850 or 1450, 340, 6.0, jakiroUnit, hasScep, false, false)
+						end
+					end
+				end
+			end
+		end
+
+		-- 3b. Reconstruct/refine Wall of Replica line geometry from fresh wall contacts / replica spawn locations
+		for i = #wallContacts, 1, -1 do
+			if now - wallContacts[i].t > 30.0 then table.remove(wallContacts, i) end
+		end
+		if #wallContacts >= 2 then
+			local bestP1, bestP2, bestD = nil, nil, 0
+			for i = 1, #wallContacts - 1 do
+				for j = i + 1, #wallContacts do
+					local dx = wallContacts[j].x - wallContacts[i].x
+					local dy = wallContacts[j].y - wallContacts[i].y
+					local d = math.sqrt(dx * dx + dy * dy)
+					if d >= 120 and d <= 1500 and d > bestD then
+						bestD, bestP1, bestP2 = d, wallContacts[i], wallContacts[j]
+					end
+				end
+			end
+			if bestP1 ~= nil and bestP2 ~= nil then
+				local wx, wy = (bestP2.x - bestP1.x) / bestD, (bestP2.y - bestP1.y) / bestD
+				local mx, my = (bestP1.x + bestP2.x) * 0.5, (bestP1.y + bestP2.y) * 0.5
+				local halfLen = math.max(700, bestD * 0.5 + 240)
+				local orig = Vector(mx - wx * halfLen, my - wy * halfLen, 128)
+				local newestT = math.max(bestP1.t, bestP2.t)
+				local remDur = math.max(6.0, 30.0 - (now - newestT))
+				for hk, hh in pairs(hazards) do
+					if hh.isWall and hk ~= 'wall_ds_live' then hazards[hk] = nil end
+				end
+				S.RegisterLineHazard('wall_ds_live', orig, wx, wy, halfLen * 2, 220, remDur, nil, true, false, true)
+			end
+		elseif #wallContacts == 1 then
+			local pt = wallContacts[1]
+			local covered = false
+			for _, h in pairs(hazards) do
+				if h.isWall then
+					local rx, ry = pt.x - h.ox, pt.y - h.oy
 					local along = rx * h.dx + ry * h.dy
 					local lat = math.abs(rx * (-h.dy) + ry * h.dx)
 					if along >= -150 and along <= h.length + 150 and lat <= h.halfWidth + 80 then
 						covered = true; break
 					end
 				end
-				if not covered then
-					local orig = nil
-					local hasScep = false
-					if jakiroUnit ~= nil then
-						orig = jakiroUnit:GetLocation()
-						hasScep = (jakiroUnit.HasScepter and jakiroUnit:HasScepter()) == true
-					elseif lastLineCasterLoc ~= nil then
-						orig = lastLineCasterLoc
-						hasScep = lastLineCasterScep
-					else
-						for _, enRec in pairs(State.enemies or {}) do
-							if enRec.lastLoc ~= nil and (enRec.lastLoc.x ~= 0 or enRec.lastLoc.y ~= 0)
-							and enRec.unit ~= nil and not enRec.unit:IsNull() and (enRec.unit:GetUnitName() or '') == 'npc_dota_hero_jakiro' then
-								orig = enRec.lastLoc
-								hasScep = (enRec.unit.HasScepter and enRec.unit:HasScepter()) == true
-								break
-							end
-						end
-					end
-					if orig ~= nil and J.GetDistance(orig, alLoc) >= 40 then
-						RegisterLineHazard('macro_fog', orig, alLoc.x - orig.x, alLoc.y - orig.y, hasScep and 1850 or 1450, 340, 6.0, jakiroUnit, hasScep, false)
+			end
+			if not covered then
+				local ref = lastWallCasterLoc or J.GetEnemyFountain()
+				if ref ~= nil then
+					local vx, vy = pt.x - ref.x, pt.y - ref.y
+					local vl = math.sqrt(vx * vx + vy * vy)
+					if vl >= 20 then
+						local wx, wy = -vy / vl, vx / vl
+						local orig = Vector(pt.x - wx * 700, pt.y - wy * 700, 128)
+						local remDur = math.max(6.0, 28.0 - (now - pt.t))
+						S.RegisterLineHazard('wall_ds_live', orig, wx, wy, 1400, 220, remDur, nil, true, false, true)
 					end
 				end
 			end
@@ -330,6 +468,10 @@ function M.Init(S, State, common)
 			if passL and not passR then return candL end
 			if passR and not passL then return candR end
 			if passL and passR then
+				-- For replica-spawning walls, ALWAYS prefer stepping off to the SAME side without crossing the wall!
+				if hitH.isWall then
+					return (hitLat >= 0) and candL or candR
+				end
 				return (EvalSideCost(candL, stepL) <= EvalSideCost(candR, stepR)) and candL or candR
 			end
 		elseif isBurning and not isMI then
@@ -511,6 +653,62 @@ function M.Init(S, State, common)
 		return penalty, rallyScale
 	end
 
+	-- Wall-segment chase bypass (prevents melee/ranged heroes from walking straight through a replica-spawning
+	-- wall to chase a healthy enemy on the other side; routes cleanly around the nearer wall endpoint instead!).
+	function S.GetWallBypassLocation(bot, target, moveLoc)
+		if bot == nil or bot:IsNull() or not bot:IsAlive() or moveLoc == nil then return nil end
+		S.UpdateHazards()
+		local hasWall = false
+		for _, h in pairs(hazards) do
+			if h.isWall then hasWall = true; break end
+		end
+		if not hasWall then return nil end
+		if target ~= nil and not target:IsNull() and J.GetHP(target) < 0.18 and GetUnitToUnitDistance(bot, target) <= 420 then
+			return nil
+		end
+		local botLoc = bot:GetLocation()
+		if botLoc == nil then return nil end
+
+		for _, h in pairs(hazards) do
+			if h.isWall then
+				local rx1, ry1 = botLoc.x - h.ox, botLoc.y - h.oy
+				local rx2, ry2 = moveLoc.x - h.ox, moveLoc.y - h.oy
+				local along1, lat1 = rx1 * h.dx + ry1 * h.dy, rx1 * (-h.dy) + ry1 * h.dx
+				local along2, lat2 = rx2 * h.dx + ry2 * h.dy, rx2 * (-h.dy) + ry2 * h.dx
+				local crosses = false
+				if (lat1 * lat2 <= 0) and math.abs(lat1 - lat2) > 1 then
+					local t = lat1 / (lat1 - lat2)
+					local alongCross = along1 + t * (along2 - along1)
+					if alongCross >= -160 and alongCross <= h.length + 160 then
+						crosses = true
+					end
+				elseif along2 >= -140 and along2 <= h.length + 140 and math.abs(lat2) < h.halfWidth then
+					crosses = true
+				end
+				if crosses then
+					local side = (lat1 >= 0) and 1 or -1
+					local px, py = -h.dy, h.dx
+					local safeLat = h.halfWidth + 100
+					local endA = Vector(h.ox - h.dx * 240 + px * side * safeLat, h.oy - h.dy * 240 + py * side * safeLat, botLoc.z)
+					local endB = Vector(h.ox + h.dx * (h.length + 240) + px * side * safeLat, h.oy + h.dy * (h.length + 240) + py * side * safeLat, botLoc.z)
+					local dA = J.GetDistance(botLoc, endA) + J.GetDistance(endA, moveLoc)
+					local dB = J.GetDistance(botLoc, endB) + J.GetDistance(endB, moveLoc)
+					local cand1, cand2 = (dA <= dB) and endA or endB, (dA <= dB) and endB or endA
+					if IsLocationPassable(cand1) and J.GetDistance(botLoc, cand1) <= 1050 then
+						return cand1
+					elseif IsLocationPassable(cand2) and J.GetDistance(botLoc, cand2) <= 1050 then
+						return cand2
+					end
+					-- Hold safely on our current side of the wall instead of crossing through it!
+					local holdAlong = Clamp(along1, -120, h.length + 120)
+					local holdLoc = Vector(h.ox + h.dx * holdAlong + px * side * safeLat, h.oy + h.dy * holdAlong + py * side * safeLat, botLoc.z)
+					return IsLocationPassable(holdLoc) and holdLoc or botLoc
+				end
+			end
+		end
+		return nil
+	end
+
 	-- Reset helper for isolated unit tests
 	function S.ResetHazardsForTest()
 		hazards = {}
@@ -518,6 +716,9 @@ function M.Init(S, State, common)
 		lastScanAt = -999
 		lastLineCasterLoc = nil
 		lastLineCasterScep = false
+		lastWallCasterLoc = nil
+		wallContacts = {}
+		seenWallReplicas = {}
 	end
 end
 

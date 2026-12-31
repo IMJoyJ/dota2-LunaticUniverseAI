@@ -986,6 +986,8 @@ function M.Think(bot, state)
 				end
 			end
 		end
+		local wallBypass = Strategy.GetWallBypassLocation and Strategy.GetWallBypassLocation(bot, target, moveLoc) or nil
+		if wallBypass ~= nil then bot:Action_MoveToLocation(wallBypass); return end
 		bot:Action_MoveToLocation(moveLoc)
 	end
 end

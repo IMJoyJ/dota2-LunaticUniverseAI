@@ -323,7 +323,8 @@ function J.IsSuspiciousIllusion( npcTarget )
 		return npcTarget.is_suspicious_illusion
 	end
 	if not npcTarget:CanBeSeen() then
-		npcTarget.is_suspicious_illusion = false
+		-- Never cache false while target is unseen in fog; an illusion first checked
+		-- out of vision would otherwise stay poisoned as a real hero permanently!
 		return false
 	end
 
@@ -380,14 +381,19 @@ function J.IsSuspiciousIllusion( npcTarget )
 			npcTarget.is_suspicious_illusion = true
 			return true
 		end
-		--[[
-		if GetSelectedHeroName( tID ) ~= "npc_dota_hero_morphling"
-			and GetSelectedHeroName( tID ) ~= npcTarget:GetUnitName()
-		then
-			npcTarget.is_suspicious_illusion = true
-			return true
+
+		-- Public scoreboard check (zero fog cheating): Wall of Replica / Reflection / Disruption
+		-- spawns an enemy hero unit under the caster's PlayerID whose unit name is our ally's hero.
+		if tID ~= nil and tID >= 0 and GetSelectedHeroName ~= nil then
+			local selName = GetSelectedHeroName( tID )
+			if selName ~= nil and selName ~= ''
+			and selName ~= 'npc_dota_hero_morphling'
+			and selName ~= 'npc_dota_hero_rubick'
+			and selName ~= npcTarget:GetUnitName() then
+				npcTarget.is_suspicious_illusion = true
+				return true
+			end
 		end
-		--]]
 	end
 
 	npcTarget.is_suspicious_illusion = false

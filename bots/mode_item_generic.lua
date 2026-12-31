@@ -395,3 +395,33 @@ function Think()
 		bot:Action_PickUpItem(targetDrop.item)
 	end
 end
+
+-- Dynamic runtime fallback to native C++ CDOTA_BotMode_Item (server.dll @ 0x2bd0c80 / 0x2b90500):
+-- CallLuaModeFunc (0x2c1ab40) looks up GetDesire/Think/OnStart/OnEnd in this script scope every tick.
+-- Setting all 4 to nil lets native C++ CDOTA_BotMode_Item directly pick up CDOTA_Item_Rune ground entities
+-- when Valve's legacy m_hPowerupRune_1 (+0x1d00) handle is NULL (0:00 river bounties / 2:00-4:00 water runes),
+-- then immediately restores our Lua mode for Aegis/Rapier/Bottle handoff!
+local _LuaGetDesire = GetDesire
+local _LuaOnStart = OnStart
+local _LuaOnEnd = OnEnd
+local _LuaThink = Think
+
+local function SetNativeItemMode(useNative)
+	if useNative then
+		GetDesire = nil
+		OnStart = nil
+		OnEnd = nil
+		Think = nil
+	else
+		GetDesire = _LuaGetDesire
+		OnStart = _LuaOnStart
+		OnEnd = _LuaOnEnd
+		Think = _LuaThink
+	end
+end
+
+bot._setNativeItemMode = SetNativeItemMode
+if J.Role ~= nil then
+	J.Role._nativeItemToggles = J.Role._nativeItemToggles or {}
+	J.Role._nativeItemToggles[bot:GetPlayerID()] = SetNativeItemMode
+end

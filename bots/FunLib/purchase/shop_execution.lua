@@ -339,8 +339,9 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 		item_guardian_greaves = { key = 'mek',     members = { 'item_mekansm', 'item_guardian_greaves' }, fallbacks = { 'item_solar_crest', 'item_force_staff', 'item_glimmer_cape' } },
 		item_vladmir          = { key = 'vlad',    members = { 'item_vladmir' },                          fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_lotus_orb' } },
 		item_pipe             = { key = 'pipe',    members = { 'item_pipe' },                             fallbacks = { 'item_glimmer_cape', 'item_lotus_orb', 'item_force_staff' } },
-		item_crimson_guard    = { key = 'crimson', members = { 'item_crimson_guard' },                    fallbacks = { 'item_lotus_orb', 'item_shivas_guard' } },
+		item_crimson_guard    = { key = 'crimson', members = { 'item_crimson_guard' },                    fallbacks = { 'item_lotus_orb', 'item_glimmer_cape' } },
 		item_assault          = { key = 'assault', members = { 'item_assault' },                          fallbacks = {} },
+		item_shivas_guard     = { key = 'shiva',   members = { 'item_shivas_guard' },                     fallbacks = { 'item_lotus_orb', 'item_sheepstick' } },
 	}
 	local function IsUniqueTeamAuraOwnedByAlly(itemName)
 		local fam = UNIQUE_AURA_FAMILIES[itemName]

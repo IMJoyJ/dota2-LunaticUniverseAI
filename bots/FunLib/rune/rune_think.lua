@@ -206,18 +206,33 @@ function M.Think(bot, state, deps)
 			end
 
 			-- Track arrival & pickup attempt timeout: if Action_PickUpRune silently fails (NULL legacy handle
-			-- in server.dll for 0:00 river bounties, dual water runes, or stacked jungle bounties), blacklist
-			-- this rune for the team until the next spawn cycle instead of freezing IDLE!
+			-- in server.dll for 0:00 river bounties, dual water runes, or stacked jungle bounties), first hand off
+			-- briefly to native C++ CDOTA_BotMode_Item (which picks CDOTA_Item_Rune directly via 0x2b90500), and only
+			-- blacklist for the spawn cycle if even native pickup times out!
 			if liveDist <= 220 then
 				if bot._runeTryRune ~= rune.location or bot._runeTryStart == nil or (now - (bot._runeTryLast or 0)) > 4.0 then
 					bot._runeTryRune = rune.location
 					bot._runeTryStart = now
 				end
 				bot._runeTryLast = now
+				local tryElapsed = now - bot._runeTryStart
+				local cycleTag = tostring(rune.location) .. '_' .. tostring(math.floor(now / 120))
+				if tryElapsed >= 0.55 and bot._nativeRuneTriedCycle ~= cycleTag
+				and bot:GetCurrentActionType() ~= BOT_ACTION_TYPE_PICK_UP_RUNE then
+					local toggleFn = bot._setNativeItemMode
+						or (J.Role ~= nil and J.Role._nativeItemToggles ~= nil and J.Role._nativeItemToggles[bot:GetPlayerID()])
+					if toggleFn ~= nil then
+						bot._nativeRuneTriedCycle = cycleTag
+						toggleFn(true)
+						bot._nativeItemModeActive = true
+						bot._nativeRuneHandoff = { rune = rune.location, untilTime = now + 2.2 }
+						return
+					end
+				end
 				local isOpeningRiver = rules.IsOpeningBountyWindow(rune.location)
 					and (rune.location == RUNE_POWERUP_1 or rune.location == RUNE_POWERUP_2)
 				local failTimeout = isOpeningRiver and 3.0 or 2.6
-				if now - bot._runeTryStart >= failTimeout then
+				if tryElapsed >= failTimeout then
 					rules.MarkRuneUnpickable(rune.location)
 					bot._runeTryRune = nil
 					bot._runeTryStart = nil
