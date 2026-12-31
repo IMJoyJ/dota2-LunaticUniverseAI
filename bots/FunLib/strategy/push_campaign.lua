@@ -492,14 +492,27 @@ function M.Init(S, State, common)
 			return MakeIdleCampaign("yield_objective", hgEval, teamPower)
 		end
 
-		-- Always abort push campaign if our own High Ground / Ancient is under attack
+		-- Always abort push campaign if our own High Ground / Ancient is under hero attack, OR exposed Ancient is
+		-- actively chewed by creeps with 0 home defenders (or <45% critical HP); NEVER lock out pushing once 1 ally guards base!
+		local t4a, t4b = GetTower(myTeam, TOWER_BASE_1), GetTower(myTeam, TOWER_BASE_2)
+		local bareAnc = ourAncient ~= nil and (t4a == nil or not t4a:IsAlive()) and (t4b == nil or not t4b:IsAlive())
+		local creepsOnBareAnc = 0
+		if bareAnc then
+			for _, cr in pairs(GetUnitList(UNIT_LIST_ENEMY_CREEPS) or {}) do
+				if J.IsValid(cr) and GetUnitToUnitDistance(ourAncient, cr) <= 1350 then creepsOnBareAnc = creepsOnBareAnc + 1 end
+			end
+		end
+		local bareAncHit = bareAnc and creepsOnBareAnc >= 3
+		local exposedAncDanger = bareAncHit and (CountAliveAlliesNearLoc(ourAncient:GetLocation(), 2400) == 0 or J.GetHP(ourAncient) < 0.45)
+		local finishingEnemyAnc = enemyAncObj ~= nil and J.GetHP(enemyAncObj) < 0.45 and CountAliveAlliesNearLoc(enemyAncObj:GetLocation(), 2400) >= 3
 		if J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
-		or (ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2000) >= 1) then
+		or (ourAncient ~= nil and J.Utils.CountEnemyHeroesNear(ourAncient:GetLocation(), 2000) >= 1)
+		or (exposedAncDanger and not finishingEnemyAnc) then
 			if State.pushCampaign ~= nil and (State.pushCampaign.targetTier or 0) <= 2 then
 				State.lastOuterPushEndedAt = now
 			end
 			State.pushCampaign = nil
-			return MakeIdleCampaign("abort_defend_base", hgEval, teamPower)
+			return MakeIdleCampaign(exposedAncDanger and "abort_defend_ancient_creeps" or "abort_defend_base", hgEval, teamPower)
 		end
 
 		-- 1. Check existing committed campaign (with LOWER hysteresis exit threshold!)
@@ -813,6 +826,7 @@ function M.Init(S, State, common)
 			or (aliveEnemies == 3 and stagedAllies >= 4 and stagedLead > 2500)
 			or (stagedAllies >= aliveEnemies and stagedLead > 6500)
 			or (stagedAllies >= 4 and now >= (turbo and 12 * 60 or 22 * 60) and stagedLead > 8500)
+			or (stagedAllies >= 3 and now >= (turbo and 15 * 60 or 30 * 60) and stagedLead > 5500)
 
 		local camp = State.pushCampaign
 		if stagedAllies >= aliveAllies or stagedCanClimbAlone then

@@ -43,6 +43,78 @@ function M.Register( X, state )
 
 	end
 
+	local AURA_CHAT_PATTERNS = {
+		{ key = 'mek',     patterns = { 'greaves', 'mekansm', 'mek ', '大鞋', '梅肯', '卫士胫甲', 'гривсы', 'меку', 'ガーディアン', 'メカンズム' } },
+		{ key = 'pipe',    patterns = { 'pipe', '笛子', '洞察烟斗', 'пайп', 'パイプ' } },
+		{ key = 'vlad',    patterns = { 'vladmir', 'vlads', '祭品', '吸血光环', 'владимир', 'ヴラドミア' } },
+		{ key = 'crimson', patterns = { 'crimson', '赤红甲', 'кримсон', 'クリムゾン' } },
+		{ key = 'assault', patterns = { 'assault', 'cuirass', '强袭', 'кирасу', 'アサルト' } },
+	}
+
+	local function ParseTeamAuraChatClaim(tChat)
+		if tChat == nil or not tChat.team_only or tChat.string == nil or tChat.player_id == nil then return end
+		if not J.Role.IsAllyMemberID(tChat.player_id) then return end
+		local low = string.lower(tostring(tChat.string))
+		-- Ignore explicit negation ("不出笛子" / "no pipe" / "don't buy")
+		if string.find(low, '不出', 1, true) or string.find(low, "don't", 1, true) or string.find(low, 'no ', 1, true) then
+			return
+		end
+		_G.__TEAM_AURA_CHAT_CLAIMS = _G.__TEAM_AURA_CHAT_CLAIMS or {}
+		for _, entry in ipairs(AURA_CHAT_PATTERNS) do
+			for _, pat in ipairs(entry.patterns) do
+				if string.find(low, pat, 1, true) then
+					if _G.__TEAM_AURA_CHAT_CLAIMS[entry.key] == nil or not IsPlayerBot(tChat.player_id) then
+						_G.__TEAM_AURA_CHAT_CLAIMS[entry.key] = tChat.player_id
+					end
+					break
+				end
+			end
+		end
+	end
+
+	local function MaybeAnnouncePlannedAura()
+		if state._announcedAuraDone or DotaTime() < 8 or DotaTime() > 40 then return end
+		local pos = J.GetPosition(state.bot) or 3
+		if DotaTime() < (8 + pos * 2.5) then return end
+		state._announcedAuraDone = true
+		-- Only announce in team chat when a human ally is present (keeps pure-bot matches quiet)
+		local hasHumanAlly = false
+		for _, pid in ipairs(GetTeamPlayers(GetTeam()) or {}) do
+			if not IsPlayerBot(pid) then hasHumanAlly = true; break end
+		end
+		if not hasHumanAlly then return end
+		local list = state.bot.purchaseListInReverseOrder
+		if type(list) ~= 'table' or #list == 0 then return end
+		local auraKeys = {
+			item_guardian_greaves = { key = 'mek',     loc = 'aura_mek' },
+			item_mekansm          = { key = 'mek',     loc = 'aura_mek' },
+			item_pipe             = { key = 'pipe',    loc = 'aura_pipe' },
+			item_vladmir          = { key = 'vlad',    loc = 'aura_vlad' },
+			item_crimson_guard    = { key = 'crimson', loc = 'aura_crimson' },
+			item_assault          = { key = 'assault', loc = 'aura_assault' },
+		}
+		local claims = _G.__TEAM_AURA_CHAT_CLAIMS or {}
+		local planned = {}
+		local seen = {}
+		for _, itName in ipairs(list) do
+			local info = auraKeys[itName]
+			if info ~= nil and not seen[info.key] and (claims[info.key] == nil or claims[info.key] == state.bot:GetPlayerID()) then
+				seen[info.key] = true
+				planned[#planned + 1] = Localization.Get(info.loc) or itName
+				_G.__TEAM_AURA_CHAT_CLAIMS = _G.__TEAM_AURA_CHAT_CLAIMS or {}
+				_G.__TEAM_AURA_CHAT_CLAIMS[info.key] = state.bot:GetPlayerID()
+			end
+		end
+		if #planned > 0 then
+			local fmt = Localization.Get('say_plan_aura')
+			if fmt then
+				local sep = Localization.Get('list_sep') or ', '
+				local ok, msg = pcall(string.format, fmt, table.concat(planned, sep))
+				state.bot:ActionImmediate_Chat(ok and msg or fmt, false)
+			end
+		end
+	end
+
 	function X.SetTalkMessage()
 
 		local nBotID = state.bot:GetPlayerID()
@@ -51,17 +123,25 @@ function M.Register( X, state )
 		local nCurrentDeaths = GetHeroDeaths( nBotID )
 		local nRate = GetGameMode() == GAMEMODE_TURBO and 2.0 or 1.0
 
+		-- Install one unified chat callback per bot VM: every bot parses allied aura claims
+		-- (so humans saying "我出笛子 / I'll buy pipe" or bots calling auras dedup cleanly across VMs),
+		-- while only GetReplyMemberID() handles general human banter replies!
+		if not state.bInstallChatCallbackDone and GetGameState() == GAME_STATE_GAME_IN_PROGRESS then
+			state.bInstallChatCallbackDone = true
+			InstallChatCallback( function( tChat )
+				ParseTeamAuraChatClaim( tChat )
+				if nBotID == J.Role.GetReplyMemberID() and state.nReplyHumanCount <= state.nMaxReplyCount then
+					X.SetReplyHumanTime( tChat )
+				end
+			end )
+		end
+
+		MaybeAnnouncePlannedAura()
+
 		--回复玩家的对话
 		if nBotID == J.Role.GetReplyMemberID()
 			and state.nReplyHumanCount <= state.nMaxReplyCount
 		then
-			if not state.bInstallChatCallbackDone and GetGameState() == GAME_STATE_GAME_IN_PROGRESS
-			then
-				state.bInstallChatCallbackDone = true
-				--print(botName)
-				InstallChatCallback( function( tChat ) X.SetReplyHumanTime( tChat ) end )
-			end
-
 			if state.sHumanString ~= nil
 				and state.nReplyHumanTime ~= nil
 				and DotaTime() > state.nReplyHumanTime + state.nTalkDelay

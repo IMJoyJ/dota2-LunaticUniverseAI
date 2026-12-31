@@ -192,12 +192,14 @@ local add = ____native_2Doperators.add
 local ____cache = require(GetScriptDirectory().."/FunLib/defend/cache")
 local BASE_LEASH_OUTBOUND = ____cache.BASE_LEASH_OUTBOUND
 local BASE_THREAT_RADIUS = ____cache.BASE_THREAT_RADIUS
+local ComputeDefendFormationLoc = ____cache.ComputeDefendFormationLoc
 local getDefendState = ____cache.getDefendState
 local GetHighGroundEdgeWaitPoint = ____cache.GetHighGroundEdgeWaitPoint
 local IsBaseThreatActive = ____cache.IsBaseThreatActive
 local IsValidBuildingTarget = ____cache.IsValidBuildingTarget
 local nTeam = ____cache.nTeam
 local SEARCH_RANGE_DEFAULT = ____cache.SEARCH_RANGE_DEFAULT
+local ShouldSpreadBeforeAttacking = ____cache.ShouldSpreadBeforeAttacking
 local ____threat_buildings = require(GetScriptDirectory().."/FunLib/defend/threat_buildings")
 local GetFurthestBuildingOnLane = ____threat_buildings.GetFurthestBuildingOnLane
 local ShouldDefend = ____threat_buildings.ShouldDefend
@@ -210,100 +212,6 @@ else
     ____Customize_Enable_0 = 1
 end
 ____Customize_1.ThinkLess = ____Customize_Enable_0
---- Role-aware geometric anti-clump formation for tower/high-ground defense.
--- Fans defenders across lateral flanks perpendicular to the lane axis so a single AoE stun
--- or line disable never chains 4-5 stacked heroes at once.
-local function ComputeDefendFormationLoc(bot, anchor, ftn, scale)
-    if not anchor or not ftn then
-        return anchor
-    end
-    local dx = ftn.x - anchor.x
-    local dy = ftn.y - anchor.y
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len < 1 then
-        return anchor
-    end
-    local bx = dx / len
-    local by = dy / len
-    local px = -by
-    local py = bx
-    local pos = jmz.GetPosition(bot)
-    local atkRange = bot:GetAttackRange()
-    local pid = bot:GetPlayerID() or 0
-    local side = 0
-    local depth = 140
-    if pos == 3 or atkRange <= 350 then
-        depth = 130
-        side = pos == 3 and 0 or (pid % 2 == 0 and -170 or 170)
-    elseif pos == 1 then
-        side = -420
-        depth = 270
-    elseif pos == 2 then
-        side = 420
-        depth = 310
-    elseif pos == 4 then
-        side = -520
-        depth = 440
-    else
-        side = 520
-        depth = 520
-    end
-    local s = side * scale
-    local d = depth * scale
-    local ancForForm = GetAncient(nTeam)
-    local ancLocForm = ancForForm and not ancForForm:IsNull() and ancForForm:GetLocation() or nil
-    local ancHForm = ancLocForm and GetHeightLevel and GetHeightLevel(ancLocForm) or nil
-    local keepOnHG = ancHForm ~= nil and ancLocForm ~= nil and GetHeightLevel(anchor) >= ancHForm and jmz.GetDistance(anchor, ancLocForm) <= 3250
-    local function isValidSlot(pt)
-        if not IsLocationPassable(pt) then
-            return false
-        end
-        if keepOnHG and ancHForm ~= nil and ancLocForm ~= nil then
-            if GetHeightLevel(pt) < ancHForm or jmz.GetDistance(pt, ancLocForm) > 3250 then
-                return false
-            end
-        end
-        return true
-    end
-    local fullCand = Vector(anchor.x + bx * d + px * s, anchor.y + by * d + py * s, anchor.z)
-    if isValidSlot(fullCand) then
-        return fullCand
-    end
-    local halfCand = Vector(anchor.x + bx * d + px * (s * 0.5), anchor.y + by * d + py * (s * 0.5), anchor.z)
-    if isValidSlot(halfCand) then
-        return halfCand
-    end
-    local tightCand = Vector(anchor.x + bx * d + px * (s * 0.25), anchor.y + by * d + py * (s * 0.25), anchor.z)
-    if isValidSlot(tightCand) then
-        return tightCand
-    end
-    local backCand = Vector(anchor.x + bx * d, anchor.y + by * d, anchor.z)
-    return isValidSlot(backCand) and backCand or anchor
-end
-local function ShouldSpreadBeforeAttacking(bot, focusTarget, formSlot, attackRange)
-    if attackRange <= 350 then
-        return false
-    end
-    local distToSlot = GetUnitToLocationDistance(bot, formSlot)
-    if distToSlot <= 240 then
-        return false
-    end
-    local distToEnemy = GetUnitToUnitDistance(bot, focusTarget)
-    if distToEnemy <= math.max(420, attackRange * 0.72) then
-        return false
-    end
-    local nearAllies = jmz.GetAlliesNearLoc(
-        bot:GetLocation(),
-        300
-    ) or ({})
-    local otherAllies = 0
-    for ____, al in ipairs(nearAllies) do
-        if al ~= bot and jmz.IsValidHero(al) and not al:IsIllusion() then
-            otherAllies = otherAllies + 1
-        end
-    end
-    return otherAllies >= 2
-end
 --- Prevent outside-base defenders returning to a threatened T3 High Ground from walking straight
 -- through >=2 sieging enemies standing at the ramp outside (e.g. Bot -> Mid T3 walking directly
 -- into a 5-man Mid siege!). Reroutes safely through the enemy-free sidelane HG gate / Fountain side.
@@ -569,6 +477,25 @@ function ____exports.DefendThink(bot, lane)
         if jmz.IsValidHero(ancFocus) and jmz.IsInRange(bot, ancFocus, nSearchRange) then
             jmz.SetCombatTarget(bot, ancFocus)
             bot:Action_AttackUnit(ancFocus, true)
+            return
+        end
+        local closestAncCreep = nil
+        local closestAncCreepDist = 2300
+        for ____, cr in ipairs(GetUnitList(UnitType.EnemyCreeps) or ({})) do
+            if jmz.IsValid(cr) and jmz.CanBeAttacked(cr) then
+                local dCrAnc = GetUnitToLocationDistance(cr, ancientLoc)
+                if dCrAnc < closestAncCreepDist then
+                    closestAncCreepDist = dCrAnc
+                    closestAncCreep = cr
+                end
+            end
+        end
+        if closestAncCreep ~= nil then
+            if closestAncCreepDist <= 850 and GetUnitToUnitDistance(bot, closestAncCreep) > bot:GetAttackRange() + 350 then
+                bot:Action_MoveToLocation(closestAncCreep:GetLocation())
+            else
+                bot:Action_AttackUnit(closestAncCreep, true)
+            end
             return
         end
         local attackMoveLoc = add(

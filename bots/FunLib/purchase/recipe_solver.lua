@@ -502,8 +502,8 @@ function M.StillNeeds(bot, state, itemName)
 		if M.CountOwnedEverywhere(bot, 'item_boots') >= 1 then
 			return false
 		end
-		-- If upgraded boots are already owned anywhere (hero/stash/courier), ONLY item_travel_boots legitimately needs a fresh item_boots!
-		if M.HasUpgradedBoots(bot) and currentTarget ~= 'item_travel_boots' then
+		-- If upgraded boots are already owned anywhere (hero/stash/courier), ONLY travel_boots / travel_boots_2 legitimately need a fresh item_boots!
+		if M.HasUpgradedBoots(bot) and currentTarget ~= 'item_travel_boots' and currentTarget ~= 'item_travel_boots_2' then
 			return false
 		end
 	end

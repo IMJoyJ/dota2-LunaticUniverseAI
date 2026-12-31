@@ -222,4 +222,98 @@ function ____exports.updateDefendUnitStateCache()
     }
     return defendUnitStateCache
 end
+--- Role-aware geometric anti-clump formation for tower/high-ground defense.
+-- Fans defenders across lateral flanks perpendicular to the lane axis so a single AoE stun
+-- or line disable never chains 4-5 stacked heroes at once.
+function ____exports.ComputeDefendFormationLoc(bot, anchor, ftn, scale)
+    if not anchor or not ftn then
+        return anchor
+    end
+    local dx = ftn.x - anchor.x
+    local dy = ftn.y - anchor.y
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 1 then
+        return anchor
+    end
+    local bx = dx / len
+    local by = dy / len
+    local px = -by
+    local py = bx
+    local pos = jmz.GetPosition(bot)
+    local atkRange = bot:GetAttackRange()
+    local pid = bot:GetPlayerID() or 0
+    local side = 0
+    local depth = 140
+    if pos == 3 or atkRange <= 350 then
+        depth = 130
+        side = pos == 3 and 0 or (pid % 2 == 0 and -170 or 170)
+    elseif pos == 1 then
+        side = -420
+        depth = 270
+    elseif pos == 2 then
+        side = 420
+        depth = 310
+    elseif pos == 4 then
+        side = -520
+        depth = 440
+    else
+        side = 520
+        depth = 520
+    end
+    local s = side * scale
+    local d = depth * scale
+    local ancForForm = GetAncient(____exports.nTeam)
+    local ancLocForm = ancForForm and not ancForForm:IsNull() and ancForForm:GetLocation() or nil
+    local ancHForm = ancLocForm and GetHeightLevel and GetHeightLevel(ancLocForm) or nil
+    local keepOnHG = ancHForm ~= nil and ancLocForm ~= nil and GetHeightLevel(anchor) >= ancHForm and jmz.GetDistance(anchor, ancLocForm) <= 3250
+    local function isValidSlot(pt)
+        if not IsLocationPassable(pt) then
+            return false
+        end
+        if keepOnHG and ancHForm ~= nil and ancLocForm ~= nil then
+            if GetHeightLevel(pt) < ancHForm or jmz.GetDistance(pt, ancLocForm) > 3250 then
+                return false
+            end
+        end
+        return true
+    end
+    local fullCand = Vector(anchor.x + bx * d + px * s, anchor.y + by * d + py * s, anchor.z)
+    if isValidSlot(fullCand) then
+        return fullCand
+    end
+    local halfCand = Vector(anchor.x + bx * d + px * (s * 0.5), anchor.y + by * d + py * (s * 0.5), anchor.z)
+    if isValidSlot(halfCand) then
+        return halfCand
+    end
+    local tightCand = Vector(anchor.x + bx * d + px * (s * 0.25), anchor.y + by * d + py * (s * 0.25), anchor.z)
+    if isValidSlot(tightCand) then
+        return tightCand
+    end
+    local backCand = Vector(anchor.x + bx * d, anchor.y + by * d, anchor.z)
+    return isValidSlot(backCand) and backCand or anchor
+end
+function ____exports.ShouldSpreadBeforeAttacking(bot, focusTarget, formSlot, attackRange)
+    if attackRange <= 350 then
+        return false
+    end
+    local distToSlot = GetUnitToLocationDistance(bot, formSlot)
+    if distToSlot <= 240 then
+        return false
+    end
+    local distToEnemy = GetUnitToUnitDistance(bot, focusTarget)
+    if distToEnemy <= math.max(420, attackRange * 0.72) then
+        return false
+    end
+    local nearAllies = jmz.GetAlliesNearLoc(
+        bot:GetLocation(),
+        300
+    ) or ({})
+    local otherAllies = 0
+    for ____, al in ipairs(nearAllies) do
+        if al ~= bot and jmz.IsValidHero(al) and not al:IsIllusion() then
+            otherAllies = otherAllies + 1
+        end
+    end
+    return otherAllies >= 2
+end
 return ____exports

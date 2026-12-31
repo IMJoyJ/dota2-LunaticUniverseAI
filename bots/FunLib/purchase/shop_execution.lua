@@ -1,6 +1,7 @@
 local Item = require( GetScriptDirectory()..'/FunLib/aba_item' )
 local Role = require( GetScriptDirectory()..'/FunLib/aba_role' )
 local Utils = require( GetScriptDirectory()..'/FunLib/utils' )
+local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 
 local GAMEMODE_ARDM_ID = GAMEMODE_ARDM or 20
 local STOCK_LIMITED_ITEMS = {
@@ -327,27 +328,86 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 	}
 	local function IsObsoleteLateTarget(name)
 		if name == nil or not tObsoleteLateTargets[name] then return false end
+		if name == 'item_bottle' and state.botName == 'npc_dota_hero_wisp' then return false end
 		if (name == 'item_branches' or name == 'item_double_branches') and currentTime > 5 * 60 then return true end
 		return currentTime > 18 * 60 and ((state.botWorth or 0) >= 6500 or solver.GetTotalOccupiedSlots(bot) >= 6)
 	end
 
-	-- Unlock any active target that is already obsolete late-game (e.g. post-reload/pos-swap magic_wand at 40m with 9/9 slots!)
+	-- Cross-VM runtime + team-chat unique team aura deduplication (each bot runs in its own isolated Lua VM!)
+	local UNIQUE_AURA_FAMILIES = {
+		item_mekansm          = { key = 'mek',     members = { 'item_mekansm', 'item_guardian_greaves' }, fallbacks = { 'item_solar_crest', 'item_force_staff', 'item_glimmer_cape' } },
+		item_guardian_greaves = { key = 'mek',     members = { 'item_mekansm', 'item_guardian_greaves' }, fallbacks = { 'item_solar_crest', 'item_force_staff', 'item_glimmer_cape' } },
+		item_vladmir          = { key = 'vlad',    members = { 'item_vladmir' },                          fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_lotus_orb' } },
+		item_pipe             = { key = 'pipe',    members = { 'item_pipe' },                             fallbacks = { 'item_glimmer_cape', 'item_lotus_orb', 'item_force_staff' } },
+		item_crimson_guard    = { key = 'crimson', members = { 'item_crimson_guard' },                    fallbacks = { 'item_lotus_orb', 'item_shivas_guard' } },
+		item_assault          = { key = 'assault', members = { 'item_assault' },                          fallbacks = {} },
+	}
+	local function IsUniqueTeamAuraOwnedByAlly(itemName)
+		local fam = UNIQUE_AURA_FAMILIES[itemName]
+		if fam == nil then return false, nil end
+		for _, mName in ipairs(fam.members) do
+			if solver.IsItemOwnedEverywhere(bot, mName) then return false, nil end
+		end
+		local chatClaims = _G.__TEAM_AURA_CHAT_CLAIMS
+		if chatClaims ~= nil and chatClaims[fam.key] ~= nil and chatClaims[fam.key] ~= bot:GetPlayerID() then
+			return true, fam.fallbacks
+		end
+		for i = 1, 5 do
+			local ally = GetTeamMember(i)
+			if ally ~= nil and not ally:IsNull() and ally ~= bot then
+				for slot = 0, 8 do
+					local it = ally:GetItemInSlot(slot)
+					if it ~= nil then
+						local iname = it:GetName()
+						for _, mName in ipairs(fam.members) do
+							if iname == mName then
+								return true, fam.fallbacks
+							end
+						end
+					end
+				end
+			end
+		end
+		return false, nil
+	end
+	local function PickUnownedAuraFallback(fallbacks)
+		if fallbacks == nil or J.GetPosition(bot) < 4 then return nil end
+		for _, fb in ipairs(fallbacks) do
+			if not solver.IsItemOwnedEverywhere(bot, fb) then
+				local inList = false
+				for _, q in ipairs(bot.purchaseListInReverseOrder) do
+					if q == fb then inList = true; break end
+				end
+				if not inList then return fb end
+			end
+		end
+		return nil
+	end
+
+	-- Unlock any active target that is already obsolete late-game OR already completed by a teammate (cross-VM unique aura!)
 	if bot.currBuyingItemInPurchaseList ~= nil
-		and IsObsoleteLateTarget(bot.currBuyingItemInPurchaseList)
 		and not solver.IsItemOwnedEverywhere(bot, bot.currBuyingItemInPurchaseList)
 	then
-		solver.ResetCurrentTarget(bot, state)
-		bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+		local dupAuraActive, dupFallbacks = IsUniqueTeamAuraOwnedByAlly(bot.currBuyingItemInPurchaseList)
+		if IsObsoleteLateTarget(bot.currBuyingItemInPurchaseList) or dupAuraActive then
+			solver.ResetCurrentTarget(bot, state)
+			bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+			if dupAuraActive then
+				local fb = PickUnownedAuraFallback(dupFallbacks)
+				if fb ~= nil then bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder + 1] = fb end
+			end
+		end
 	end
 
 	if bot.currBuyingItemInPurchaseList == nil
 	and #bot.currBuyingBasicItemList == 0
 	then
-		-- Skip duplicate raw/early boots (including stash/courier!), stale starting consumables past 90s, and obsolete early items late-game
+		-- Skip duplicate raw/early boots (including stash/courier!), stale starting consumables past 90s, obsolete early items, and ally-owned unique team auras
 		local bHasUpgradedBoots = solver.HasUpgradedBoots(bot)
 		local bHasAnyBoots = bHasUpgradedBoots or solver.HasAnyBootsEverywhere(bot)
 		while #bot.purchaseListInReverseOrder > 0 do
 			local nextItem = bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder]
+			local dupAura, dupFallbacks = IsUniqueTeamAuraOwnedByAlly(nextItem)
 			if (tRawBootsOnly[nextItem] and bHasAnyBoots)
 			or (solver.EARLY_UPGRADED_BOOTS_SET[nextItem] and bHasUpgradedBoots)
 			then
@@ -357,6 +417,13 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
 			elseif IsObsoleteLateTarget(nextItem) then
 				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+			elseif dupAura then
+				print("[Purchase] Skipping duplicate team aura "..nextItem.." — teammate already owns it")
+				bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder] = nil
+				local fb = PickUnownedAuraFallback(dupFallbacks)
+				if fb ~= nil then
+					bot.purchaseListInReverseOrder[#bot.purchaseListInReverseOrder + 1] = fb
+				end
 			else
 				break
 			end

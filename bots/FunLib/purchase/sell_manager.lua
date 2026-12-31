@@ -187,11 +187,21 @@ function M.AdjustInventoryBetweenTargets(bot, state, solver, nextTarget)
 	local botWorth = state.botWorth or 0
 
 	-- Pass 1: sell obsolete non-consumable transitional gear not needed by nextTarget
+	local bIsWisp = (state.botName == 'npc_dota_hero_wisp')
+	local bHoldBottleForWisp = false
+	if not bIsWisp and J.GetPosition(bot) == 2 and currentTime < 18 * 60 then
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m:GetUnitName() == 'npc_dota_hero_wisp' and not Item.HasItem(m, 'item_bottle') then
+				bHoldBottleForWisp = true; break
+			end
+		end
+	end
 	for _, itemName in ipairs(BETWEEN_TARGET_TRANSITIONAL) do
 		if freeSlots >= peakNeeded then break end
 		if not nextProt[itemName] then
 			local skipTooEarly = (itemName == 'item_quelling_blade' and currentTime < 12 * 60)
-				or (itemName == 'item_bottle' and (currentTime < 20 * 60 or botWorth < 12000))
+				or (itemName == 'item_bottle' and (bHoldBottleForWisp or (bIsWisp and (currentTime < 35 * 60 or botWorth < 18000)) or (not bIsWisp and (currentTime < 20 * 60 or botWorth < 12000))))
 				or (itemName == 'item_magic_wand' and botWorth < 5500 and freeSlots >= 2)
 			if not skipTooEarly then
 				for _ = 1, 4 do

@@ -3,7 +3,7 @@ declare function GetScriptDirectory(): string;
 
 import * as jmz from "bots/FunLib/jmz_func";
 import * as Strategy from "bots/FunLib/aba_strategy";
-import { BotActionDesire, BotMode, BotModeDesire, Lane, Tower, Unit, Vector } from "bots/ts_libs/dota";
+import { Barracks, BotActionDesire, BotMode, BotModeDesire, Lane, Tower, Unit, Vector } from "bots/ts_libs/dota";
 import { add } from "bots/ts_libs/utils/native-operators";
 import {
     BASE_THREAT_HOLD,
@@ -171,6 +171,61 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team);
     const allowHGPanic = enemiesAtAncient >= 1 || buildingTier >= 4 || defenseEval.decision !== "defend_hg_3man" || defenseEval.assigned;
 
+    // Exposed-Ancient super/mega creep emergency (0 enemy heroes at base, LIVE creeps threatening bare/1-T4 Ancient!)
+    // NEVER trigger on static historical HP alone when 0 creeps are inside our base (prevents permanent 5-man lock!),
+    // but DO detect Mega Creeps entering our base (<=2400u) when T4s are down & >=2 lanes razed (or Ancient <55% HP)
+    // so dedicated home-guard(s) intercept waves BEFORE they melt 3000 HP off a bare Ancient!
+    const t4aEarly = GetTower(nTeam, Tower.Base1);
+    const t4bEarly = GetTower(nTeam, Tower.Base2);
+    const aliveT4Count = (IsValidBuildingTarget(t4aEarly) ? 1 : 0) + (IsValidBuildingTarget(t4bEarly) ? 1 : 0);
+    let ourRazedLanes = 0;
+    const raxPairs: [Barracks, Barracks][] = [
+        [Barracks.TopMelee, Barracks.TopRanged],
+        [Barracks.MidMelee, Barracks.MidRanged],
+        [Barracks.BotMelee, Barracks.BotRanged],
+    ];
+    for (const [mSlot, rSlot] of raxPairs) {
+        if (!IsValidBuildingTarget(GetBarracks(nTeam, mSlot)) && !IsValidBuildingTarget(GetBarracks(nTeam, rSlot))) {
+            ourRazedLanes++;
+        }
+    }
+    let creepsNearAncient = 0;
+    let creepsInsideBase = 0;
+    if (ancient !== null) {
+        for (const u of unitState.enemyCreeps) {
+            if (jmz.IsValid(u)) {
+                const dAnc = GetUnitToUnitDistance(ancient, u);
+                if (dAnc <= 1550) creepsNearAncient++;
+                if (dAnc <= 2450) creepsInsideBase++;
+            }
+        }
+    }
+    const ancientHpNow = ancient !== null ? jmz.GetHP(ancient) : 1;
+    // Track Ancient HP loss directly without calling WasRecentlyDamagedByCreep on a building (C++ warning!)
+    let ancientHitByCreep = false;
+    if (ancient !== null) {
+        const curAncHpAbs = ancient.GetHealth();
+        const prevAncHpAbs = (ancient as any)._prevHpCheck as number | undefined;
+        const nowDef = DotaTime();
+        if (prevAncHpAbs !== undefined && prevAncHpAbs - curAncHpAbs > 10) {
+            (ancient as any)._lastHpDropAt = nowDef;
+        }
+        (ancient as any)._prevHpCheck = curAncHpAbs;
+        const lastDropAt = ((ancient as any)._lastHpDropAt as number | undefined) || -100;
+        ancientHitByCreep = nowDef - lastDropAt <= 4.0 && creepsNearAncient >= 1;
+    }
+    const bareMegaGuardNeeded =
+        ancient !== null &&
+        aliveT4Count === 0 &&
+        creepsInsideBase >= 2 &&
+        (ourRazedLanes >= 2 || ancientHpNow < 0.55);
+    const ancientCreepEmergency =
+        ancient !== null &&
+        enemiesAtAncient === 0 &&
+        (bareMegaGuardNeeded ||
+            (aliveT4Count === 0 && (creepsNearAncient >= 2 || ancientHitByCreep)) ||
+            (aliveT4Count <= 1 && (creepsNearAncient >= 4 || (ancientHitByCreep && ancientHpNow < 0.92))));
+
     // Any enemy hero on our high ground or hitting Ancient/T3/Barracks → MUST DEFEND (respecting 3-man HG split!)
     // Never fire 0.96 HG panic on an outer T1/T2 lane with 0 enemy heroes when the actual siege is on another HG lane!
     const laneCanTakeHGPanic = enemiesAtAncient >= 1 || buildingTier >= 3 || defenseEval.attackerCount >= 1;
@@ -206,10 +261,56 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                 setBaseThreatUntil(DotaTime() + BASE_THREAT_HOLD + 4);
             }
         }
+    } else if (ancientCreepEmergency && ancient !== null && (lane === threatenedLane || (buildingTier >= 4 && lane === Lane.Mid))) {
+        // Scale defenders accurately to Mega Creep threat WITHOUT trapping 3-4 heroes in base forever:
+        // - If >=3 enemies are dead (aliveEnemies <= 2) and Ancient >= 30%, keep ONLY 1 guard at home so 4 heroes end!
+        // - Proactive base-perimeter patrol (1550..2450u) uses 1 guard; active close-range swarm scales to 2-3!
+        const aliveEnemiesDef = jmz.GetNumOfAliveHeroes(true);
+        const needCreepDefenders =
+            aliveEnemiesDef <= 2 && ancientHpNow >= 0.30
+                ? 1
+                : (ancientHpNow < 0.42 && creepsNearAncient >= 4) || creepsNearAncient >= 10
+                  ? 3
+                  : ancientHpNow < 0.60 || creepsNearAncient >= 6
+                    ? 2
+                    : 1;
+        const ancLoc = ancient.GetLocation();
+        const candidates: { pid: number; nearBase: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
+        for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
+            const m = GetTeamMember(i);
+            if (m && !m.IsNull() && m.IsAlive() && !m.IsIllusion()) {
+                const d = GetUnitToLocationDistance(m, ancLoc);
+                const tp = jmz.GetItem2(m, "item_tpscroll");
+                const p = jmz.GetPosition(m);
+                // When clearing heavy Mega Creeps (need >=2), include offlane/core waveclear; for single wave prefer supports!
+                const rolePrio = needCreepDefenders >= 2 ? (p === 3 ? 0 : p >= 4 ? 1 : 2) : p >= 4 ? 0 : p === 3 ? 1 : 2;
+                candidates.push({ pid: m.GetPlayerID(), nearBase: d <= 2600, canTp: d <= 2600 || jmz.CanCastAbility(tp), rolePrio, dist: d });
+            }
+        }
+        candidates.sort((a, b) => {
+            if (a.nearBase !== b.nearBase) return a.nearBase ? -1 : 1;
+            if (a.canTp !== b.canTp) return a.canTp ? -1 : 1;
+            if (a.rolePrio !== b.rolePrio) return a.rolePrio - b.rolePrio;
+            if (a.dist !== b.dist) return a.dist - b.dist;
+            return a.pid - b.pid;
+        });
+        let assignedCreepDef = false;
+        const myPid = bot.GetPlayerID();
+        for (let idx = 0; idx < math.min(needCreepDefenders, candidates.length); idx++) {
+            if (candidates[idx].pid === myPid) {
+                assignedCreepDef = true;
+                break;
+            }
+        }
+        if (assignedCreepDef) {
+            setBaseThreatUntil(DotaTime() + 2.5);
+            panic = { active: true, floor: 0.98, forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(ancLoc, 220) };
+            (bot as any).laneToDefend = lane;
+        }
     }
 
-    // Don't abandon a team push to defend an outer T1/T2 from creeps alone (never blocks HG/Ancient panic!)
-    if (!panic.active && defenseEval.attackerCount === 0) {
+    // Don't abandon a team push to defend an outer T1/T2 from creeps alone (never blocks HG/T4/Ancient defense!)
+    if (!panic.active && buildingTier <= 2 && defenseEval.attackerCount === 0) {
         let teamIsPushing = false;
         for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
             const member = GetTeamMember(i);

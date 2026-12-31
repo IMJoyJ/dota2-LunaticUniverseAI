@@ -176,6 +176,13 @@ local Localization = {
         say_tormentor_call_human_countdown = "We cannot beat Tormentor without %s! Please arrive within %d seconds at %s or we will disband (ping Tormentor again to reset timer)!",
         say_mid_lane_swap = "Mid lane collapsed — moving %s to %s and rotating %s to mid lane to stabilize farm!",
         say_push_disband_respawn = "Enemy cores respawning soon and we're low HP — back off and reset!",
+        say_wisp_ask_bottle = "Laning phase is over — mid, please drop your Bottle for Io so I can refill and heal the team with Tether!",
+        say_plan_aura = "Team aura plan: I'll build %s this game.",
+        aura_mek = "Guardian Greaves",
+        aura_pipe = "Pipe",
+        aura_vlad = "Vladmir's",
+        aura_crimson = "Crimson Guard",
+        aura_assault = "Assault Cuirass",
     },
     zh = {
         welcome_msgs = {
@@ -354,6 +361,13 @@ local Localization = {
         say_tormentor_call_human_countdown = "没有 %s 我们打不过痛苦魔方！请在 %d 秒内来到%s集结点，否则我们将自行解散（再次 Ping 魔方可重置等待时间）！",
         say_mid_lane_swap = "中路对线崩盘，%s 转去%s发育，由 %s 换到中路顶线稳住局势！",
         say_push_disband_respawn = "对方核心快复活了，全员残血别恋战，先撤退补给！",
+        say_wisp_ask_bottle = "对线期结束了，中单可以把魔瓶扔给小精灵，我来控符灌瓶子给全队回血回蓝！",
+        say_plan_aura = "团队装分工：这局我来出%s。",
+        aura_mek = "大鞋",
+        aura_pipe = "笛子",
+        aura_vlad = "祭品",
+        aura_crimson = "赤红甲",
+        aura_assault = "强袭",
     },
     ru = {
         welcome_msgs = {
@@ -551,6 +565,13 @@ local Localization = {
         say_tormentor_call_human_countdown = "Без %s Терзателя не забрать! Подойдите за %d сек к %s, иначе разойдемся (пинганите Терзателя еще раз, чтобы сбросить таймер)!",
         say_mid_lane_swap = "Мид проигран — %s уходит на %s, а %s переходит в мид, чтобы стабилизировать линию!",
         say_push_disband_respawn = "Вражеские коры скоро возродятся, а мы на лоу ХП — отходим на ресет!",
+        say_wisp_ask_bottle = "Лайнинг закончился — мидер, скинь Bottle Виспу, я буду заряжать его и хилить команду через Tether!",
+        say_plan_aura = "По аурам: в этой игре я соберу %s.",
+        aura_mek = "Гривсы",
+        aura_pipe = "Пайп",
+        aura_vlad = "Владимир",
+        aura_crimson = "Кримсон",
+        aura_assault = "Кирасу",
     },
     ja = {
         welcome_msgs = {
@@ -722,6 +743,13 @@ local Localization = {
         say_tormentor_call_human_countdown = "%sがいないとトーメンターを倒せない！%d秒以内に%sへ来てくれないと解散するよ（もう一度トーメンターをピンすると待機時間をリセット）！",
         say_mid_lane_swap = "ミッドが崩れたため、%sは%sへ移動し、%sがミッドに入って立て直すよ！",
         say_push_disband_respawn = "敵コアが間もなく復活する！低HPのまま無理せず一旦引いて回復しよう！",
+        say_wisp_ask_bottle = "レーン戦が終わったよ！ミッドのボトルをイオに渡してくれたら、テザーでチーム全員を回復するよ！",
+        say_plan_aura = "オーラ分担：この試合は私が%sを作るよ。",
+        aura_mek = "ガーディアングリーヴ",
+        aura_pipe = "パイプ",
+        aura_vlad = "ヴラドミア",
+        aura_crimson = "クリムゾンガード",
+        aura_assault = "アサルトキュイラス",
     },
 }
 

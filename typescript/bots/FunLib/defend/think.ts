@@ -7,94 +7,18 @@ import { add } from "bots/ts_libs/utils/native-operators";
 import {
     BASE_LEASH_OUTBOUND,
     BASE_THREAT_RADIUS,
+    ComputeDefendFormationLoc,
     getDefendState,
     GetHighGroundEdgeWaitPoint,
     IsBaseThreatActive,
     IsValidBuildingTarget,
     nTeam,
     SEARCH_RANGE_DEFAULT,
+    ShouldSpreadBeforeAttacking,
 } from "./cache";
 import { GetFurthestBuildingOnLane, ShouldDefend } from "./threat_buildings";
 
 Customize.ThinkLess = Customize.Enable ? Customize.ThinkLess : 1;
-
-/**
- * Role-aware geometric anti-clump formation for tower/high-ground defense.
- * Fans defenders across lateral flanks perpendicular to the lane axis so a single AoE stun
- * or line disable never chains 4-5 stacked heroes at once.
- */
-function ComputeDefendFormationLoc(bot: Unit, anchor: Vector, ftn: Vector, scale: number): Vector {
-    if (!anchor || !ftn) return anchor;
-    const dx = ftn.x - anchor.x;
-    const dy = ftn.y - anchor.y;
-    const len = math.sqrt(dx * dx + dy * dy);
-    if (len < 1) return anchor;
-    const bx = dx / len;
-    const by = dy / len;
-    const px = -by;
-    const py = bx;
-
-    const pos = jmz.GetPosition(bot);
-    const atkRange = bot.GetAttackRange();
-    const pid = bot.GetPlayerID() || 0;
-
-    let side = 0;
-    let depth = 140;
-    if (pos === 3 || atkRange <= 350) {
-        depth = 130;
-        side = pos === 3 ? 0 : pid % 2 === 0 ? -170 : 170;
-    } else if (pos === 1) {
-        side = -420;
-        depth = 270;
-    } else if (pos === 2) {
-        side = 420;
-        depth = 310;
-    } else if (pos === 4) {
-        side = -520;
-        depth = 440;
-    } else {
-        side = 520;
-        depth = 520;
-    }
-
-    const s = side * scale;
-    const d = depth * scale;
-    const ancForForm = GetAncient(nTeam);
-    const ancLocForm = ancForForm && !ancForForm.IsNull() ? ancForForm.GetLocation() : null;
-    const ancHForm = ancLocForm && GetHeightLevel ? GetHeightLevel(ancLocForm) : null;
-    const keepOnHG = ancHForm !== null && ancLocForm !== null && GetHeightLevel(anchor) >= ancHForm && jmz.GetDistance(anchor, ancLocForm) <= 3250;
-    const isValidSlot = (pt: Vector): boolean => {
-        if (!IsLocationPassable(pt)) return false;
-        if (keepOnHG && ancHForm !== null && ancLocForm !== null) {
-            if (GetHeightLevel(pt) < ancHForm || jmz.GetDistance(pt, ancLocForm) > 3250) return false;
-        }
-        return true;
-    };
-    const fullCand = Vector(anchor.x + bx * d + px * s, anchor.y + by * d + py * s, anchor.z);
-    if (isValidSlot(fullCand)) return fullCand;
-    const halfCand = Vector(anchor.x + bx * d + px * (s * 0.5), anchor.y + by * d + py * (s * 0.5), anchor.z);
-    if (isValidSlot(halfCand)) return halfCand;
-    const tightCand = Vector(anchor.x + bx * d + px * (s * 0.25), anchor.y + by * d + py * (s * 0.25), anchor.z);
-    if (isValidSlot(tightCand)) return tightCand;
-    const backCand = Vector(anchor.x + bx * d, anchor.y + by * d, anchor.z);
-    return isValidSlot(backCand) ? backCand : anchor;
-}
-
-function ShouldSpreadBeforeAttacking(bot: Unit, focusTarget: Unit, formSlot: Vector, attackRange: number): boolean {
-    if (attackRange <= 350) return false;
-    const distToSlot = GetUnitToLocationDistance(bot, formSlot);
-    if (distToSlot <= 240) return false;
-    const distToEnemy = GetUnitToUnitDistance(bot, focusTarget);
-    if (distToEnemy <= math.max(420, attackRange * 0.72)) return false;
-    const nearAllies = jmz.GetAlliesNearLoc(bot.GetLocation(), 300) || [];
-    let otherAllies = 0;
-    for (const al of nearAllies) {
-        if (al !== bot && jmz.IsValidHero(al) && !al.IsIllusion()) {
-            otherAllies++;
-        }
-    }
-    return otherAllies >= 2;
-}
 
 /**
  * Prevent outside-base defenders returning to a threatened T3 High Ground from walking straight
@@ -336,6 +260,27 @@ export function DefendThink(bot: Unit, lane: Lane) {
         if (jmz.IsValidHero(ancFocus) && jmz.IsInRange(bot, ancFocus, nSearchRange)) {
             jmz.SetCombatTarget(bot, ancFocus);
             bot.Action_AttackUnit(ancFocus, true);
+            return;
+        }
+
+        // Directly target the enemy creep CLOSEST to our Ancient (instead of AttackMove which stalls 1400u away at T3 ramp!)
+        let closestAncCreep: Unit | null = null;
+        let closestAncCreepDist = 2300;
+        for (const cr of GetUnitList(UnitType.EnemyCreeps) || []) {
+            if (jmz.IsValid(cr) && jmz.CanBeAttacked(cr)) {
+                const dCrAnc = GetUnitToLocationDistance(cr, ancientLoc);
+                if (dCrAnc < closestAncCreepDist) {
+                    closestAncCreepDist = dCrAnc;
+                    closestAncCreep = cr;
+                }
+            }
+        }
+        if (closestAncCreep !== null) {
+            if (closestAncCreepDist <= 850 && GetUnitToUnitDistance(bot, closestAncCreep) > bot.GetAttackRange() + 350) {
+                bot.Action_MoveToLocation(closestAncCreep.GetLocation());
+            } else {
+                bot.Action_AttackUnit(closestAncCreep, true);
+            }
             return;
         }
 

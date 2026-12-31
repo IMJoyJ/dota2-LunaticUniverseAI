@@ -28,6 +28,11 @@ function M.InitBotBuild(bot, state)
 
 	bot.rebuildCount = 0
 	bot.SecretShop = false
+	-- Reset dynamic-adaptation flags on InitBotBuild so dota_bot_reload_scripts re-applies counter/wisp adaptations!
+	bot._counterItemsApplied = nil
+	bot._alchPostRadianceAdapted = nil
+	bot._lsPostPhaseAdapted = nil
+	bot._midGameLiveCounterAdapted = nil
 
 	state.sPurchaseList = RecipeSolver.NormalizePurchaseList(BotBuild['sBuyList'])
 	state.sItemSellList = BotBuild['sSellList']

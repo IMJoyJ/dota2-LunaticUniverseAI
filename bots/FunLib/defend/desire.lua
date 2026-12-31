@@ -30,12 +30,25 @@ local function __TS__ArrayFilter(self, callbackfn, thisArg)
     end
     return result
 end
+
+local function __TS__ArraySort(self, compareFn)
+    if compareFn ~= nil then
+        table.sort(
+            self,
+            function(a, b) return compareFn(nil, a, b) < 0 end
+        )
+    else
+        table.sort(self)
+    end
+    return self
+end
 -- End of Lua Library inline imports
 local ____exports = {}
 local ConsiderPingedDefend, setDefendReason, okLoc, Localization
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local Strategy = require(GetScriptDirectory().."/FunLib/aba_strategy")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
+local Barracks = ____dota.Barracks
 local BotActionDesire = ____dota.BotActionDesire
 local BotMode = ____dota.BotMode
 local BotModeDesire = ____dota.BotModeDesire
@@ -158,6 +171,48 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ) or 0
     local enemiesOnHG = jmz.Utils.CountEnemyHeroesOnHighGround(gameState.team)
     local allowHGPanic = enemiesAtAncient >= 1 or buildingTier >= 4 or defenseEval.decision ~= "defend_hg_3man" or defenseEval.assigned
+    local t4aEarly = GetTower(nTeam, Tower.Base1)
+    local t4bEarly = GetTower(nTeam, Tower.Base2)
+    local aliveT4Count = (IsValidBuildingTarget(t4aEarly) and 1 or 0) + (IsValidBuildingTarget(t4bEarly) and 1 or 0)
+    local ourRazedLanes = 0
+    local raxPairs = {{Barracks.TopMelee, Barracks.TopRanged}, {Barracks.MidMelee, Barracks.MidRanged}, {Barracks.BotMelee, Barracks.BotRanged}}
+    for ____, ____value in ipairs(raxPairs) do
+        local mSlot = ____value[1]
+        local rSlot = ____value[2]
+        if not IsValidBuildingTarget(GetBarracks(nTeam, mSlot)) and not IsValidBuildingTarget(GetBarracks(nTeam, rSlot)) then
+            ourRazedLanes = ourRazedLanes + 1
+        end
+    end
+    local creepsNearAncient = 0
+    local creepsInsideBase = 0
+    if ancient ~= nil then
+        for ____, u in ipairs(unitState.enemyCreeps) do
+            if jmz.IsValid(u) then
+                local dAnc = GetUnitToUnitDistance(ancient, u)
+                if dAnc <= 1550 then
+                    creepsNearAncient = creepsNearAncient + 1
+                end
+                if dAnc <= 2450 then
+                    creepsInsideBase = creepsInsideBase + 1
+                end
+            end
+        end
+    end
+    local ancientHpNow = ancient ~= nil and jmz.GetHP(ancient) or 1
+    local ancientHitByCreep = false
+    if ancient ~= nil then
+        local curAncHpAbs = ancient:GetHealth()
+        local prevAncHpAbs = ancient._prevHpCheck
+        local nowDef = DotaTime()
+        if prevAncHpAbs ~= nil and prevAncHpAbs - curAncHpAbs > 10 then
+            ancient._lastHpDropAt = nowDef
+        end
+        ancient._prevHpCheck = curAncHpAbs
+        local lastDropAt = ancient._lastHpDropAt or -100
+        ancientHitByCreep = nowDef - lastDropAt <= 4 and creepsNearAncient >= 1
+    end
+    local bareMegaGuardNeeded = ancient ~= nil and aliveT4Count == 0 and creepsInsideBase >= 2 and (ourRazedLanes >= 2 or ancientHpNow < 0.55)
+    local ancientCreepEmergency = ancient ~= nil and enemiesAtAncient == 0 and (bareMegaGuardNeeded or aliveT4Count == 0 and (creepsNearAncient >= 2 or ancientHitByCreep) or aliveT4Count <= 1 and (creepsNearAncient >= 4 or ancientHitByCreep and ancientHpNow < 0.92))
     local laneCanTakeHGPanic = enemiesAtAncient >= 1 or buildingTier >= 3 or defenseEval.attackerCount >= 1
     if allowHGPanic and laneCanTakeHGPanic and (enemiesOnHG >= 1 or enemiesAtAncient >= 1 or buildingTier >= 3 and defenseEval.attackerCount >= 1) then
         if lane ~= threatenedLane and not (buildingTier >= 3 and defenseEval.attackerCount >= 1) then
@@ -192,8 +247,72 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                 setBaseThreatUntil(DotaTime() + BASE_THREAT_HOLD + 4)
             end
         end
+    elseif ancientCreepEmergency and ancient ~= nil and (lane == threatenedLane or buildingTier >= 4 and lane == Lane.Mid) then
+        local aliveEnemiesDef = jmz.GetNumOfAliveHeroes(true)
+        local needCreepDefenders = aliveEnemiesDef <= 2 and ancientHpNow >= 0.3 and 1 or ((ancientHpNow < 0.42 and creepsNearAncient >= 4 or creepsNearAncient >= 10) and 3 or ((ancientHpNow < 0.6 or creepsNearAncient >= 6) and 2 or 1))
+        local ancLoc = ancient:GetLocation()
+        local candidates = {}
+        do
+            local i = 1
+            while i <= #GetTeamPlayers(nTeam) do
+                local m = GetTeamMember(i)
+                if m and not m:IsNull() and m:IsAlive() and not m:IsIllusion() then
+                    local d = GetUnitToLocationDistance(m, ancLoc)
+                    local tp = jmz.GetItem2(m, "item_tpscroll")
+                    local p = jmz.GetPosition(m)
+                    local rolePrio = needCreepDefenders >= 2 and (p == 3 and 0 or (p >= 4 and 1 or 2)) or (p >= 4 and 0 or (p == 3 and 1 or 2))
+                    candidates[#candidates + 1] = {
+                        pid = m:GetPlayerID(),
+                        nearBase = d <= 2600,
+                        canTp = d <= 2600 or jmz.CanCastAbility(tp),
+                        rolePrio = rolePrio,
+                        dist = d
+                    }
+                end
+                i = i + 1
+            end
+        end
+        __TS__ArraySort(
+            candidates,
+            function(____, a, b)
+                if a.nearBase ~= b.nearBase then
+                    return a.nearBase and -1 or 1
+                end
+                if a.canTp ~= b.canTp then
+                    return a.canTp and -1 or 1
+                end
+                if a.rolePrio ~= b.rolePrio then
+                    return a.rolePrio - b.rolePrio
+                end
+                if a.dist ~= b.dist then
+                    return a.dist - b.dist
+                end
+                return a.pid - b.pid
+            end
+        )
+        local assignedCreepDef = false
+        local myPid = bot:GetPlayerID()
+        do
+            local idx = 0
+            while idx < math.min(needCreepDefenders, #candidates) do
+                if candidates[idx + 1].pid == myPid then
+                    assignedCreepDef = true
+                    break
+                end
+                idx = idx + 1
+            end
+        end
+        if assignedCreepDef then
+            setBaseThreatUntil(DotaTime() + 2.5)
+            panic = {
+                active = true,
+                floor = 0.98,
+                forceLoc = jmz.AdjustLocationWithOffsetTowardsFountain(ancLoc, 220)
+            }
+            bot.laneToDefend = lane
+        end
     end
-    if not panic.active and defenseEval.attackerCount == 0 then
+    if not panic.active and buildingTier <= 2 and defenseEval.attackerCount == 0 then
         local teamIsPushing = false
         do
             local i = 1
