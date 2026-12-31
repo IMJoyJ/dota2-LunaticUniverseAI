@@ -352,7 +352,9 @@ function M.Init(S, State, common)
 	--   * Mid corridor (|x - y| <= 1350) is neutral. Keep half ownership while partner is alive OR respawning soon (<=30s)!
 	function S.GetCoreHalfSidePreference(bot, loc)
 		if bot == nil or bot:IsNull() or loc == nil then return 0 end
-		local myPos = J.GetPosition(bot)
+		local rawPos = J.GetPosition(bot)
+		local effPos = (S.GetEffectiveMacroRole ~= nil and S.GetEffectiveMacroRole(bot)) or rawPos
+		local myPos = (rawPos == 3 and (effPos == 1 or effPos == 2)) and effPos or rawPos
 		if myPos ~= 1 and myPos ~= 2 then return 0 end
 		local info = S.GetLocationControlInfo(loc)
 		local partnerOwnsHalf = false
@@ -427,9 +429,20 @@ function M.Init(S, State, common)
 		end
 		local cz = S.GetControlZoneState()
 		local botLvl = bot:GetLevel()
-		local botPos = J.GetPosition(bot)
+		local botPos = (S.GetEffectiveMacroRole ~= nil and S.GetEffectiveMacroRole(bot)) or J.GetPosition(bot)
 		local botPid = bot:GetPlayerID()
 		local botHp = J.GetHP(bot)
+		local botAtk = (bot.GetAttackDamage ~= nil and bot:GetAttackDamage()) or 0
+		local hasAncientFarmItem = J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_lifesteal')
+			or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom')
+			or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_manta') or J.HasItem(bot, 'item_radiance')
+			or J.HasItem(bot, 'item_desolator') or J.HasItem(bot, 'item_witch_blade') or J.HasItem(bot, 'item_parasma')
+			or J.HasItem(bot, 'item_dragon_lance') or J.HasItem(bot, 'item_hurricane_pike') or J.HasItem(bot, 'item_armlet')
+			or J.HasItem(bot, 'item_echo_sabre') or J.HasItem(bot, 'item_harpoon') or J.HasItem(bot, 'item_greater_crit')
+			or J.HasItem(bot, 'item_monkey_king_bar') or J.HasItem(bot, 'item_butterfly') or J.HasItem(bot, 'item_skadi')
+		local canClearAncient = hasAncientFarmItem
+			or (botLvl >= 12 and botAtk >= 145)
+			or (botLvl >= 15 and botAtk >= 125 and (bot:GetMaxHealth() or 0) >= 1800)
 		local enAnc = GetAncient(GetOpposingTeam())
 		local enAncLoc = (enAnc ~= nil) and enAnc:GetLocation() or nil
 
@@ -523,14 +536,17 @@ function M.Init(S, State, common)
 								end
 							end
 
-							-- High priority for own-side ancients once Pos 1/2 can clear them (e.g. Lv10+ with farm/lifesteal item or Lv12+)
-							local canFastAncient = (botLvl >= 12) or (botLvl >= 10 and (J.HasItem(bot, 'item_mask_of_madness')
-								or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom')
-								or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_manta') or J.HasItem(bot, 'item_radiance')))
-							if isAncient and canFastAncient and botPos <= 2 and not info.isEnemySide then
-								score = score + 950
-							elseif isAncient and botLvl >= 13 and botPos <= 2 then
-								score = score + 450
+							-- High priority for own-side ancients ONLY when hero can physically clear magic-resistant Ancients!
+							-- Low-DPS spellcaster cores (e.g. role-swapped supports with <145 right-click & no farm item)
+							-- must avoid beating their head on magic-resistant Ancients and sweep normal camps cleanly instead.
+							if isAncient then
+								if canClearAncient and botPos <= 2 and not info.isEnemySide then
+									score = score + 950
+								elseif canClearAncient and botLvl >= 13 and botPos <= 2 then
+									score = score + 450
+								elseif not canClearAncient then
+									score = score - 2200
+								end
 							end
 
 							-- Never pick a camp directly on top of a recently spotted enemy core/cluster

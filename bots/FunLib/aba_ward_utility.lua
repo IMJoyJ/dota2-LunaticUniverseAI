@@ -415,7 +415,7 @@ function X.IsSpotRecentlyPlanted(vLocation, isObs, radius, windowSec)
 	return false
 end
 
-function X.GetAvailabeObserverWardSpots(bot)
+function X.GetAvailabeObserverWardSpots(bot, bPreferOffensive)
 	local availableSpots = {}
 
 	if DotaTime() < 0 then
@@ -430,10 +430,14 @@ function X.GetAvailabeObserverWardSpots(bot)
 		return availableSpots
 	end
 
-	-- Always include 7.42 Golden Highground Cliffs & River-Jungle Entry spots once mid-game vision starts (>=10m / Turbo 6m).
+	-- Always include 7.42 Golden Highground Cliffs & River-Jungle Entry spots once mid-game vision starts
+	-- (>=10m / Turbo 6m, or earlier >=6.5m / Turbo 4m when our lineup has a gank/pickoff tempo core!).
 	-- IMPORTANT: NEVER filter curated ward coordinates with IsLocationPassable() — Dota 2 Bot API returns false
 	-- for BOTH Fog-of-War tiles AND impassable ward eye-pillars (which caused 0 spots for 17+ minutes!).
-	if DotaTime() >= (J.IsModeTurbo() and 6 * 60 or 10 * 60) then
+	local cliffUnlockTime = bPreferOffensive
+		and (J.IsModeTurbo() and 4 * 60 or 6.5 * 60)
+		or (J.IsModeTurbo() and 6 * 60 or 10 * 60)
+	if DotaTime() >= cliffUnlockTime then
 		for _, spot in ipairs(StrategicHighValueSpots) do
 			if not X.IsOtherWardClose(spot.location, 'npc_dota_observer_wards', nVisionRadius * 1.45, true, false)
 			and not X.IsSpotRecentlyPlanted(spot.location, true, 1500, 14.0)
@@ -505,7 +509,9 @@ function X.GetAvailabeObserverWardSpots(bot)
 		end
 	end
 
-	local bAllowMidGameOffensiveWards = DotaTime() >= (J.IsModeTurbo() and 8 * 60 or 12 * 60)
+	local bAllowMidGameOffensiveWards = DotaTime() >= (bPreferOffensive
+		and (J.IsModeTurbo() and 5 * 60 or 7.5 * 60)
+		or (J.IsModeTurbo() and 8 * 60 or 12 * 60))
 	for i = 1, #nTowerList do
 		local towerSlot = nTowerList[i]
 		local t = GetTower(GetOpposingTeam(), towerSlot)

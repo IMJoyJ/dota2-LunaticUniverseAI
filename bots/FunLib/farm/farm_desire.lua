@@ -405,8 +405,6 @@ function M.GetDesireHelper(bot, state, deps)
 			end
 		end
 	end
-	if state.allyKills > state.enemyKills + 20 and nAliveAllyCount >= 4
-	then return BOT_MODE_DESIRE_NONE end
 
 	-- Immediately yield farming when assigned to defend, in a gank squad, or our high ground/Ancient is under attack
 	-- (During manageable-deficit 3-man HG defense, unassigned split-farming carries keep farming unless Ancient is threatened!)
@@ -472,7 +470,7 @@ function M.GetDesireHelper(bot, state, deps)
 	local activeCamp = Strategy.GetActivePushCampaign()
 	local behindMid = Strategy.IsBehindMidGame()
 	local czState = Strategy.GetControlZoneState()
-	local myPos = J.GetPosition(bot)
+	local myPos = (Strategy.GetEffectiveMacroRole ~= nil and Strategy.GetEffectiveMacroRole(bot)) or J.GetPosition(bot)
 	local carriesNeedFarm = Strategy.HasActiveCarryFarmers()
 
 	local bViablePushWindow = (activeCamp ~= nil and activeCamp.active)
@@ -794,16 +792,18 @@ function M.GetDesireHelper(bot, state, deps)
 					local claimedByOtherCore = false
 					for i = 1, 5 do
 						local m = GetTeamMember(i)
-						if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
-						and (not m:IsBot() or J.GetPosition(m) <= 2) then
-							local mDist = GetUnitToLocationDistance(m, laneFront)
-							local mFarmDist = (m.farmLocation ~= nil) and J.GetDistance(m.farmLocation, laneFront) or 99999
-							if mDist <= 1800 or mFarmDist <= 1600 then
-								if myPos > J.GetPosition(m) or mDist + 400 < dist then
-									claimedByOtherCore = true
-									break
+						if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() then
+							local mPos = (Strategy.GetEffectiveMacroRole ~= nil and Strategy.GetEffectiveMacroRole(m)) or J.GetPosition(m)
+							if not m:IsBot() or mPos <= 2 then
+								local mDist = GetUnitToLocationDistance(m, laneFront)
+								local mFarmDist = (m.farmLocation ~= nil) and J.GetDistance(m.farmLocation, laneFront) or 99999
+								if mDist <= 1800 or mFarmDist <= 1600 then
+									if myPos > mPos or mDist + 400 < dist then
+										claimedByOtherCore = true
+										break
+									end
+									laneScore = laneScore - 2200
 								end
-								laneScore = laneScore - 2200
 							end
 						end
 					end
@@ -880,9 +880,6 @@ function M.GetDesireHelper(bot, state, deps)
 				bot.farmLocation = bestLaneFront
 				return Min(RemapValClamped(J.GetHP(bot), 0.2, 0.7, 0.48, 0.82), nFarmCap)
 			end
-			if state.preferedCamp == nil and behindMid and myPos == 3 and carriesNeedFarm then
-				return BOT_MODE_DESIRE_NONE
-			end
 
 			if state.preferedCamp ~= nil then
 				-- Don't farm a camp where an ally is already farming -> repick cleanly via half-court-safe picker!
@@ -935,9 +932,6 @@ function M.GetDesireHelper(bot, state, deps)
 			if state.preferedCamp == nil then
 				state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 1150, 950, 4000)
 			end
-			if state.preferedCamp == nil and #state.hLaneCreepList == 0 then
-				return BOT_MODE_DESIRE_NONE
-			end
 		elseif behindMid and myPos <= 2 then
 			if state.preferedCamp == nil then
 				state.preferedCamp = Strategy.PickBestSafeNeutralCamp(bot, state.availableCamp)
@@ -953,14 +947,14 @@ function M.GetDesireHelper(bot, state, deps)
 			end
 			state.farmState = 0
 		end
-		if myPos <= 2 and not bClampForPush then
+		if myPos <= 3 and not bClampForPush then
 			local hasSust3 = (bot:GetHealthRegen() or 0) >= 14 or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
 				or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard') or J.HasItem(bot, 'item_heart')
 			local canCampNow = hasSust3 or (J.GetHP(bot) >= 0.40 and bot:GetHealth() > 400)
 			if (state.preferedCamp ~= nil and canCampNow) or #state.hLaneCreepList > 0 then
-				return Min(0.74, nFarmCap)
+				return Min(myPos <= 2 and 0.74 or 0.70, nFarmCap)
 			end
-			-- All camps cleared near :45-:59 -> stage toward closest safe own-half lane wave (Invariant I-14/I-15)!
+			-- All camps cleared / unavailable -> stage toward closest safe own-half lane wave (Pos 1-3, never freeze in fountain!)
 			local fbLane, fbLoc, fbScore = nil, nil, -999999
 			for _, ln in ipairs({ LANE_TOP, LANE_MID, LANE_BOT }) do
 				local lf = GetLaneFrontLocation(GetTeam(), ln, 0)
@@ -969,6 +963,7 @@ function M.GetDesireHelper(bot, state, deps)
 				and (Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt(bot, lf))
 				and #J.GetLastSeenEnemiesNearLoc(lf, 1800) == 0 then
 					local scL = -GetUnitToLocationDistance(bot, lf) + (Strategy.GetCoreHalfSidePreference and Strategy.GetCoreHalfSidePreference(bot, lf) or 0)
+					if myPos == 3 and carriesNeedFarm and isLocContestedByHigherPriorityAlly(lf, 2, 1300, 1100) then scL = scL - 3200 end
 					if scL > fbScore then fbScore, fbLane, fbLoc = scL, ln, lf end
 				end
 			end
@@ -976,7 +971,7 @@ function M.GetDesireHelper(bot, state, deps)
 				state.farmTargetKind = "lane_wave"
 				state.targetLane = fbLane
 				bot.farmLocation = fbLoc
-				return Min(0.64, nFarmCap)
+				return Min(myPos <= 2 and 0.64 or 0.60, nFarmCap)
 			end
 		end
 		if J.GetHP(bot) < 0.45 and state.preferedCamp == nil and #state.hLaneCreepList == 0 then

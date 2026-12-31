@@ -105,7 +105,7 @@ function GetDesire()
 	if hardInterrupt then
 		state.farmCommitUntil = -100
 		state.farmCommitFloor = 0
-	elseif J.GetPosition(bot) <= 2 then
+	elseif ((Strategy.GetEffectiveMacroRole ~= nil and Strategy.GetEffectiveMacroRole(bot)) or J.GetPosition(bot)) <= 2 then
 		if res >= 0.55 then
 			state.farmCommitUntil = now + 2.5
 			state.farmCommitFloor = res * 0.75

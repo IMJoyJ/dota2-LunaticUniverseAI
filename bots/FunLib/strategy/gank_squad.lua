@@ -301,7 +301,8 @@ function M.Init(S, State, common)
 		local nowB, turboB = DotaTime(), common.IsTurbo()
 		local inLaneWin = nowB < (turboB and (6 * 60) or (10 * 60))
 		for pid, ally in pairs(State.allies) do
-			if ally.alive and ally.pos == 3 then pos3Alive = true end
+			local effPos = (S.GetEffectiveMacroRole ~= nil and ally.unit ~= nil and not ally.unit:IsNull() and S.GetEffectiveMacroRole(ally.unit)) or ally.pos
+			if ally.alive and effPos == 3 then pos3Alive = true end
 			local manaCur = (ally.unit ~= nil and not ally.unit:IsNull() and (ally.unit:GetMana() or 0)) or 0
 			local dist = (ally.loc ~= nil and targetLoc ~= nil) and J.GetDistance(ally.loc, targetLoc) or 99999
 			local hasManaReady = (planKind == "hunt_hero" and dist > 2200) and (ally.mp >= 0.30 or manaCur >= 240) or (ally.mp >= 0.16 or manaCur >= 140)
@@ -309,24 +310,24 @@ function M.Init(S, State, common)
 			and ally.hp >= 0.55 and hasManaReady
 			and not S.IsAssignedDefender(ally.unit)
 			and not ((planKind == "invade_jungle" or planKind == "space_push") and IsAllyBusyAway(ally, targetLoc))
-			and ally.pos >= 1 then
-				if planKind ~= "space_push" or ally.pos >= 3 then
+			and effPos >= 1 then
+				if planKind ~= "space_push" or effPos >= 3 then
 					local pos1OnCd = (nowB < (State.lastPos1GankEndedAt or -100) + 75.0)
 					local pos2OnCd = (planKind == "invade_jungle") and (nowB < (State.lastPos2GankEndedAt or -100) + 55.0)
 					local severeDeficitP1 = ((State.totalEnemyNW or 0) - (State.totalAllyNW or 0)) >= 5500
 					local pos1CoreReady = ((ally.nw or 0) >= 9800) or (nowB >= (turboB and 15 * 60 or 28 * 60) and (ally.nw or 0) >= 8200) or (severeDeficitP1 and nowB >= (turboB and 11 * 60 or 22 * 60) and (ally.nw or 0) >= 6200)
-					local laneCrossMapBlock = inLaneWin and planKind == "hunt_hero" and ally.pos <= 2 and dist > 2600
-					local allowPos1 = (not laneCrossMapBlock) and ((ally.pos > 2) or (ally.pos == 2 and not pos2OnCd)
-						or (ally.pos == 1 and ((planKind == "counter_gank" and dist <= 3200)
+					local laneCrossMapBlock = inLaneWin and planKind == "hunt_hero" and effPos <= 2 and dist > 2600
+					local allowPos1 = (not laneCrossMapBlock) and ((effPos > 2) or (effPos == 2 and not pos2OnCd)
+						or (effPos == 1 and ((planKind == "counter_gank" and dist <= 3200)
 							or (not pos1OnCd and planKind == "hunt_hero" and dist <= 2600 and ((ally.nw or 0) >= 8800 or pos1CoreReady))
 							or (not pos1OnCd and behindMid and planKind == "invade_jungle" and pos1CoreReady and dist <= (severeDeficitP1 and 9500 or 5400)))))
 					local maxDist = (planKind == "hunt_hero" or planKind == "counter_gank") and (ally.canTP and 5400 or 4600)
-						or ((ally.pos == 3 and planKind == "invade_jungle") and 10500 or ((ally.pos == 2 and planKind == "invade_jungle" and not behindMid) and 3800 or ((ally.pos <= 2) and (behindMid and 7800 or 6000) or 8400)))
+						or ((effPos == 3 and planKind == "invade_jungle") and 10500 or ((effPos == 2 and planKind == "invade_jungle" and not behindMid) and 3800 or ((effPos <= 2) and (behindMid and 7800 or 6000) or 8400)))
 					if allowPos1 and dist <= maxDist then
-						if ally.pos >= 3 then p345Cnt = p345Cnt + 1 end
-						if ally.pos == 3 then hasPos3 = true end
+						if effPos >= 3 then p345Cnt = p345Cnt + 1 end
+						if effPos == 3 then hasPos3 = true end
 						byRole[#byRole + 1] = {
-							pid = pid, ally = ally, pos = ally.pos,
+							pid = pid, ally = ally, pos = effPos,
 							power = S.ComputeHeroPower(ally.nw, ally.level, ally.hp), dist = dist,
 						}
 					end
@@ -349,7 +350,7 @@ function M.Init(S, State, common)
 			or (planKind == "hunt_hero" and (behindMid or eff.liveLead < 3000 or (extraEnemies or 0) >= 1))
 		local nwDefB = (State.totalEnemyNW or 0) - (State.totalAllyNW or 0)
 		local onEnSideH = (targetLoc ~= nil and S.GetLocationControlInfo ~= nil) and (S.GetLocationControlInfo(targetLoc).isEnemySide == true) or false
-		local needFour = behindMid and eff.aliveEnemies >= 3 and ((planKind == "invade_jungle" and nwDefB >= 4000) or (planKind == "hunt_hero" and nwDefB >= 4000 and onEnSideH and (targetEnemy == nil or (targetEnemy.hp or 1.0) >= 0.40)))
+		local needFour = behindMid and eff.aliveEnemies >= 3 and ((planKind == "invade_jungle" and nwDefB >= 4000) or (planKind == "hunt_hero" and nwDefB >= 4000 and onEnSideH and (targetEnemy == nil or (targetEnemy.hp or 1.0) >= 0.40)) or (planKind == "counter_gank" and nwDefB >= 7000 and (targetEnemy == nil or (targetEnemy.hp or 1.0) >= 0.35)))
 		local minSquadSize = needFour and 4 or (needThree and 3 or 2)
 		for i = 1, #byRole do
 			local c = byRole[i]

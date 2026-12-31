@@ -430,7 +430,16 @@ function M.GetDesire(bot, state, deps)
 				end
 				-- Laning Mid sits 1750-2350u from river rune spots where distance decay shrinks 0.89 -> 0.74 (< LANING 0.76/0.84):
 				-- guarantee a clean priority floor (0.86-0.87) over LANING while still yielding to RETREAT/DEFEND/TORMENTOR!
-				if resDesire > 0 and not postLaning and (isMidLaner or bBottle) and rune.distance <= 2700
+				-- Mid Gank/Tempo cores with ult ready prioritize 2-min Power Runes (6:00..16:00) at 0.90 to launch sidelane ganks!
+				local isMidTempoUltRune = isMidLaner
+					and strategy.IsMidGankTempoCore ~= nil and strategy.IsMidGankTempoCore(bot)
+					and strategy.HasReadyMidGankUlt ~= nil and strategy.HasReadyMidGankUlt(bot)
+					and DotaTime() >= 350 and DotaTime() <= 16.5 * 60
+					and ((minute % 2 == 1 and second >= 50) or (minute % 2 == 0 and second <= 22))
+					and not powerRuneTakenThisCycle and rune.distance <= 2800
+				if isMidTempoUltRune and (botHP >= 0.45 and botMP >= 0.30) then
+					resDesire = math.max(resDesire, 0.90)
+				elseif resDesire > 0 and not postLaning and (isMidLaner or bBottle) and rune.distance <= 2700
 				and (botHP >= 0.25 or #(bot:GetNearbyHeroes(1050, true, BOT_MODE_NONE) or {}) == 0) then
 					local midFloor = (bBottle or DotaTime() < 350 or botHP < 0.65 or botMP < 0.55) and 0.87 or 0.855
 					resDesire = math.max(resDesire, midFloor)

@@ -325,8 +325,9 @@ function M.ThinkStrategyGankSquad(bot, state)
 		end
 	end
 
-	-- Solo Pickoff / Assassin Core execution: stealth-approach isolated target -> strike -> disengage vs backup!
-	if order.kind == "solo_pickoff" then
+	-- Solo Pickoff / Assassin Core & Mid 2-Min Rune Sidelane Gank execution:
+	-- stealth-approach isolated/sidelane target -> strike -> disengage vs backup!
+	if order.kind == "solo_pickoff" or order.kind == "mid_rune_gank" then
 		local nearEnP = bot:GetNearbyHeroes(1500, true, BOT_MODE_NONE) or {}
 		local realEnP = {}
 		for _, e in ipairs(nearEnP) do

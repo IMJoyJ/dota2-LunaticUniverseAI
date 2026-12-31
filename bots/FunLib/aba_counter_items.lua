@@ -779,9 +779,20 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 			return
 		end
 
-		if TeamAuraClaims[claimKey] == nil then
+		local takenByAlly = (TeamAuraClaims[claimKey] ~= nil and TeamAuraClaims[claimKey] ~= pid)
+		if not takenByAlly then
+			for _, nm in ipairs(itemNames) do
+				if IsTeamAuraTaken(bot, nm) then
+					TeamAuraClaims[claimKey] = TeamAuraClaims[nm] or -1
+					takenByAlly = true
+					break
+				end
+			end
+		end
+
+		if not takenByAlly then
 			TeamAuraClaims[claimKey] = pid
-		elseif TeamAuraClaims[claimKey] ~= pid then
+		else
 			local removedIdx = nil
 			for _, nm in ipairs(itemNames) do
 				local idx = ListContains(list, nm)

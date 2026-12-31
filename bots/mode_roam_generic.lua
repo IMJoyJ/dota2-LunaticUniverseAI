@@ -63,6 +63,7 @@ local state = {
 	activeGankOrder = nil,
 	activeStackPull = false,
 	juggBladeFuryChase = false,
+	midReturnTPLoc = nil,
 	trample_step = 12,
 	trample = {},
 	fSeduceHoldUntil = -90,
@@ -98,6 +99,7 @@ function GetDesireHelper()
 	state.activeGankOrder = nil
 	state.activeStackPull = false
 	state.juggBladeFuryChase = false
+	state.midReturnTPLoc = nil
 	state.TPScroll = J.GetItem2(bot, 'item_tpscroll')
 	state.botTarget = J.GetProperTarget(bot)
 	state.nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
@@ -227,6 +229,17 @@ function GetDesireHelper()
 		return 0.94
 	end
 
+	-- Post-gank Mid TP-Return: after a Mid 2-min rune->sidelane gank finishes (success or fail),
+	-- TP straight back to alive Mid T1 so Mid doesn't lose waves/tower while waiting for ult CD!
+	if not bRealDefend and not bRealRetreat and Strategy.ShouldMidGankReturnTP ~= nil then
+		local shouldTP, midLoc = Strategy.ShouldMidGankReturnTP(bot)
+		if shouldTP and midLoc ~= nil then
+			state.midReturnTPLoc = midLoc
+			bot._roamReason = "mid_gank_tp_return"
+			return 0.91
+		end
+	end
+
 	-- Solo Pickoff / Assassin Core hunting layer (stealth roam enemy jungle / isolated targets!)
 	if not bRealDefend
 	and not bRealRetreat
@@ -234,7 +247,8 @@ function GetDesireHelper()
 		local pickOrder = Strategy.GetSoloPickoffOrder(bot)
 		if pickOrder ~= nil and pickOrder.active then
 			state.activeGankOrder = pickOrder
-			bot._roamReason = pickOrder.isPatrol and "solo_pickoff_patrol" or "solo_pickoff_hunt"
+			bot._roamReason = pickOrder.kind == "mid_rune_gank" and "mid_rune_gank"
+				or (pickOrder.isPatrol and "solo_pickoff_patrol" or "solo_pickoff_hunt")
 			-- Stay in ROAM while stealthed closing in; once visible in combat range, yield to ATTACK (0.95)!
 			if not J.IsRealInvisible(bot) and #(state.nInRangeEnemy or {}) >= 1 then
 				return math.min(pickOrder.desire, 0.72)
@@ -270,6 +284,16 @@ function Think()
 	-- Stack & lane-pull actions require frame-accurate :15/:45 and :52..:55 execution; NEVER throttle via ThinkLess!
 	if (state.activeStackPull or StackPull.HasActiveTask(bot)) and StackPull.Think(bot) then
 		return
+	end
+
+	-- Post-gank Mid TP-Return execution (TP straight back to Mid T1)
+	if state.midReturnTPLoc ~= nil then
+		local tp = J.GetItem2(bot, 'item_tpscroll')
+		if tp ~= nil and not tp:IsNull() and tp:IsFullyCastable() and #(state.nInRangeEnemy or {}) == 0 then
+			bot._midGankReturnUntil = nil
+			bot:Action_UseAbilityOnLocation(tp, state.midReturnTPLoc)
+			return
+		end
 	end
 
 	-- Juggernaut Blade Fury Lua-owned chase (keeps full spin DPS while staying out of C++ ATTACK mode)

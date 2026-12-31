@@ -211,9 +211,12 @@ function GetDesireHelper()
     local obsSlot = -1
     ObserverWard, obsSlot = FindWardInSlots({ 'item_ward_observer', 'item_ward_dispenser' })
 
-    -- Observer: posture-aware scoring (offensive -> enemy jungle/push vision; behind -> defensive jungle/choke vision guarding carries)
+    -- Observer: posture-aware & lineup-aware scoring
+    -- (gank/pickoff lineups prioritize early offensive enemy-jungle vision; behind -> defensive jungle/choke vision)
+    local bTeamHasGanker = Strategy.TeamHasPickoffOrGankCore ~= nil and Strategy.TeamHasPickoffOrGankCore() or false
+    local bGankOffensiveBias = bTeamHasGanker and not isDownHeroes
     if IsObsWardPlanable(ObserverWard, obsSlot) then
-        local hAvailabeObserverWardSpots = W.GetAvailabeObserverWardSpots(bot)
+        local hAvailabeObserverWardSpots = W.GetAvailabeObserverWardSpots(bot, bGankOffensiveBias)
         local teamObj = Strategy.GetTeamObjective()
         local myAnc = GetAncient(GetTeam())
         local enAnc = GetAncient(GetOpposingTeam())
@@ -224,7 +227,7 @@ function GetDesireHelper()
                 local dBot = GetUnitToLocationDistance(bot, spot.location)
                 if dBot <= nMaxWardDist and (not X.IsEnemyCloserToWardLocation(spot.location) or J.IsRealInvisible(bot)) then
                     local skipSpot = false
-                    if useDefensiveWards and not inTeamPush and not inGankSquad and myAnc ~= nil and enAnc ~= nil and not J.IsRealInvisible(bot) then
+                    if useDefensiveWards and not inTeamPush and not inGankSquad and not bGankOffensiveBias and myAnc ~= nil and enAnc ~= nil and not J.IsRealInvisible(bot) then
                         local dOurSpot = J.GetDistance(spot.location, myAnc:GetLocation())
                         local dEnSpot = J.GetDistance(spot.location, enAnc:GetLocation())
                         local alliesAtSpot = #J.GetAlliesNearLoc(spot.location, 2400)
@@ -240,13 +243,20 @@ function GetDesireHelper()
                     -- or (2) expose enemy jungle/river entries so our squad converts vision into guaranteed kills!
                     if spot.isGoldenCliff then
                         local isEnemyCliff = (spot.side ~= nil and spot.side ~= GetTeam())
-                        if (not useDefensiveWards and isEnemyCliff) or (useDefensiveWards and not isEnemyCliff) then
-                            score = score - 1850
+                        if ((not useDefensiveWards or bGankOffensiveBias) and isEnemyCliff) or (useDefensiveWards and not bGankOffensiveBias and not isEnemyCliff) then
+                            score = score - (bGankOffensiveBias and isEnemyCliff and 2450 or 1850)
                         else
                             score = score - 750
                         end
                     elseif spot.isRiverEntry then
-                        score = score - 1150
+                        score = score - (bGankOffensiveBias and 1450 or 1150)
+                    end
+                    if bGankOffensiveBias and myAnc ~= nil and enAnc ~= nil then
+                        local dOurG = J.GetDistance(spot.location, myAnc:GetLocation())
+                        local dEnG = J.GetDistance(spot.location, enAnc:GetLocation())
+                        if dEnG < dOurG then
+                            score = score - 1100
+                        end
                     end
                     if useDefensiveWards then
                         -- Behind / down-hero defensive vision: prioritize own jungle entries, river chokes, & paths guarding farming carries!
