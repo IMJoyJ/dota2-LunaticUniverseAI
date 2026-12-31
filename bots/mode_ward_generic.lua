@@ -1,4 +1,4 @@
-if GetBot():IsInvulnerable() or not GetBot():IsHero() or not string.find(GetBot():GetUnitName(), "hero") or  GetBot():IsIllusion() then
+if not GetBot():IsHero() or not string.find(GetBot():GetUnitName(), "hero") or GetBot():IsIllusion() then
 	return
 end
 
@@ -54,6 +54,7 @@ local function FindSafeRevealedEnemyWard()
 end
 
 function GetDesire()
+	if not bot:IsAlive() or bot:IsInvulnerable() then return BOT_MODE_DESIRE_NONE end
 	hDewardTarget = FindSafeRevealedEnemyWard()
 	if hDewardTarget ~= nil then
 		-- Any role (Pos 1-5) immediately destroys a safe revealed enemy ward (especially right after planting Sentry!)

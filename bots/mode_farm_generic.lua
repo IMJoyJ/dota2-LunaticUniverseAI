@@ -1,4 +1,4 @@
-if GetBot():IsInvulnerable() or not GetBot():IsHero() or not string.find(GetBot():GetUnitName(), "hero") or GetBot():IsIllusion() then
+if not GetBot():IsHero() or not string.find(GetBot():GetUnitName(), "hero") or GetBot():IsIllusion() then
 	return
 end
 
@@ -78,6 +78,7 @@ local deps = {
 if bot.farmLocation == nil then bot.farmLocation = bot:GetLocation() end
 
 function GetDesire()
+	if not bot:IsAlive() or bot:IsInvulnerable() then return BOT_MODE_DESIRE_NONE end
 	local res = GetDesireHelper()
 	local now = DotaTime()
 	-- Smooth 3.0s farm commit floor for Pos 1/2 so cores finish routes instead of mode-jittering;

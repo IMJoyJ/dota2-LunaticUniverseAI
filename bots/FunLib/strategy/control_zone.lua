@@ -309,6 +309,10 @@ function M.Init(S, State, common)
 			end
 		end
 		if S.HasHighSoloEscape(bot) then return true end
+		if S.CanPickoffCrossRiver ~= nil and S.CanPickoffCrossRiver(bot)
+		and (enAncCZ == nil or J.GetDistance(loc, enAncCZ:GetLocation()) >= 3400) then
+			return true
+		end
 		-- Threat-Lane Shadow Loop: while >=3 enemies show on the main push lane and 1 defender answers our threat lane,
 		-- allow stripping adjacent enemy jungle camps (or cutting behind the defender) strictly >=1550u from all enemies!
 		local shadow = S.GetThreatLaneShadowState and S.GetThreatLaneShadowState(bot) or nil
@@ -355,7 +359,10 @@ function M.Init(S, State, common)
 		local partnerPos = (myPos == 1) and 2 or 1
 		for _, ally in pairs(State.allies) do
 			if ally.pos == partnerPos and (ally.alive or (ally.reviveTime or 999) <= 30.0) then
-				partnerOwnsHalf = true
+				local partnerReleasesJungle = (S.ShouldReleaseHalfMapJungle ~= nil and ally.unit ~= nil and not ally.unit:IsNull() and S.ShouldReleaseHalfMapJungle(ally.unit))
+				if not partnerReleasesJungle then
+					partnerOwnsHalf = true
+				end
 				break
 			end
 		end
@@ -385,7 +392,7 @@ function M.Init(S, State, common)
 		-- Symmetric dynamic Pos 1 <-> Pos 2 half-map swap (prevents 10,000u musical-chairs crossing!):
 		-- If Pos 1 is already in our_triangle AND Pos 2 is already in our_safe (e.g. after Top T1 push),
 		-- BOTH keep their current quadrants cleanly instead of walking 10,000u past each other!
-		if not ownInvaded and not otherInvaded then
+		if not ownInvaded and not otherInvaded and partnerOwnsHalf then
 			local p1Quad, p2Quad = nil, nil
 			for _, ally in pairs(State.allies) do
 				if ally.alive and (ally.pos == 1 or ally.pos == 2) then

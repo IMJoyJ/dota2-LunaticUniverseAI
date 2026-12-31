@@ -11,7 +11,7 @@ local GankSquad = require( GetScriptDirectory()..'/FunLib/roam/gank_squad')
 local bot = GetBot()
 local botName = bot:GetUnitName()
 
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+if bot == nil or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 
 local MoveOutsideFountainDistance = 1500
 local BearAttackLimitDistance = 1100
@@ -62,6 +62,7 @@ local state = {
 	tangoSlot = nil,
 	activeGankOrder = nil,
 	activeStackPull = false,
+	juggBladeFuryChase = false,
 	trample_step = 12,
 	trample = {},
 	fSeduceHoldUntil = -90,
@@ -96,6 +97,7 @@ function GetDesireHelper()
 	state.shouldTempRetreat = false
 	state.activeGankOrder = nil
 	state.activeStackPull = false
+	state.juggBladeFuryChase = false
 	state.TPScroll = J.GetItem2(bot, 'item_tpscroll')
 	state.botTarget = J.GetProperTarget(bot)
 	state.nInRangeEnemy = bot:GetNearbyHeroes(1200, true, BOT_MODE_NONE)
@@ -213,6 +215,34 @@ function GetDesireHelper()
 		end
 	end
 
+	-- Juggernaut Blade Fury chase takeover (pairs with mode_attack_generic yield to avoid
+	-- Valve 7.42 C++ CDOTA_Bot_Hero_Juggernaut::vtable[7] server.dll+0x2c99f05 crash in ATTACK mode).
+	if botName == 'npc_dota_hero_juggernaut'
+	and bot:HasModifier('modifier_juggernaut_blade_fury')
+	and not bRealRetreat
+	and J.GetHP(bot) >= 0.32
+	and #(state.nInRangeEnemy or {}) >= 1 then
+		state.juggBladeFuryChase = true
+		bot._roamReason = "jugg_blade_fury_chase"
+		return 0.94
+	end
+
+	-- Solo Pickoff / Assassin Core hunting layer (stealth roam enemy jungle / isolated targets!)
+	if not bRealDefend
+	and not bRealRetreat
+	and Strategy.GetSoloPickoffOrder ~= nil then
+		local pickOrder = Strategy.GetSoloPickoffOrder(bot)
+		if pickOrder ~= nil and pickOrder.active then
+			state.activeGankOrder = pickOrder
+			bot._roamReason = pickOrder.isPatrol and "solo_pickoff_patrol" or "solo_pickoff_hunt"
+			-- Stay in ROAM while stealthed closing in; once visible in combat range, yield to ATTACK (0.95)!
+			if not J.IsRealInvisible(bot) and #(state.nInRangeEnemy or {}) >= 1 then
+				return math.min(pickOrder.desire, 0.72)
+			end
+			return pickOrder.desire
+		end
+	end
+
 	-- if J.IsValidHero(state.botTarget)
 	-- and (J.GetModifierTime(state.botTarget, 'modifier_dazzle_shallow_grave') > 0.5
 	-- 	or J.GetModifierTime(state.botTarget, 'modifier_oracle_false_promise_timer') > 0.5
@@ -240,6 +270,32 @@ function Think()
 	-- Stack & lane-pull actions require frame-accurate :15/:45 and :52..:55 execution; NEVER throttle via ThinkLess!
 	if (state.activeStackPull or StackPull.HasActiveTask(bot)) and StackPull.Think(bot) then
 		return
+	end
+
+	-- Juggernaut Blade Fury Lua-owned chase (keeps full spin DPS while staying out of C++ ATTACK mode)
+	if botName == 'npc_dota_hero_juggernaut' and bot:HasModifier('modifier_juggernaut_blade_fury') then
+		local bestTarget, bestScore = nil, -1e9
+		for _, eh in ipairs(state.nInRangeEnemy or {}) do
+			if J.IsValidHero(eh)
+			and not eh:IsInvulnerable()
+			and not eh:IsMagicImmune()
+			and not J.IsSuspiciousIllusion(eh) then
+				local eLoc = eh:GetLocation()
+				if not (Strategy.IsPastEnemyBarracksLine and Strategy.IsPastEnemyBarracksLine(eLoc, nil, true)) then
+					local d = GetUnitToUnitDistance(bot, eh)
+					local sc = 2000 - d - (J.GetHP(eh) * 600)
+					if sc > bestScore then
+						bestScore = sc
+						bestTarget = eh
+					end
+				end
+			end
+		end
+		if bestTarget ~= nil then
+			J.SetCombatTarget(bot, bestTarget)
+			bot:Action_MoveToLocation(bestTarget:GetLocation())
+			return
+		end
 	end
 
 	if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roam") then return end

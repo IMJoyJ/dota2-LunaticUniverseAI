@@ -325,6 +325,65 @@ function M.ThinkStrategyGankSquad(bot, state)
 		end
 	end
 
+	-- Solo Pickoff / Assassin Core execution: stealth-approach isolated target -> strike -> disengage vs backup!
+	if order.kind == "solo_pickoff" then
+		local nearEnP = bot:GetNearbyHeroes(1500, true, BOT_MODE_NONE) or {}
+		local realEnP = {}
+		for _, e in ipairs(nearEnP) do
+			if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.CanBeAttacked(e) then
+				realEnP[#realEnP + 1] = e
+			end
+		end
+		if #realEnP >= 2 then
+			local lfP = Strategy.EvaluateLocalFight(bot, 1500)
+			if lfP.allyCount < #realEnP and lfP.ratio < 0.90 then
+				bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 1100))
+				return
+			end
+		end
+		if #realEnP >= 1 then
+			local lfP1 = Strategy.EvaluateLocalFight(bot, 1600)
+			local hasBurstP = J.HasItem(bot, 'item_orchid') or J.HasItem(bot, 'item_bloodthorn')
+				or J.HasItem(bot, 'item_dagon') or J.HasItem(bot, 'item_dagon_2') or J.HasItem(bot, 'item_dagon_3')
+				or J.HasItem(bot, 'item_dagon_4') or J.HasItem(bot, 'item_dagon_5')
+			local botNWP = (bot.GetNetWorth and bot:GetNetWorth()) or 0
+			local victim, bestVDist = nil, 99999
+			for _, e in ipairs(realEnP) do
+				local eLoc = e:GetLocation()
+				if not Strategy.IsPastEnemyBarracksLine(eLoc) then
+					local underTwP = IsLocUnderAliveEnemyTower(bot, eLoc, 920)
+					local recentCluster = #J.GetLastSeenEnemiesNearLoc(eLoc, 1850) >= 2
+					local riskyNoBurst = (not hasBurstP) and (bot:GetLevel() < 12) and (lfP1.allyCount <= 1)
+						and J.GetHP(e) > 0.72 and ((e.GetNetWorth and e:GetNetWorth()) or 0) > botNWP + 700
+					local safeToBreak = (not recentCluster or lfP1.allyCount >= 2 or J.GetHP(e) <= 0.25) and not riskyNoBurst
+					if safeToBreak and (not underTwP or J.GetHP(e) <= 0.28) then
+						if order.targetPid ~= nil and e:GetPlayerID() == order.targetPid then
+							victim = e; break
+						end
+						local d = GetUnitToUnitDistance(bot, e)
+						if d < bestVDist then bestVDist, victim = d, e end
+					end
+				end
+			end
+			if victim ~= nil then
+				J.SetCombatTarget(bot, victim, 4.5)
+				bot:Action_AttackUnit(victim, true)
+				return
+			end
+			bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 1100))
+			return
+		end
+		local distP = GetUnitToLocationDistance(bot, order.targetLoc)
+		if order.isPatrol and distP <= 420 and IsLocationVisible(order.targetLoc) then
+			if Strategy.AdvanceSoloPickoffPatrol ~= nil then
+				Strategy.AdvanceSoloPickoffPatrol(bot)
+			end
+		end
+		-- Strictly MoveToLocation while hunting/patrolling so we NEVER break stealth on stray lane/neutral creeps!
+		bot:Action_MoveToLocation(ComputeTowerSafeMoveLoc(bot, order.targetLoc))
+		return
+	end
+
 	-- Engage visible enemy hero if squad is synchronized (or clear solo advantage / free kill);
 	-- expanded 1500u sight acquisition so Blink initiators lock J.SetCombatTarget the very frame target appears!
 	local localFight = Strategy.EvaluateLocalFight(bot, 1500)

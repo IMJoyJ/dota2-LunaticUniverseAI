@@ -546,12 +546,25 @@ function M.GetDesireHelper(bot, state, deps)
             nDesire = nDesire - 0.60
         end
 
-        -- Exposed low-HP laner (<45% HP) away from own tower facing >=1 visible enemy -> keep moderate retreat
-        -- (do NOT outbid LANE*1.10; low-HP laners widen standoff to ~1200u XP range & ferry Salve instead of leaving Mid empty!)
-        if rawBotHP <= 0.45 and #nEnemyHeroes >= 1 and (nEnemyNearbyCount >= nAllyNearbyCount or rawBotHP <= 0.32)
+        -- Exposed low-HP laner (<45% HP OR <=320 abs HP on squishy heroes in 1-nuke lethal range!) away from own tower
+        -- facing >=1 visible enemy -> pull back behind tower before getting 1-shot by early nukers!
+        local absHealthNow = state.botHealth or 600
+        local lowAbsLane = (absHealthNow <= 320 and #nEnemyHeroes >= 1 and not bot:HasModifier('modifier_tower_aura_bonus'))
+        if ((rawBotHP <= 0.45 and (nEnemyNearbyCount >= nAllyNearbyCount or rawBotHP <= 0.32)) or lowAbsLane)
+            and #nEnemyHeroes >= 1
             and not bot:HasModifier('modifier_tower_aura_bonus')
         then
             local lowLaneRet = RemapValClamped(rawBotHP, 0.45, 0.22, 0.72, 0.90)
+            local minEnDist = 99999
+            for _, eh in pairs(nEnemyHeroes) do
+                if J.IsValidHero(eh) then
+                    local dE = GetUnitToUnitDistance(bot, eh)
+                    if dE < minEnDist then minEnDist = dE end
+                end
+            end
+            if absHealthNow <= 285 and minEnDist <= 950 then
+                lowLaneRet = math.max(lowLaneRet, RemapValClamped(absHealthNow, 285, 190, 0.86, 0.94))
+            end
             if nDesire < lowLaneRet then
                 nDesire = lowLaneRet
             end

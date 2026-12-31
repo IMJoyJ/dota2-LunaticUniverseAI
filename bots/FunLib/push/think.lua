@@ -247,7 +247,8 @@ function ____exports.PushThink(bot, lane)
     local crossLaneHGBackdoorOff = laneTier == 3 and currentObj ~= nil and not HasBackdoorProtect(currentObj) and distBotToObj <= 2400 and #alliesHere >= 2
     local objHasBackdoor = currentObj ~= nil and HasBackdoorProtect(currentObj)
     local ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400
-    local mustEscortAlliedWave = not crossLaneHGBackdoorOff and laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2600 and (objHasBackdoor or enemiesNearOurWave >= 1 or distBotToObj > 2500 or ourFrontDistToObj > 3200 and ourFrontOutsideBase)
+    local squadAlreadyAtObjWithBaseWave = #alliesHere >= 3 and distBotToObj <= 2400 and ourFrontDistToObj > 7200 and enemiesNearOurWave == 0
+    local mustEscortAlliedWave = not crossLaneHGBackdoorOff and not squadAlreadyAtObjWithBaseWave and laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2600 and (objHasBackdoor or enemiesNearOurWave >= 1 or distBotToObj > 2500 or ourFrontDistToObj > 3200 and ourFrontOutsideBase)
     local formationLoc = safeHoldLoc
     if hasValidCreepWave and frontRangedCreep ~= nil then
         formationLoc = stepBackAlongLane(

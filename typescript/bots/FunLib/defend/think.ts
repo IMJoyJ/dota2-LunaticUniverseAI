@@ -59,14 +59,25 @@ function ComputeDefendFormationLoc(bot: Unit, anchor: Vector, ftn: Vector, scale
 
     const s = side * scale;
     const d = depth * scale;
+    const ancForForm = GetAncient(nTeam);
+    const ancLocForm = ancForForm && !ancForForm.IsNull() ? ancForForm.GetLocation() : null;
+    const ancHForm = ancLocForm && GetHeightLevel ? GetHeightLevel(ancLocForm) : null;
+    const keepOnHG = ancHForm !== null && ancLocForm !== null && GetHeightLevel(anchor) >= ancHForm && jmz.GetDistance(anchor, ancLocForm) <= 3250;
+    const isValidSlot = (pt: Vector): boolean => {
+        if (!IsLocationPassable(pt)) return false;
+        if (keepOnHG && ancHForm !== null && ancLocForm !== null) {
+            if (GetHeightLevel(pt) < ancHForm || jmz.GetDistance(pt, ancLocForm) > 3250) return false;
+        }
+        return true;
+    };
     const fullCand = Vector(anchor.x + bx * d + px * s, anchor.y + by * d + py * s, anchor.z);
-    if (IsLocationPassable(fullCand)) return fullCand;
+    if (isValidSlot(fullCand)) return fullCand;
     const halfCand = Vector(anchor.x + bx * d + px * (s * 0.5), anchor.y + by * d + py * (s * 0.5), anchor.z);
-    if (IsLocationPassable(halfCand)) return halfCand;
+    if (isValidSlot(halfCand)) return halfCand;
     const tightCand = Vector(anchor.x + bx * d + px * (s * 0.25), anchor.y + by * d + py * (s * 0.25), anchor.z);
-    if (IsLocationPassable(tightCand)) return tightCand;
+    if (isValidSlot(tightCand)) return tightCand;
     const backCand = Vector(anchor.x + bx * d, anchor.y + by * d, anchor.z);
-    return IsLocationPassable(backCand) ? backCand : anchor;
+    return isValidSlot(backCand) ? backCand : anchor;
 }
 
 function ShouldSpreadBeforeAttacking(bot: Unit, focusTarget: Unit, formSlot: Vector, attackRange: number): boolean {

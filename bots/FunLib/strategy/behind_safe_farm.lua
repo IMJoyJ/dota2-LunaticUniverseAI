@@ -202,10 +202,12 @@ function M.Init(S, State, common)
 		end
 		score = score + math.min(1200, totalAwayBonus)
 
-		-- 2. Split-farm spread: keep Pos 1 and Pos 2 in DIFFERENT quadrants & never let a non-farming Pos 3 evict Pos 1!
+		-- 2. Split-farm spread: keep Pos 1 and Pos 2 in DIFFERENT quadrants & never let a non-farming Pos 3 or pickoff-assassin core evict our farming core!
 		for pid, ally in pairs(State.allies) do
 			local allyIsFarmingP3 = (ally.pos == 3) and (ally.unit ~= nil and not ally.unit:IsNull() and (J.IsFarming(ally.unit) or ally.unit.farmLocation ~= nil))
-			if pid ~= botPid and ally.alive and (ally.pos <= 2 or allyIsFarmingP3) then
+			local allyReleasesJungle = (ally.pos <= 2) and S.ShouldReleaseHalfMapJungle ~= nil and ally.unit ~= nil and not ally.unit:IsNull()
+				and S.ShouldReleaseHalfMapJungle(ally.unit) and not J.IsFarming(ally.unit)
+			if pid ~= botPid and ally.alive and not allyReleasesJungle and (ally.pos <= 2 or allyIsFarmingP3) then
 				local allyFarmLoc = (ally.unit ~= nil and not ally.unit:IsNull() and ally.unit.farmLocation) or ally.loc
 				if allyFarmLoc ~= nil then
 					local dAlly = J.GetDistance(loc, allyFarmLoc)

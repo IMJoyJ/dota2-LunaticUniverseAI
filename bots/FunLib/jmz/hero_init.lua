@@ -71,6 +71,7 @@ function J.IsModeTurbo()
 	for _, u in pairs(GetUnitList(UNIT_LIST_ALLIES) or {})
 	do
 		if u ~= nil
+		and u.GetUnitName ~= nil
 		and u:GetUnitName() == 'npc_dota_courier'
 		then
 			if u:GetCurrentMovementSpeed() == 1100

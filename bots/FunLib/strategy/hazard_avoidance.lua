@@ -173,7 +173,7 @@ function M.Init(S, State, common)
 		end
 		for _, pool in ipairs(wardPools) do
 			for _, u in ipairs(pool) do
-				if u ~= nil and not u:IsNull() and u:IsAlive() and u:CanBeSeen()
+				if u ~= nil and u.IsNull ~= nil and not u:IsNull() and u:IsAlive() and u:CanBeSeen()
 				and (u.GetTeam == nil or u:GetTeam() ~= myTeamH) then
 					local un = u:GetUnitName() or ''
 					if string.find(un, 'death_ward', 1, true) then

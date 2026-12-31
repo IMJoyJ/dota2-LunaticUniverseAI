@@ -1,5 +1,5 @@
 local bot = GetBot()
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(bot:GetUnitName(), "hero") or bot:IsIllusion() then return end
+if bot == nil or not bot:IsHero() or not string.find(bot:GetUnitName(), "hero") or bot:IsIllusion() then return end
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
 
@@ -13,7 +13,7 @@ local assembleLoc = nil
 local assembleExpireTime = 0
 
 function GetDesire()
-	if not bot:IsAlive() then return BOT_MODE_DESIRE_NONE end
+	if not bot:IsAlive() or bot:IsInvulnerable() then return BOT_MODE_DESIRE_NONE end
 
 	-- Check for recent human normal pings (not danger pings)
 	local human, ping = J.GetHumanPing()

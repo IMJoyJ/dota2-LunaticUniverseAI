@@ -129,6 +129,7 @@ local MODULES = {
 	'/FunLib/strategy/invade_routes',
 	'/FunLib/strategy/organic_macro',
 	'/FunLib/strategy/gank_squad',
+	'/FunLib/strategy/solo_pickoff',
 	'/FunLib/strategy/tormentor_sim',
 	'/FunLib/strategy/tormentor_decision',
 	'/FunLib/strategy/roshan',

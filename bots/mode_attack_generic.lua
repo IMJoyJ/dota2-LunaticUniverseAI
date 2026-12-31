@@ -6,7 +6,7 @@
 
 local bot = GetBot()
 local botName = bot and bot:GetUnitName() or ''
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not string.find(botName, 'hero') or bot:IsIllusion() then
+if bot == nil or not bot:IsHero() or not string.find(botName, 'hero') or bot:IsIllusion() then
 	return
 end
 
@@ -15,6 +15,14 @@ local NativeAttack = require(GetScriptDirectory() .. '/FunLib/attack/native_atta
 local state = NativeAttack.CreateState()
 
 function GetDesire()
+	-- Guard against Valve Patch 7.42 engine null-deref in CDOTA_Bot_Hero_Juggernaut::vtable[7]
+	-- (server.dll+0x2c99f05): C++ DoModeThink runs hero-specific Blade Fury logic BEFORE Lua
+	-- mode_attack_generic:Think() whenever modeID == BOT_MODE_ATTACK (2) and Blade Fury is active,
+	-- crashing on [m_pBladeFury+0x498] == NULL if m_hAttackTarget dies/vanishes. Yielding ATTACK
+	-- to ROAM (modeID ~= 2) while spinning skips the buggy C++ branch cleanly.
+	if botName == 'npc_dota_hero_juggernaut' and bot:HasModifier('modifier_juggernaut_blade_fury') then
+		return BOT_MODE_DESIRE_NONE
+	end
 	return NativeAttack.GetDesire(bot, state)
 end
 

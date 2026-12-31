@@ -1,6 +1,6 @@
 local bot = GetBot()
 local botName = bot:GetUnitName()
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+if bot == nil or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 
 if GAMEMODE_ARDM == nil then GAMEMODE_ARDM = 20 end
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
@@ -12,13 +12,6 @@ local ShopExecution = require( GetScriptDirectory()..'/FunLib/purchase/shop_exec
 local InventoryRebalancer = require( GetScriptDirectory()..'/FunLib/purchase/inventory_rebalancer' )
 
 local X = {}
-
-if bot:IsInvulnerable()
-	or not bot:IsHero()
-	or bot:IsIllusion()
-then
-	return
-end
 
 local state = {
 	botName = botName,

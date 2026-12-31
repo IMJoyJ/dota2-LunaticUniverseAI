@@ -250,20 +250,35 @@ local function ComputeDefendFormationLoc(bot, anchor, ftn, scale)
     end
     local s = side * scale
     local d = depth * scale
+    local ancForForm = GetAncient(nTeam)
+    local ancLocForm = ancForForm and not ancForForm:IsNull() and ancForForm:GetLocation() or nil
+    local ancHForm = ancLocForm and GetHeightLevel and GetHeightLevel(ancLocForm) or nil
+    local keepOnHG = ancHForm ~= nil and ancLocForm ~= nil and GetHeightLevel(anchor) >= ancHForm and jmz.GetDistance(anchor, ancLocForm) <= 3250
+    local function isValidSlot(pt)
+        if not IsLocationPassable(pt) then
+            return false
+        end
+        if keepOnHG and ancHForm ~= nil and ancLocForm ~= nil then
+            if GetHeightLevel(pt) < ancHForm or jmz.GetDistance(pt, ancLocForm) > 3250 then
+                return false
+            end
+        end
+        return true
+    end
     local fullCand = Vector(anchor.x + bx * d + px * s, anchor.y + by * d + py * s, anchor.z)
-    if IsLocationPassable(fullCand) then
+    if isValidSlot(fullCand) then
         return fullCand
     end
     local halfCand = Vector(anchor.x + bx * d + px * (s * 0.5), anchor.y + by * d + py * (s * 0.5), anchor.z)
-    if IsLocationPassable(halfCand) then
+    if isValidSlot(halfCand) then
         return halfCand
     end
     local tightCand = Vector(anchor.x + bx * d + px * (s * 0.25), anchor.y + by * d + py * (s * 0.25), anchor.z)
-    if IsLocationPassable(tightCand) then
+    if isValidSlot(tightCand) then
         return tightCand
     end
     local backCand = Vector(anchor.x + bx * d, anchor.y + by * d, anchor.z)
-    return IsLocationPassable(backCand) and backCand or anchor
+    return isValidSlot(backCand) and backCand or anchor
 end
 local function ShouldSpreadBeforeAttacking(bot, focusTarget, formSlot, attackRange)
     if attackRange <= 350 then

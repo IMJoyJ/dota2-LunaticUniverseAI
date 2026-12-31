@@ -1,6 +1,6 @@
 local bot = GetBot();
 local botName = bot:GetUnitName();
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, "hero") or bot:IsIllusion() then return end
+if bot == nil or not bot:IsHero() or not string.find(botName, "hero") or bot:IsIllusion() then return end
 
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
@@ -23,6 +23,9 @@ function GetDesire()
 	return res
 end
 function GetDesireHelper()
+	if not bot:IsAlive() or bot:IsInvulnerable() then
+		return BOT_MODE_DESIRE_NONE
+	end
 
 	-- 如果在打高地 就别撤退去干别的
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then

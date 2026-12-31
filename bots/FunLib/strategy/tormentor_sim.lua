@@ -28,14 +28,14 @@ function M.Init(S, State, common)
 
 		local live = nil
 		for _, u in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
-			if u ~= nil and not u:IsNull() and u:IsAlive() and string.find(u:GetUnitName(), 'miniboss') then
+			if u ~= nil and u.IsNull ~= nil and not u:IsNull() and u:IsAlive() and string.find(u:GetUnitName(), 'miniboss') then
 				live = u
 				break
 			end
 		end
 		if live == nil then
 			for _, u in pairs(GetUnitList(UNIT_LIST_ALL) or {}) do
-				if u ~= nil and not u:IsNull() and u:IsAlive() and string.find(u:GetUnitName(), 'miniboss') then
+				if u ~= nil and u.IsNull ~= nil and not u:IsNull() and u:IsAlive() and string.find(u:GetUnitName(), 'miniboss') then
 					live = u
 					break
 				end

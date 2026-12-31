@@ -210,7 +210,8 @@ local function EvalLocationDanger(bot, loc, enemyTowers, enemyHeroes, survivabil
 		danger = danger + towerWeight * 100.0
 	end
 
-	local highRisk = hasRegen or threat.outnumbered or botHp < 0.44
+	local lowAbsHp = (bot:GetHealth() or 600) <= 340
+	local highRisk = hasRegen or threat.outnumbered or botHp < 0.44 or lowAbsHp
 	local pokeCaution = (botHp < 0.72) or bot:WasRecentlyDamagedByAnyHero(3.5)
 	local botLv = SafeNumber(bot:GetLevel(), 1)
 	for i = 1, #(enemyHeroes or {}) do
@@ -218,7 +219,7 @@ local function EvalLocationDanger(bot, loc, enemyTowers, enemyHeroes, survivabil
 		if J.IsValidHero(e) and not J.IsSuspiciousIllusion(e) and J.GetHP(e) > 0.22 then
 			local eRange, dE, eLv = SafeNumber(e:GetAttackRange(), 150), GetUnitToLocationDistance(e, loc), e:GetLevel() or 1
 			if highRisk or (botHp < 0.54 and eLv >= 6) then
-				local threatRad = (botHp < 0.42 or hasRegen or (threat.outnumbered and not bot:HasModifier('modifier_tower_aura_bonus'))) and math.max((botHp < 0.34 or (eLv >= 6 and botHp < 0.45)) and 1150.0 or 920.0, eRange + 320.0) or math.min(680.0, math.max(420.0, eRange + 100.0))
+				local threatRad = (botHp < 0.42 or lowAbsHp or hasRegen or (threat.outnumbered and not bot:HasModifier('modifier_tower_aura_bonus'))) and math.max((botHp < 0.34 or (bot:GetHealth() or 600) <= 290 or (eLv >= 6 and botHp < 0.45)) and 1150.0 or 920.0, eRange + 320.0) or math.min(680.0, math.max(420.0, eRange + 100.0))
 				if dE < threatRad then danger = danger + RemapValClamped(dE, 180.0, threatRad, 22.0, 10.5) end
 			elseif pokeCaution and eRange >= 450 and dE < math.min(540.0, eRange) then
 				danger = danger + RemapValClamped(dE, 220.0, math.min(540.0, eRange), 12.0, 2.5)
@@ -312,11 +313,13 @@ local function ComputeLaneAnchor(bot, lane, s, nAllyCreeps, nEnemyCreeps, nAllyH
 	if threat.posture == 'cautious' then heroAggro = math.min(heroAggro, 0.78)
 	elseif threat.posture == 'confident' and botHp >= 0.70 and not threat.outnumbered then heroAggro = math.max(heroAggro, 1.04) end
 	standback = Clamp((2.0 - heroAggro) * (regenBonus + standback), 120.0, 1280.0)
-	if botHp < 0.44 and #(nEnemyHeroes or {}) >= 1 then
+	local lowAbsHpSt = (bot:GetHealth() or 600) <= 340
+	if (botHp < 0.44 or lowAbsHpSt) and #(nEnemyHeroes or {}) >= 1 then
+		local effLowPct = lowAbsHpSt and math.min(botHp, RemapValClamped(bot:GetHealth() or 300, 340, 220, 0.42, 0.25)) or botHp
 		local inTwAura = bot:HasModifier('modifier_tower_aura_bonus')
-		if not inTwAura then standback = math.max(standback, RemapValClamped(botHp, 0.44, 0.25, 860.0, 1220.0))
+		if not inTwAura then standback = math.max(standback, RemapValClamped(effLowPct, 0.44, 0.25, 860.0, 1220.0))
 		elseif threat.outnumbered or (threat.dangerousEnemy ~= nil and GetUnitToUnitDistance(bot, threat.dangerousEnemy) <= 680) then
-			standback = math.max(standback, RemapValClamped(botHp, 0.44, 0.25, 720.0, 980.0))
+			standback = math.max(standback, RemapValClamped(effLowPct, 0.44, 0.25, 720.0, 980.0))
 		end
 	end
 
@@ -494,7 +497,7 @@ local function IsCreepPositionUnsafe(bot, creep, isImmediate, s, nEnemyTowers, t
 		if GetUnitToLocationDistance(tw, standPos) < 820
 		and not Strategy.HasSafeTowerCreepCushion(bot, tw) and not Strategy.CanTankTowerDamage(bot, tw) then return true end
 	end
-	if J.GetHP(bot) < 0.44 and threat.dangerousEnemy ~= nil then
+	if (J.GetHP(bot) < 0.44 or (bot:GetHealth() or 600) <= 340) and threat.dangerousEnemy ~= nil then
 		local ownTw = (nAllyTowers ~= nil) and nAllyTowers[1] or nil
 		local safeTowerCS = J.IsValidBuilding(ownTw) and GetUnitToUnitDistance(creep, ownTw) <= 850 and GetUnitToUnitDistance(creep, threat.dangerousEnemy) > 540
 		if not safeTowerCS and GetUnitToUnitDistance(creep, threat.dangerousEnemy) <= math.max(600, SafeNumber(threat.dangerousEnemy:GetAttackRange(), 150) + 200) then return true end

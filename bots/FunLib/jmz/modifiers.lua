@@ -511,7 +511,9 @@ end
 
 function J.IsValid( nTarget )
 	return nTarget ~= nil
+			and nTarget.IsNull ~= nil
 			and not nTarget:IsNull()
+			and nTarget.CanBeSeen ~= nil
 			and nTarget:CanBeSeen()
 			and nTarget:IsAlive()
 			and not nTarget:IsBuilding()

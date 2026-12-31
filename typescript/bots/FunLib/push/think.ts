@@ -221,8 +221,10 @@ export function PushThink(bot: Unit, lane: Lane): void {
         alliesHere.length >= 2;
     const objHasBackdoor = currentObj !== null && HasBackdoorProtect(currentObj);
     const ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400;
+    const squadAlreadyAtObjWithBaseWave = alliesHere.length >= 3 && distBotToObj <= 2400 && ourFrontDistToObj > 7200 && enemiesNearOurWave === 0;
     const mustEscortAlliedWave =
         !crossLaneHGBackdoorOff &&
+        !squadAlreadyAtObjWithBaseWave &&
         laneTier <= 3 &&
         frontAllyCreepCount === 0 &&
         ourFrontDistToObj > 2600 &&

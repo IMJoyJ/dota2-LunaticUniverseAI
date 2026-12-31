@@ -520,6 +520,10 @@ function M.Init(S, State, common)
 						and (en.lastSeenAgo or 999) <= 8.0 and objLoc ~= nil
 						and J.GetDistance(en.lastLoc, objLoc) >= 3800
 					if not seenFar then unconfirmedEnemies = unconfirmedEnemies + 1 end
+				elseif (en.reviveTime or 999) <= 9.0 then
+					-- Enemy respawning within 9s can immediately TP to defend outer towers (fixes 10:40 T1 respawn trap!)
+					aliveEnOrg = aliveEnOrg + 1
+					unconfirmedEnemies = unconfirmedEnemies + 1
 				end
 			end
 			local minAlliesOrg = (laneTier == 2) and 3
@@ -557,7 +561,9 @@ function M.Init(S, State, common)
 			local avoidT1CoreClump = (laneTier == 1) and (totalLead < 1500) and (aliveEnOrg >= 4)
 				and ((J.GetPosition(bot) or 3) <= 2) and (alliesNear >= 2)
 				and (objLoc ~= nil and GetUnitToLocationDistance(bot, objLoc) > 1600)
-			if not inActiveHuntSquad and not hgBlockOtherLane and not enemyGroupedOnThisLane and not avoidT1CoreClump and botNearLane and effAllies >= minAlliesOrg and effAllies > effEnemies
+			local earlyOomBlock = (laneTier == 1) and (t1HpPctOrg >= 0.35) and (now < (turbo and (7 * 60) or (14 * 60)))
+				and ((bot:GetMaxMana() or 0) >= 250) and (J.GetMP(bot) < 0.20) and (effAllies < 4)
+			if not inActiveHuntSquad and not hgBlockOtherLane and not enemyGroupedOnThisLane and not avoidT1CoreClump and not earlyOomBlock and botNearLane and effAllies >= minAlliesOrg and effAllies > effEnemies
 			and safeFogPush and allowBehindOrgPush then
 				if S.IsBotFinishingDistantCamp(bot, objLoc, laneTier) then
 					return { allow = false, mustPeel = false, desire = 0, mode = "finish_camp", reason = "ret_finish_camp_1500" }

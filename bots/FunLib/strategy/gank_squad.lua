@@ -299,23 +299,27 @@ function M.Init(S, State, common)
 	local function BuildGankSquad(planKind, targetLoc, targetEnemy, extraEnemies, behindMid)
 		local byRole, p345Cnt, pos3Alive, hasPos3 = {}, 0, false, false
 		local nowB, turboB = DotaTime(), common.IsTurbo()
+		local inLaneWin = nowB < (turboB and (6 * 60) or (10 * 60))
 		for pid, ally in pairs(State.allies) do
 			if ally.alive and ally.pos == 3 then pos3Alive = true end
+			local manaCur = (ally.unit ~= nil and not ally.unit:IsNull() and (ally.unit:GetMana() or 0)) or 0
+			local dist = (ally.loc ~= nil and targetLoc ~= nil) and J.GetDistance(ally.loc, targetLoc) or 99999
+			local hasManaReady = (planKind == "hunt_hero" and dist > 2200) and (ally.mp >= 0.30 or manaCur >= 240) or (ally.mp >= 0.16 or manaCur >= 140)
 			if ally.alive and not ally.isHuman and ally.loc ~= nil
-			and ally.hp >= 0.55 and (ally.mp >= 0.16 or (ally.unit ~= nil and not ally.unit:IsNull() and (ally.unit:GetMana() or 0) >= 140))
+			and ally.hp >= 0.55 and hasManaReady
 			and not S.IsAssignedDefender(ally.unit)
 			and not ((planKind == "invade_jungle" or planKind == "space_push") and IsAllyBusyAway(ally, targetLoc))
 			and ally.pos >= 1 then
 				if planKind ~= "space_push" or ally.pos >= 3 then
-					local dist = J.GetDistance(ally.loc, targetLoc)
 					local pos1OnCd = (nowB < (State.lastPos1GankEndedAt or -100) + 75.0)
 					local pos2OnCd = (planKind == "invade_jungle") and (nowB < (State.lastPos2GankEndedAt or -100) + 55.0)
 					local severeDeficitP1 = ((State.totalEnemyNW or 0) - (State.totalAllyNW or 0)) >= 5500
 					local pos1CoreReady = ((ally.nw or 0) >= 9800) or (nowB >= (turboB and 15 * 60 or 28 * 60) and (ally.nw or 0) >= 8200) or (severeDeficitP1 and nowB >= (turboB and 11 * 60 or 22 * 60) and (ally.nw or 0) >= 6200)
-					local allowPos1 = (ally.pos > 2) or (ally.pos == 2 and not pos2OnCd)
+					local laneCrossMapBlock = inLaneWin and planKind == "hunt_hero" and ally.pos <= 2 and dist > 2600
+					local allowPos1 = (not laneCrossMapBlock) and ((ally.pos > 2) or (ally.pos == 2 and not pos2OnCd)
 						or (ally.pos == 1 and ((planKind == "counter_gank" and dist <= 3200)
 							or (not pos1OnCd and planKind == "hunt_hero" and dist <= 2600 and ((ally.nw or 0) >= 8800 or pos1CoreReady))
-							or (not pos1OnCd and behindMid and planKind == "invade_jungle" and pos1CoreReady and dist <= (severeDeficitP1 and 9500 or 5400))))
+							or (not pos1OnCd and behindMid and planKind == "invade_jungle" and pos1CoreReady and dist <= (severeDeficitP1 and 9500 or 5400)))))
 					local maxDist = (planKind == "hunt_hero" or planKind == "counter_gank") and (ally.canTP and 5400 or 4600)
 						or ((ally.pos == 3 and planKind == "invade_jungle") and 10500 or ((ally.pos == 2 and planKind == "invade_jungle" and not behindMid) and 3800 or ((ally.pos <= 2) and (behindMid and 7800 or 6000) or 8400)))
 					if allowPos1 and dist <= maxDist then

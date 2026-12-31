@@ -5,7 +5,7 @@ local Localization = require(GetScriptDirectory() .. '/FunLib/localization')
 
 local bot = GetBot()
 local botName = bot and bot:GetUnitName() or ''
-if bot == nil or bot:IsInvulnerable() or not bot:IsHero() or not bot:IsAlive() or not string.find(botName, 'hero') or bot:IsIllusion() then
+if bot == nil or not bot:IsHero() or not string.find(botName, 'hero') or bot:IsIllusion() then
 	return
 end
 

@@ -129,26 +129,16 @@ end
 
 local function ClearTeamFocusByCaller(bot)
 	if bot == nil or bot:IsNull() then return end
-	local team, botPid = GetTeam(), bot:GetPlayerID()
-	if botPid == nil or botPid < 0 then return end
-	local prevMap = CALLER_TARGET[team]
-	local prevTargetPid = prevMap and prevMap[botPid] or nil
-	if prevTargetPid ~= nil then
-		local tf = TEAM_FOCUS[team]
-		if tf ~= nil and tf[prevTargetPid] ~= nil then tf[prevTargetPid][botPid] = nil end
-		prevMap[botPid] = nil
-	end
+	local team, botPid = GetTeam(), bot:GetPlayerID(); if botPid == nil or botPid < 0 then return end
+	local prevMap = CALLER_TARGET[team]; local prevTargetPid = prevMap and prevMap[botPid] or nil
+	if prevTargetPid ~= nil then local tf = TEAM_FOCUS[team]; if tf ~= nil and tf[prevTargetPid] ~= nil then tf[prevTargetPid][botPid] = nil end; prevMap[botPid] = nil end
 end
-local function ClearTeamFocusOnTarget(team, targetPid)
-	if targetPid ~= nil and targetPid >= 0 and TEAM_FOCUS[team] ~= nil then TEAM_FOCUS[team][targetPid] = nil end
-end
+local function ClearTeamFocusOnTarget(team, targetPid) if targetPid ~= nil and targetPid >= 0 and TEAM_FOCUS[team] ~= nil then TEAM_FOCUS[team][targetPid] = nil end end
 local function RegisterTeamFocus(bot, target, now)
 	if bot == nil or bot:IsNull() or target == nil or target:IsNull() then return end
-	local team, botPid, tPid = GetTeam(), bot:GetPlayerID(), target:GetPlayerID()
-	if botPid == nil or botPid < 0 or tPid == nil or tPid < 0 then return end
+	local team, botPid, tPid = GetTeam(), bot:GetPlayerID(), target:GetPlayerID(); if botPid == nil or botPid < 0 or tPid == nil or tPid < 0 then return end
 	local prevMap = CALLER_TARGET[team]; if prevMap == nil then prevMap = {}; CALLER_TARGET[team] = prevMap end
-	local prevTargetPid, tf = prevMap[botPid], TEAM_FOCUS[team]
-	if tf == nil then tf = {}; TEAM_FOCUS[team] = tf end
+	local prevTargetPid, tf = prevMap[botPid], TEAM_FOCUS[team]; if tf == nil then tf = {}; TEAM_FOCUS[team] = tf end
 	if prevTargetPid ~= nil and prevTargetPid ~= tPid and tf[prevTargetPid] ~= nil then tf[prevTargetPid][botPid] = nil end
 	local bucket = tf[tPid]; if bucket == nil then bucket = {}; tf[tPid] = bucket end
 	bucket[botPid] = { expire = now + 4.5, unit = bot }; prevMap[botPid] = tPid
@@ -470,6 +460,11 @@ local function ScoreTarget(bot, target, state, ctx)
 				end
 				local tpIn = (hgHit and Strategy.CountTPReadyAlliesOutside) and Strategy.CountTPReadyAlliesOutside(ancL, 2600) or 0
 				local hgReady = hgBaseAf.allyCount + tpIn
+				local ancH = (GetHeightLevel ~= nil) and GetHeightLevel(ancL) or nil
+				local botOnPlat = (ancH == nil or GetHeightLevel(ctx.botLocation) >= ancH)
+				local tgtLowGround = (ancH ~= nil and targetLoc ~= nil and GetHeightLevel(targetLoc) < ancH)
+				if botOnPlat and tgtLowGround and SafeDist(bot, target) > math.max(120, ctx.botRawRange - 55)
+				and ((bot._hgHoldUntil or 0) > ctx.now or (hgBaseAf.enemyCount >= 2 and hgReady < hgBaseAf.enemyCount + 2)) then return 0.0 end
 				if hgBaseAf.enemyCount >= 4 and SafeDist(bot, target) > 420
 				and (hgReady <= 2 or (hgReady <= 3 and hgReady <= hgBaseAf.enemyCount - 2 and hgBaseAf.suicide)) then return 0.0 end
 			end
@@ -526,7 +521,10 @@ local function ScoreTarget(bot, target, state, ctx)
 	if not bMagicImm then
 		mult = mult + Remap(teamStun, 0.0, 5.0, 0.0, 0.3) + Remap(teamSlow, 0.0, 5.0, 0.0, 0.15)
 		if targetStunned then mult = mult + 0.4 end
-		if target:IsRooted() or target:IsNightmared() or target:IsSilenced() then mult = mult + 0.2 end
+		if target:IsRooted() or target:IsSilenced() then mult = mult + 0.2 end
+		if target:IsNightmared() then
+			mult = mult + ((bot:GetUnitName() == 'npc_dota_hero_bane') and 0.45 or ((#ctx.enemyHeroes >= 2) and -0.65 or 0.1))
+		end
 	end
 	if target:IsChanneling() then
 		mult = mult + ((ctx.myStun > 0.0 or ctx.myHasSilence) and 0.85 or 0.45)
@@ -842,22 +840,27 @@ function M.GetDesire(bot, state)
 	if bestTarget ~= nil then
 		state.lastScore, state.allowRally = bestScore, canRally; SetSelectedTarget(state, bestTarget, false, false)
 		local desire = Remap(bestScore, threshold, maxScore, 0.50, 0.95)
-		-- Laning Lv1-5 Core CS & 1v2 safety discipline: never override native_laning (0.84) to dive 1v2 while
-		-- support is pulling/warding, nor chase a >48% HP enemy past attack range into a 2v2/creep wave!
-		if ctx.bLaning and ctx.bCore and ctx.botLevel < 6 then
-			if #ctx.enemyHeroes >= 2 and #ctx.alliesWithin2000 <= 1 and J.GetHP(bestTarget) > 0.25 then desire = math.min(desire, 0.58)
-			elseif J.GetHP(bestTarget) > 0.48 and not bot:WasRecentlyDamagedByHero(bestTarget, 2.0) then
-				local hardCC, farOrEqual = bestTarget:IsStunned() or bestTarget:IsHexed(), SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 or #ctx.enemyHeroes >= #ctx.alliesWithin2000
-				if (not hardCC) and (farOrEqual or J.GetHP(bestTarget) > 0.56) then desire = math.min(desire, 0.78) end
+		-- Laning Lv1-5 Core & Support discipline: count combat-ready lane allies (<=1150u, HP>=48%, non-retreating);
+		-- stop 1v2 dives while partner is pulling/low-HP and stop supports/cores from suiciding into healthy 2v2 waves!
+		if ctx.bLaning and ctx.botLevel < 6 then
+			local tHp, hardCC, laneAllies, coreAllIn = J.GetHP(bestTarget), bestTarget:IsStunned() or bestTarget:IsHexed(), 1, false
+			for i = 1, #ctx.alliesWithin2000 do
+				local a = ctx.alliesWithin2000[i]
+				if a ~= bot and SafeDist(bot, a) <= 1150 and J.GetHP(a) >= 0.48 and SafeActiveMode(a) ~= BOT_MODE_RETREAT then
+					laneAllies = laneAllies + 1
+					if J.IsCore(a) and SafeActiveMode(a) == BOT_MODE_ATTACK then coreAllIn = true end
+				end
+			end
+			if #ctx.enemyHeroes >= 2 and laneAllies < #ctx.enemyHeroes and tHp > 0.25 then desire = math.min(desire, 0.55)
+			elseif not ctx.bCore then
+				if tHp > 0.42 and (not hardCC) and not (laneAllies > #ctx.enemyHeroes and ctx.botHP >= 0.55) and not (coreAllIn and tHp < 0.55) then desire = math.min(desire, 0.58) end
+			elseif tHp > 0.48 and not bot:WasRecentlyDamagedByHero(bestTarget, 2.0) then
+				local farOrEqual = SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 or #ctx.enemyHeroes >= laneAllies
+				if (not hardCC) and (farOrEqual or tHp > 0.56) then desire = math.min(desire, 0.78) end
 			end
 		end
-		if ctx.activeMode == BOT_MODE_ATTACK and (bot:IsUsingAbility() or bot:IsChanneling() or J.GetHP(bestTarget) < 0.30) then
-			desire = math.max(desire, 0.75)
-		end
-		if desire >= 0.50 then
-			J.SetCombatTarget(bot, bestTarget)
-			if canRally then RegisterTeamFocus(bot, bestTarget, ctx.now) end
-		end
+		if ctx.activeMode == BOT_MODE_ATTACK and (bot:IsUsingAbility() or bot:IsChanneling() or J.GetHP(bestTarget) < 0.30) then desire = math.max(desire, 0.75) end
+		if desire >= 0.50 then J.SetCombatTarget(bot, bestTarget); if canRally then RegisterTeamFocus(bot, bestTarget, ctx.now) end end
 		return desire
 	end
 	if ctx.activeMode == BOT_MODE_ATTACK and ctx.botHP > 0.35 then
@@ -876,8 +879,7 @@ function M.GetDesire(bot, state)
 end
 
 local function GetChaseInterceptLoc(target, state)
-	local tLoc = SafeGetLoc(target)
-	if tLoc == nil then return state.lastKnownLoc end
+	local tLoc = SafeGetLoc(target); if tLoc == nil then return state.lastKnownLoc end
 	if state.lastKnownLoc ~= nil and J.GetDistance(tLoc, state.lastKnownLoc) < 200 then return tLoc end
 	local predLoc = (target.GetExtrapolatedLocation and target:GetExtrapolatedLocation(0.25)) or tLoc
 	return (predLoc ~= nil and IsLocationPassable(predLoc)) and predLoc or tLoc

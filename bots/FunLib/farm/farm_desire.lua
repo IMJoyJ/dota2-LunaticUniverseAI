@@ -98,6 +98,7 @@ function M.GetDesireHelper(bot, state, deps)
 		or (J.IsDoingTormentor(bot) and bNotClone)
 		or (bNotClone and (Strategy.GetTormentorLockLevel() ~= "none" or Strategy.IsRoshanCommitted() or (Strategy.ShouldJoinPushCampaign(bot) and not finishingDistantCampEarly)))
 		or (bNotClone and not J.IsInLaningPhase() and J.GetHP(bot) >= 0.42 and Strategy.IsInGankSquad ~= nil and Strategy.IsInGankSquad(bot))
+		or (bNotClone and Strategy.IsSoloPickoffActive ~= nil and Strategy.IsSoloPickoffActive(bot))
 		or DotaTime() < 25
 		or ((botActiveMode == BOT_MODE_SECRET_SHOP or botActiveMode == BOT_MODE_RUNE
 			or botActiveMode == BOT_MODE_WARD or botActiveMode == BOT_MODE_OUTPOST) and botActiveModeDesire >= 0.50)
@@ -855,6 +856,7 @@ function M.GetDesireHelper(bot, state, deps)
 				state.preferedCamp = nil
 			end
 
+			local bReleasedJungle = (Strategy.ShouldReleaseHalfMapJungle ~= nil and Strategy.ShouldReleaseHalfMapJungle(bot))
 			local hasCampSustainF = (bot:GetHealthRegen() or 0) >= 14 or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
 				or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard')
 				or J.HasItem(bot, 'item_heart') or J.HasItem(bot, 'item_tranquil_boots') or J.HasItem(bot, 'item_bloodstone')
@@ -862,13 +864,12 @@ function M.GetDesireHelper(bot, state, deps)
 			local preferCampOverWave = false
 			if not lowHpNoCampSustain and state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil and not J.Site.IsCampDangerous(bot, state.preferedCamp) then
 				local cDist = GetUnitToLocationDistance(bot, state.preferedCamp.cattr.location)
-				if bestLaneFront == nil or state.farmState == FARM_STATE_FARM then
+				if bestLaneFront == nil or (state.farmState == FARM_STATE_FARM and not bReleasedJungle) then
 					preferCampOverWave = true
-				else
+				elseif not bReleasedJungle then
 					local wDist = GetUnitToLocationDistance(bot, bestLaneFront)
 					local wNearBase = ourAncLocF ~= nil and J.GetDistance(bestLaneFront, ourAncLocF) <= 5600
-					local waveBias = wNearBase and 1250 or 900
-					preferCampOverWave = (cDist <= 2800 and cDist + waveBias < wDist) or (cDist + 650 < wDist and cDist <= 2200)
+					preferCampOverWave = (cDist <= 2800 and cDist + (wNearBase and 1250 or 900) < wDist) or (cDist + 650 < wDist and cDist <= 2200)
 				end
 			end
 

@@ -21,9 +21,13 @@ function GetTeamPlayers(nTeam, bypass)
 	-- if cache ~= nil then return cache end
 
 	local nIDs = orig_GetTeamPlayers(nTeam)
+	if nIDs == nil then return {} end
 	if nTeam == TEAM_DIRE then
 		if direTeamPlaters ~= nil then
 			return direTeamPlaters
+		end
+		if #nIDs == 0 then
+			return nIDs
 		end
 		
 		local sHuman = {}
@@ -535,6 +539,18 @@ end
 --   * Ranged attacks & spells cast WITHIN range from High Ground (zero down-ramp movement!),
 --   * Single-frame melee creep-aggro pull onto High Ground (_hgCreepAggroPullTick == GameTime()),
 --   * Fighting enemies ON High Ground, winning chases (+2 outnumber), and exiting via a clear opposite lane!
+-- Abilities/items that physically teleport, leap, or pull the caster onto targetLoc (must enforce allowRange = 0 on HG!)
+local SELF_COMMIT_HG_ABILITIES = {
+	item_blink = true, item_overwhelming_blink = true, item_swift_blink = true, item_arcane_blink = true,
+	item_harpoon = true, phantom_assassin_phantom_strike = true, riki_blink_strike = true,
+	legion_commander_duel = true, huskar_life_break = true, spirit_breaker_charge_of_darkness = true,
+	sandking_burrowstrike = true, void_spirit_astral_step = true, faceless_void_time_walk = true,
+	antimage_blink = true, queenofpain_blink = true, slark_pounce = true, kez_grappling_claw = true,
+	tusk_snowball = true, magnataur_skewer = true, marci_rebound = true, morphling_waveform = true,
+	storm_spirit_ball_lightning = true, pangolier_swashbuckle = true, shredder_timber_chain = true,
+	rattletrap_hookshot = true, earth_spirit_rolling_boulder = true, ember_spirit_activate_fire_remnant = true,
+}
+
 local function IsBlockedHighGroundRampDrop(unit, targetLoc, allowRange, hAbility)
 	if unit == nil or targetLoc == nil or GetHeightLevel == nil then return false end
 	if unit.IsBot == nil or not unit:IsBot() or unit.IsHero == nil or not unit:IsHero() then return false end
@@ -544,8 +560,7 @@ local function IsBlockedHighGroundRampDrop(unit, targetLoc, allowRange, hAbility
 		if abName == 'item_tpscroll' or abName == 'item_travel_boots' or abName == 'item_travel_boots_2' then
 			return false
 		end
-		if abName == 'item_blink' or abName == 'item_overwhelming_blink'
-		or abName == 'item_swift_blink' or abName == 'item_arcane_blink' then
+		if SELF_COMMIT_HG_ABILITIES[abName] then
 			allowRange = 0
 		elseif allowRange == nil then
 			local cr = (hAbility.GetCastRange ~= nil) and hAbility:GetCastRange() or 0
@@ -564,7 +579,7 @@ local function IsBlockedHighGroundRampDrop(unit, targetLoc, allowRange, hAbility
 	local ancH = GetHeightLevel(ancLoc)
 	if GetHeightLevel(botLoc) < ancH then return false end
 	local dTgtAnc = math.sqrt((targetLoc.x - ancLoc.x)^2 + (targetLoc.y - ancLoc.y)^2)
-	if GetHeightLevel(targetLoc) >= ancH and dTgtAnc <= 3450 then return false end
+	if GetHeightLevel(targetLoc) >= ancH and dTgtAnc <= 3320 then return false end
 	local dToTgt = math.sqrt((targetLoc.x - botLoc.x)^2 + (targetLoc.y - botLoc.y)^2)
 	if (allowRange or 0) > 0 then
 		if dToTgt <= (allowRange - 15) then return false end
@@ -577,7 +592,7 @@ local function IsBlockedHighGroundRampDrop(unit, targetLoc, allowRange, hAbility
 			local standY = targetLoc.y + (botLoc.y - targetLoc.y) * ratio
 			local standPos = Vector(standX, standY, botLoc.z)
 			local dStandAnc = math.sqrt((standX - ancLoc.x)^2 + (standY - ancLoc.y)^2)
-			if GetHeightLevel(standPos) >= ancH and dStandAnc <= 3450 then
+			if GetHeightLevel(standPos) >= ancH and dStandAnc <= 3320 then
 				return false
 			end
 		end
@@ -774,12 +789,30 @@ if originalAction_DropItem then
 end
 
 local originalAction_MoveToLocation = CDOTA_Bot_Script.Action_MoveToLocation
+local function EnforceHighGroundHold(unit)
+	if originalAction_MoveToLocation == nil or unit == nil or unit:IsNull() then return end
+	local curAct = unit.GetCurrentActionType ~= nil and unit:GetCurrentActionType() or nil
+	if curAct ~= BOT_ACTION_TYPE_ATTACK and curAct ~= BOT_ACTION_TYPE_MOVE_TO and curAct ~= BOT_ACTION_TYPE_MOVE_TO_DIRECTLY then
+		return
+	end
+	local ourAnc = GetAncient ~= nil and GetAncient(unit:GetTeam()) or nil
+	if ourAnc == nil or ourAnc:IsNull() then return end
+	local ancLoc, botLoc = ourAnc:GetLocation(), unit:GetLocation()
+	if ancLoc == nil or botLoc == nil then return end
+	local dx, dy = ancLoc.x - botLoc.x, ancLoc.y - botLoc.y
+	local d = math.sqrt(dx * dx + dy * dy)
+	if d > 1200 then
+		local step = 180 / d
+		originalAction_MoveToLocation(unit, ClampLocToMap(Vector(botLoc.x + dx * step, botLoc.y + dy * step, botLoc.z)))
+	end
+end
 if originalAction_MoveToLocation then
 	function CDOTA_Bot_Script:Action_MoveToLocation(vLocation)
 		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
 			return nil
 		end
 		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
+			EnforceHighGroundHold(self)
 			return nil
 		end
 		return originalAction_MoveToLocation(self, ClampLocToMap(vLocation))
@@ -793,9 +826,51 @@ if originalAction_MoveDirectly then
 			return nil
 		end
 		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
+			EnforceHighGroundHold(self)
 			return nil
 		end
 		return originalAction_MoveDirectly(self, ClampLocToMap(vLocation))
+	end
+end
+
+local originalAction_MoveToUnit = CDOTA_Bot_Script.Action_MoveToUnit
+if originalAction_MoveToUnit then
+	function CDOTA_Bot_Script:Action_MoveToUnit(hUnit)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hUnit == nil or hUnit:IsNull() then
+			return nil
+		end
+		if hUnit.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hUnit:GetLocation(), 0, nil) then
+			EnforceHighGroundHold(self)
+			return nil
+		end
+		return originalAction_MoveToUnit(self, hUnit)
+	end
+end
+
+local originalActionPush_MoveToLocation = CDOTA_Bot_Script.ActionPush_MoveToLocation
+if originalActionPush_MoveToLocation then
+	function CDOTA_Bot_Script:ActionPush_MoveToLocation(vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
+			EnforceHighGroundHold(self)
+			return nil
+		end
+		return originalActionPush_MoveToLocation(self, ClampLocToMap(vLocation))
+	end
+end
+
+local originalActionQueue_MoveToLocation = CDOTA_Bot_Script.ActionQueue_MoveToLocation
+if originalActionQueue_MoveToLocation then
+	function CDOTA_Bot_Script:ActionQueue_MoveToLocation(vLocation)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or vLocation == nil then
+			return nil
+		end
+		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
+			return nil
+		end
+		return originalActionQueue_MoveToLocation(self, ClampLocToMap(vLocation))
 	end
 end
 
@@ -818,12 +893,46 @@ if originalAction_AttackUnit then
 		end
 		local isAggroPull = (self._hgCreepAggroPullTick ~= nil and GameTime ~= nil and self._hgCreepAggroPullTick == GameTime())
 		if not isAggroPull and hUnit.GetLocation ~= nil then
-			local atkR = (self.GetAttackRange ~= nil and self:GetAttackRange()) or 150
+			local atkR = math.max(0, ((self.GetAttackRange ~= nil and self:GetAttackRange()) or 150) - 85)
 			if IsBlockedHighGroundRampDrop(self, hUnit:GetLocation(), atkR, nil) then
+				EnforceHighGroundHold(self)
 				return nil
 			end
 		end
 		return originalAction_AttackUnit(self, hUnit, bOnce)
+	end
+end
+
+local originalActionPush_AttackUnit = CDOTA_Bot_Script.ActionPush_AttackUnit
+if originalActionPush_AttackUnit then
+	function CDOTA_Bot_Script:ActionPush_AttackUnit(hUnit, bOnce)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hUnit == nil or hUnit:IsNull() or not hUnit:IsAlive() then
+			return nil
+		end
+		if hUnit.GetLocation ~= nil then
+			local atkR = math.max(0, ((self.GetAttackRange ~= nil and self:GetAttackRange()) or 150) - 85)
+			if IsBlockedHighGroundRampDrop(self, hUnit:GetLocation(), atkR, nil) then
+				EnforceHighGroundHold(self)
+				return nil
+			end
+		end
+		return originalActionPush_AttackUnit(self, hUnit, bOnce)
+	end
+end
+
+local originalActionQueue_AttackUnit = CDOTA_Bot_Script.ActionQueue_AttackUnit
+if originalActionQueue_AttackUnit then
+	function CDOTA_Bot_Script:ActionQueue_AttackUnit(hUnit, bOnce)
+		if self == nil or self:IsNull() or not self:IsAlive() or IsUnitCommandRestricted(self) or hUnit == nil or hUnit:IsNull() or not hUnit:IsAlive() then
+			return nil
+		end
+		if hUnit.GetLocation ~= nil then
+			local atkR = math.max(0, ((self.GetAttackRange ~= nil and self:GetAttackRange()) or 150) - 85)
+			if IsBlockedHighGroundRampDrop(self, hUnit:GetLocation(), atkR, nil) then
+				return nil
+			end
+		end
+		return originalActionQueue_AttackUnit(self, hUnit, bOnce)
 	end
 end
 
@@ -834,6 +943,7 @@ if originalAction_AttackMove then
 			return nil
 		end
 		if IsBlockedHighGroundRampDrop(self, vLocation, 0, nil) then
+			EnforceHighGroundHold(self)
 			return nil
 		end
 		return originalAction_AttackMove(self, ClampLocToMap(vLocation))
