@@ -5,25 +5,10 @@ local GAMEMODE_ARDM = GAMEMODE_ARDM or 20
 local M = {}
 
 function M.Register( X, state )
-	-- Align initial sAbilityLevelUpList on mid-game script reload (trim already-spent ability points)
-	local function TrimSkillListToSpentPoints(fullList)
-		if fullList == nil or #fullList == 0 then return fullList end
-		local botLevel = (state.bot and state.bot.GetLevel and state.bot:GetLevel()) or 1
-		local availPts = (state.bot and state.bot.GetAbilityPoints and state.bot:GetAbilityPoints()) or 0
-		local nPointsSpent = math.max(0, botLevel - availPts)
-		local trimmed = {}
-		for i = nPointsSpent + 1, #fullList do
-			table.insert(trimmed, fullList[i])
-		end
-		if #trimmed > 0 then
-			return trimmed
-		end
-		return J.Utils.CombineTablesUnique(
-			J.Skill.GetTalentList(state.bot), J.Skill.GetAbilityList(state.bot))
-	end
-
+	-- Align initial sAbilityLevelUpList against already-learned ability/talent levels.
+	-- Safe at PRE_GAME (Lv1, availPts=0 preserves Entry #1) and on mid-game reloads / !pos swaps.
 	if state.sAbilityLevelUpList ~= nil and #state.sAbilityLevelUpList > 0 then
-		state.sAbilityLevelUpList = TrimSkillListToSpentPoints(state.sAbilityLevelUpList)
+		state.sAbilityLevelUpList = J.Skill.SyncSkillListToHeroState(state.bot, state.sAbilityLevelUpList)
 	end
 
 	-- Reload BotBuild for the current hero+role (shared by ARDM swap and !pos swap)
@@ -36,29 +21,8 @@ function M.Register( X, state )
 			state.bDeafaultAbilityHero = state.BotBuild['bDeafaultAbility']
 			state.bDeafaultItemHero = state.BotBuild['bDeafaultItem']
 			if newBuild['sSkillList'] ~= nil and #newBuild['sSkillList'] > 0 then
-				local fullList = newBuild['sSkillList']
-
-				-- Strip entries from the front that the bot has already learned.
-				-- The bot may have leveled abilities in a different order (old role),
-				-- so entries at the front of the new list may reference abilities that
-				-- are already at max level or can't be upgraded further.
-				local botLevel = state.bot:GetLevel()
-				local nPointsSpent = botLevel - state.bot:GetAbilityPoints()
-				-- Remove the first N entries where N = ability points already spent
-				-- This aligns the list with the bot's current level progression
-				local trimmed = {}
-				for i = nPointsSpent + 1, #fullList do
-					table.insert(trimmed, fullList[i])
-				end
-
-				if #trimmed > 0 then
-					state.sAbilityLevelUpList = trimmed
-				else
-					-- All entries consumed, fall back to generic
-					state.sAbilityLevelUpList = J.Utils.CombineTablesUnique(
-						J.Skill.GetTalentList(state.bot), J.Skill.GetAbilityList(state.bot))
-				end
-				print("[Reload] Skill list: "..#state.sAbilityLevelUpList.." entries remaining (spent "..nPointsSpent.." points)")
+				state.sAbilityLevelUpList = J.Skill.SyncSkillListToHeroState(state.bot, newBuild['sSkillList'])
+				print("[Reload] Skill list: "..#state.sAbilityLevelUpList.." entries remaining")
 			end
 		else
 			print("[Reload] dofile FAILED for "..heroFile..": "..tostring(newBuild))
@@ -192,173 +156,42 @@ function M.Register( X, state )
 		then
 			if J.IsTryingtoUseAbility(state.bot) then return end
 
-			-- Proactive ultimate priority: if an upcoming ultimate within the next 6 entries is upgradable right now
-			-- (Lv6/12/18), upgrade it immediately so reload offsets or build shifts NEVER delay ultimate availability!
-			for uIdx = 1, math.min(#state.sAbilityLevelUpList, 6) do
-				local uName = state.sAbilityLevelUpList[uIdx]
-				if uName ~= nil then
-					local uAb = state.bot:GetAbilityByName(uName)
-					if state.botName == 'npc_dota_hero_kez' and (uAb == nil or uAb:IsHidden()) then
-						if uName == 'kez_raptor_dance' then uAb = state.bot:GetAbilityByName('kez_ravens_veil')
-						elseif uName == 'kez_ravens_veil' then uAb = state.bot:GetAbilityByName('kez_raptor_dance') end
-					end
-					if uAb ~= nil and not uAb:IsHidden() and uAb.IsUltimate and uAb:IsUltimate()
-					and botLevel >= uAb:GetHeroLevelRequiredToUpgrade()
-					and uAb:CanAbilityBeUpgraded()
-					and uAb:GetLevel() < uAb:GetMaxLevel() then
-						state.bot:ActionImmediate_LevelAbility(uAb:GetName())
-						table.remove(state.sAbilityLevelUpList, uIdx)
+			-- ARDM: if the head ability doesn't exist yet on a freshly swapped hero, rebuild list.
+			if GetGameMode() == GAMEMODE_ARDM and state.sAbilityLevelUpList[1] ~= nil then
+				local headAb = state.bot:GetAbilityByName(state.sAbilityLevelUpList[1])
+				if headAb == nil then
+					local abilityList = J.Skill.GetAbilityList(state.bot)
+					local talentList = J.Skill.GetTalentList(state.bot)
+					if #abilityList >= 3 then
+						print("[ARDM] Ability '"..tostring(state.sAbilityLevelUpList[1]).."' not found on "..state.botName..", rebuilding skill list (abilities: "..#abilityList..", talents: "..#talentList..")")
+						state.sAbilityLevelUpList = J.Utils.CombineTablesUnique(talentList, abilityList)
+						return
+					else
+						print("[ARDM] Abilities not ready for "..state.botName.." ("..#abilityList.."), waiting")
 						return
 					end
 				end
 			end
 
-			local abilityName = state.sAbilityLevelUpList[1]
-
-			-- Skip nil entries in skill list (can happen with broken talent mappings)
-			if abilityName == nil then
-				print("[WARN] Nil entry in sAbilityLevelUpList for "..state.botName..", removing")
-				table.remove(state.sAbilityLevelUpList, 1)
-				return
-			end
-
-			local abilityToLevelup = state.bot:GetAbilityByName( abilityName )
-
-			-- ARDM: if the ability doesn't exist on this hero, the skill list may have been
-			-- built when the hero was still sleeping/uninitialized. Try to rebuild it.
-			if abilityToLevelup == nil and GetGameMode() == GAMEMODE_ARDM then
-				local abilityList = J.Skill.GetAbilityList(state.bot)
-				local talentList = J.Skill.GetTalentList(state.bot)
-				if #abilityList >= 3 then
-					print("[ARDM] Ability '"..abilityName.."' not found on "..state.botName..", rebuilding skill list (abilities: "..#abilityList..", talents: "..#talentList..")")
-					state.sAbilityLevelUpList = J.Utils.CombineTablesUnique(talentList, abilityList)
-					return -- retry with fresh list next frame
-				else
-					print("[ARDM] Abilities not ready for "..state.botName.." ("..#abilityList.."), waiting")
-					return
-				end
-			end
-
-			if abilityName == 'npc_dota_hero_kez'
-			and (abilityToLevelup == nil or abilityToLevelup:IsHidden()) then
-				return
-			end
-
-			-- Kez abilities
-			if state.botName == 'npc_dota_hero_kez' then
-				if state.bot.kez_mode == 'sai' then
-					for i = 0, 6 do
-						local hAbility = state.bot:GetAbilityInSlot(i)
-						if hAbility ~= nil then
-							local sAbilityName = hAbility:GetName()
-							if state.sAbilityLevelUpList[1] == 'kez_echo_slash' and sAbilityName == 'kez_falcon_rush'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_falcon_rush'
-							elseif state.sAbilityLevelUpList[1] == 'kez_grappling_claw' and sAbilityName == 'kez_talon_toss'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_talon_toss'
-							elseif state.sAbilityLevelUpList[1] == 'kez_kazurai_katana' and sAbilityName == 'kez_shodo_sai'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_shodo_sai'
-							elseif state.sAbilityLevelUpList[1] == 'kez_raptor_dance' and sAbilityName == 'kez_ravens_veil'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_ravens_veil'
-							end
-						end
-					end
-				else
-					for i = 0, 6 do
-						local hAbility = state.bot:GetAbilityInSlot(i)
-						if hAbility ~= nil then
-							local sAbilityName = hAbility:GetName()
-							if state.sAbilityLevelUpList[1] == 'kez_falcon_rush' and sAbilityName == 'kez_echo_slash'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_echo_slash'
-							elseif state.sAbilityLevelUpList[1] == 'kez_talon_toss' and sAbilityName == 'kez_grappling_claw'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_grappling_claw'
-							elseif state.sAbilityLevelUpList[1] == 'kez_shodo_sai' and sAbilityName == 'kez_kazurai_katana'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_kazurai_katana'
-							elseif state.sAbilityLevelUpList[1] == 'kez_ravens_veil' and sAbilityName == 'kez_raptor_dance'
-							then
-								abilityToLevelup = hAbility
-								state.sAbilityLevelUpList[1] = 'kez_raptor_dance'
-							end
-						end
-					end
-				end
-			end
-
-			-- fix phoenix_fire_spirits can't upgrade bug.
-			if abilityName == 'phoenix_fire_spirits' then
-				local hLaunchSpirit = state.bot:GetAbilityByName('phoenix_launch_fire_spirit')
-				if hLaunchSpirit ~= nil and not hLaunchSpirit:IsHidden() then
-					return
-				end
-			end
-
-			-- fix 'alchemist_unstable_concoction can't upgrade bug.
-			if abilityName == 'alchemist_unstable_concoction' then
-				local hConcThrow = state.bot:GetAbilityByName('alchemist_unstable_concoction_throw')
-				if hConcThrow ~= nil and not hConcThrow:IsHidden() then
-					return
-				end
-			end
-
-			-- ARDM: ability doesn't exist on this hero — skip it
-			if abilityToLevelup == nil then
-				print("[ARDM] Ability "..abilityName.." not found on "..state.botName..", skipping")
-				table.remove( state.sAbilityLevelUpList, 1 )
-				return
-			end
-
-			if not abilityToLevelup:IsHidden()
-			    and botLevel >= abilityToLevelup:GetHeroLevelRequiredToUpgrade()
-				and abilityToLevelup:CanAbilityBeUpgraded()
-				and abilityToLevelup:GetLevel() < abilityToLevelup:GetMaxLevel()
-			then
-				state.bot:ActionImmediate_LevelAbility(abilityToLevelup:GetName())
-				table.remove( state.sAbilityLevelUpList, 1 )
-			elseif abilityToLevelup:GetLevel() >= abilityToLevelup:GetMaxLevel() then
-				-- Already maxed (e.g. after script reload / role swap); advance cleanly without error
-				table.remove( state.sAbilityLevelUpList, 1 )
-			elseif abilityName == 'generic_hidden' then
-				local nextAbility = state.sAbilityLevelUpList[2]
-				print("[WARN] Level up ability "..abilityName.." for "..state.botName.." does not make sense. try to upgrade the next ability: "..tostring(nextAbility))
-				table.remove( state.sAbilityLevelUpList, 1 )
-				if nextAbility then
-					state.bot:ActionImmediate_LevelAbility(nextAbility)
-				end
-			elseif not abilityToLevelup:IsHidden() and botLevel >= abilityToLevelup:GetHeroLevelRequiredToUpgrade() then
-				-- still try it
-				print("[WARN] Level up ability "..abilityName.." for "..state.botName.." may fail because it was called on ability that's not available or can't get upgraded anymore.")
-				state.bot:ActionImmediate_LevelAbility(abilityName)
-				table.remove( state.sAbilityLevelUpList, 1 )
-			else
-				print("[WARN] Skipped to level up ability "..abilityName.." for "..state.botName.." for this time because it may fail.")
-				if botLevel > 25 then
-					print("[WARN] Ignore ability "..abilityName.." for "..state.botName.." because it may always fail.")
-					table.remove( state.sAbilityLevelUpList, 1 )
-				end
+			local chosenIdx, chosenName = J.Skill.SelectNextUpgradableSkill(
+				state.bot, state.botName, botLevel, state.sAbilityLevelUpList)
+			if chosenIdx ~= nil and chosenName ~= nil then
+				state.bot:ActionImmediate_LevelAbility(chosenName)
+				table.remove(state.sAbilityLevelUpList, chosenIdx)
 			end
 		end
 
-		if botLevel > 25 and botLevel < 30 and state.bot:GetAbilityPoints() >= 1 and #state.sAbilityLevelUpList <= 3 then
-			state.sAbilityLevelUpList = J.Utils.CombineTablesUnique(J.Skill.GetTalentList( state.bot ), J.Skill.GetAbilityList( state.bot ))
+		if botLevel >= 26 and botLevel <= 30 and state.bot:GetAbilityPoints() >= 1 and #state.sAbilityLevelUpList <= 3 then
+			state.sAbilityLevelUpList = J.Skill.SyncSkillListToHeroState(
+				state.bot,
+				J.Utils.CombineTablesUnique(J.Skill.GetTalentList( state.bot ), J.Skill.GetAbilityList( state.bot )))
 		end
 
-		-- ARDM fallback: if skill list is empty but we still have points, rebuild from current abilities
-		if GetGameMode() == GAMEMODE_ARDM and #state.sAbilityLevelUpList == 0 and state.bot:GetAbilityPoints() > 0 then
-			print("[ARDM] Skill list exhausted for "..state.botName.." at Lv"..botLevel.." with "..state.bot:GetAbilityPoints().." points, rebuilding")
-			state.sAbilityLevelUpList = J.Utils.CombineTablesUnique(J.Skill.GetTalentList(state.bot), J.Skill.GetAbilityList(state.bot))
+		-- Fallback: if skill list is empty at any level with unspent points, rebuild from remaining learnable skills/talents
+		if #state.sAbilityLevelUpList == 0 and state.bot:GetAbilityPoints() > 0 then
+			state.sAbilityLevelUpList = J.Skill.SyncSkillListToHeroState(
+				state.bot,
+				J.Utils.CombineTablesUnique(J.Skill.GetTalentList(state.bot), J.Skill.GetAbilityList(state.bot)))
 		end
 	end
 

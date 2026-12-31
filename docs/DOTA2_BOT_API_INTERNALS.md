@@ -214,3 +214,20 @@ Verified directly against Patch 7.42a `pak01_dir.vpk` and `server.dll` (`HeroID 
   - Rejects couriers (`#dota_hud_error_cant_cast_on_courier`) and units already carrying `modifier_bex_eldritch_grasp` (`dota_hud_error_eldritch_grasp_already_applied`). Instant `0.0s` cast point; valid anchors include self, allied heroes, allied towers, `npc_dota_bex_cosmic_horror`, `npc_dota_bex_cosmic_horror_lesser`, and `npc_dota_bex_tendril`.
 - **`bex_madness` stack tracking (`CDOTA_Modifier_Bex_Madness_Tracker` @ `0x181bd7030`)**:
   - Accumulated Madness (`1..99`) is readable via `unit:GetModifierStackCount(unit:GetModifierByName('modifier_bex_madness_tracker'))`; triggered forced friendly-fire state (`2.5s`, `+1.0s` Lv25 left talent) is `modifier_bex_madness_debuff` (strong-dispellable only).
+
+---
+
+## 8. Patch 7.42 Leveling, Talents & `special_bonus_attributes` in Bot VM
+
+Verified directly against Patch 7.42 `server.dll`:
+
+- **Auto-leveled `special_bonus_attributes` inside `CDOTA_BaseNPC_Hero::HeroLevelUp` (`0x182da48b7..0x182da4bb2`)**:
+  - Every level up increments `m_iAbilityPoints` (`[hero+0x1b64]`). At hero levels **15, 16, 17, 19, 20, 21, 22**, `HeroLevelUp` immediately checks `special_bonus_attributes` via jump table `0x182da551c` (`target = 1, 2, 3, 3, 4, 5, 6, 7` for Lv15..22), calls `UpgradeAbility(false)` on it, and decrements `m_iAbilityPoints--`.
+  - Level **18** (`target = 3`, already satisfied at Lv17) and Levels **23+** (`target = 7`, satisfied at Lv22) leave `m_iAbilityPoints` unconsumed.
+- **Bot VM `ActionImmediate_LevelAbility` vs Human Panorama Talent UI**:
+  - Human Panorama talent picks (`0x181f6d160`) invoke `CDOTA_BaseNPC_Hero::UpgradeAbility(talent, bSpendAbilityPoint = false)` (`vtable[+0xfb8]`), costing 0 ability points.
+  - Bot VM `ActionImmediate_LevelAbility` (`0x182bfd2f0`) emits `DOTA_UNIT_ORDER_TRAIN_ABILITY` (`OrderType = 11`), whose validator (`0x1827fb79c`) requires `m_iAbilityPoints + m_iAghanimsAbilityPoints > 0` and whose executor (`0x1827fcb45`) unconditionally passes `bSpendAbilityPoint = true` (`r8b = 1`) even for talents.
+- **Required Bot-Script Hygiene (`aba_skill.lua` & `build_levelup.lua`)**:
+  - **Never** synchronize `sAbilityLevelUpList` by slicing `botLevel - bot:GetAbilityPoints()` — at PRE_GAME (`GetLevel() == 1`, `GetAbilityPoints() == 0`) that strips Entry #1 from every hero, and on mid-game reloads it falsely counts up to 7 auto-leveled `special_bonus_attributes` points against `sSkillList`. Always sync exact-per-ability via `J.Skill.SyncSkillListToHeroState`.
+  - **Never** delete an entry from `sAbilityLevelUpList` solely because `CanAbilityBeUpgraded()` is `false` while `botLevel >= GetHeroLevelRequiredToUpgrade()` — tier-locked talents can report a lower required level while still unupgradable; scan forward and preserve them in place until unlocked.
+  - Proactive Lv6/12/18 ultimate priority ensures the lone Lv18 ability point always upgrades Ultimate Lv3 instead of getting stuck behind a talent until Lv23–25.

@@ -263,6 +263,167 @@ function X.IsHeroInEnemyTeam( sHero )
 end
 
 
+local KEZ_SAI_MAP = {
+	kez_echo_slash = 'kez_falcon_rush',
+	kez_grappling_claw = 'kez_talon_toss',
+	kez_kazurai_katana = 'kez_shodo_sai',
+	kez_raptor_dance = 'kez_ravens_veil',
+}
+
+local KEZ_KATANA_MAP = {
+	kez_falcon_rush = 'kez_echo_slash',
+	kez_talon_toss = 'kez_grappling_claw',
+	kez_shodo_sai = 'kez_kazurai_katana',
+	kez_ravens_veil = 'kez_raptor_dance',
+}
+
+function X.ResolveHeroAbility( bot, botName, abName )
+	if bot == nil or abName == nil then return nil, abName end
+	local resolvedName = abName
+	if botName == 'npc_dota_hero_kez' then
+		local mapped = (bot.kez_mode == 'sai') and KEZ_SAI_MAP[abName] or KEZ_KATANA_MAP[abName]
+		if mapped ~= nil then
+			local mAb = bot:GetAbilityByName(mapped)
+			if mAb ~= nil and not mAb:IsHidden() then
+				return mAb, mapped
+			end
+		end
+	end
+	local ab = bot:GetAbilityByName(resolvedName)
+	if botName == 'npc_dota_hero_kez' and (ab == nil or ab:IsHidden()) then
+		local alt = KEZ_SAI_MAP[abName] or KEZ_KATANA_MAP[abName]
+		if alt ~= nil then
+			local altAb = bot:GetAbilityByName(alt)
+			if altAb ~= nil and not altAb:IsHidden() then
+				return altAb, alt
+			end
+		end
+	end
+	return ab, resolvedName
+end
+
+-- Synchronize a hero's planned skill list against already-learned ability/talent levels.
+-- Unlike naive (botLevel - availPts) slicing, this:
+--   1. Never strips Entry #1 at PRE_GAME (when GetLevel()==1 and GetAbilityPoints()==0).
+--   2. Ignores Patch 7.42 auto-leveled special_bonus_attributes (which consume ability
+--      points at Lv15-17 and Lv19-22 without appearing in sSkillList).
+--   3. Preserves exact remaining upgrades after mid-game script reload or !pos role swaps.
+function X.SyncSkillListToHeroState( bot, fullList )
+	if fullList == nil or #fullList == 0 then return fullList end
+	if bot == nil or bot.GetAbilityByName == nil then return fullList end
+
+	local botLevel = (bot.GetLevel and bot:GetLevel()) or 1
+	local availPts = (bot.GetAbilityPoints and bot:GetAbilityPoints()) or 0
+	local now = (DotaTime and DotaTime()) or 0
+	if botLevel <= 1 and (now < -20 or availPts >= 1) then
+		local copy = {}
+		for i = 1, #fullList do copy[i] = fullList[i] end
+		return copy
+	end
+
+	local botName = (bot.GetUnitName and bot:GetUnitName()) or ''
+	local credited = {}
+	local trimmed = {}
+	for i = 1, #fullList do
+		local abName = fullList[i]
+		if abName ~= nil and abName ~= generic_hidden then
+			local ab = X.ResolveHeroAbility(bot, botName, abName)
+			local curLv = (ab ~= nil and ab.GetLevel ~= nil) and ab:GetLevel() or 0
+			local maxLv = (ab ~= nil and ab.GetMaxLevel ~= nil) and ab:GetMaxLevel() or 0
+			local used = credited[abName] or 0
+			if ab ~= nil and (used < curLv or (maxLv > 0 and curLv >= maxLv)) then
+				credited[abName] = used + 1
+			else
+				table.insert(trimmed, abName)
+			end
+		end
+	end
+
+	if #trimmed > 0 then
+		return trimmed
+	end
+	return Utils.CombineTablesUnique(X.GetTalentList(bot), X.GetAbilityList(bot))
+end
+
+-- Pick the best currently-upgradable entry from skillList without deleting entries that are
+-- merely level-gated (e.g. Lv15/20/25 talents reached early, or spells temporarily hidden).
+-- Returns: chosenIdx, resolvedAbilityName (or nil, nil if nothing is upgradable right now).
+function X.SelectNextUpgradableSkill( bot, botName, botLevel, skillList )
+	if bot == nil or skillList == nil or #skillList == 0 then return nil, nil end
+
+	-- 1. Strip permanently dead / nil / generic_hidden / already-maxed entries in place.
+	local i = 1
+	while i <= #skillList do
+		local abName = skillList[i]
+		if abName == nil or abName == generic_hidden then
+			table.remove(skillList, i)
+		else
+			local ab = X.ResolveHeroAbility(bot, botName, abName)
+			if ab == nil then
+				table.remove(skillList, i)
+			else
+				local maxLv = (ab.GetMaxLevel ~= nil) and ab:GetMaxLevel() or 0
+				if maxLv > 0 and ab:GetLevel() >= maxLv then
+					table.remove(skillList, i)
+				else
+					i = i + 1
+				end
+			end
+		end
+	end
+
+	if #skillList == 0 then return nil, nil end
+
+	local function isSubAbilityBlocked(abName)
+		if abName == 'phoenix_fire_spirits' then
+			local hSub = bot:GetAbilityByName('phoenix_launch_fire_spirit')
+			if hSub ~= nil and not hSub:IsHidden() then return true end
+		elseif abName == 'alchemist_unstable_concoction' then
+			local hSub = bot:GetAbilityByName('alchemist_unstable_concoction_throw')
+			if hSub ~= nil and not hSub:IsHidden() then return true end
+		end
+		return false
+	end
+
+	local function canUpgradeNow(ab)
+		if ab == nil then return false end
+		if ab.IsHidden ~= nil and ab:IsHidden() then return false end
+		local reqLv = (ab.GetHeroLevelRequiredToUpgrade ~= nil) and ab:GetHeroLevelRequiredToUpgrade() or 0
+		if botLevel < reqLv then return false end
+		if ab.CanAbilityBeUpgraded ~= nil and not ab:CanAbilityBeUpgraded() then return false end
+		local maxLv = (ab.GetMaxLevel ~= nil) and ab:GetMaxLevel() or 0
+		if maxLv > 0 and ab:GetLevel() >= maxLv then return false end
+		return true
+	end
+
+	-- 2. Proactive ultimate priority (Lv6/12/18): if an upcoming ultimate within the next
+	--    6 entries is upgradable right now, level it immediately so reload offsets or
+	--    build shifts never delay ultimate availability (and at Lv18 beats talent points).
+	for uIdx = 1, math.min(#skillList, 6) do
+		local uName = skillList[uIdx]
+		if uName ~= nil and not isSubAbilityBlocked(uName) then
+			local uAb, uResolved = X.ResolveHeroAbility(bot, botName, uName)
+			if uAb ~= nil and uAb.IsUltimate ~= nil and uAb:IsUltimate() and canUpgradeNow(uAb) then
+				return uIdx, uResolved
+			end
+		end
+	end
+
+	-- 3. Scan forward for the first currently-upgradable entry, keeping any temporarily
+	--    level-gated entries (e.g. Lv10/15/20/25 talents) intact in place until unlocked.
+	for idx = 1, #skillList do
+		local abName = skillList[idx]
+		if abName ~= nil and not isSubAbilityBlocked(abName) then
+			local ab, resolved = X.ResolveHeroAbility(bot, botName, abName)
+			if canUpgradeNow(ab) then
+				return idx, resolved
+			end
+		end
+	end
+
+	return nil, nil
+end
+
 function X.GetOutfitName( bot )
 
 	return 'item_'..string.gsub( bot:GetUnitName(), 'npc_dota_hero_', '' )..'_outfit'
