@@ -290,7 +290,7 @@ function M.ManageInventoryAndSelling(bot, state)
 								local it = bot:GetItemInSlot(mainSlot)
 								if it ~= nil then
 									local n = it:GetName()
-									if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem'
+									if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' and n ~= 'item_grisgris'
 									and not string.find(n, 'boots') and n ~= 'item_power_treads' and n ~= 'item_guardian_greaves' then
 										local c = GetItemCost(n) or 99999
 										if c < minCost then
@@ -307,19 +307,6 @@ function M.ManageInventoryAndSelling(bot, state)
 								bot._wardSwapReadyAt = (botDistanceFromFountain > 0 and bot:DistanceFromSecretShop() > 0) and (currentTime + 6.25) or 0
 							end
 							break
-						end
-					end
-				else
-					-- Only stash wards to backpack when all 6 main slots are full (otherwise keep ready in main!)
-					if wardSlot >= 0 and wardSlot <= 5 and not M.HasEmptyMainSlot(bot) then
-						for bpSlot = 6, 8 do
-							local bpItem = bot:GetItemInSlot(bpSlot)
-							if bpItem == nil then
-								if bot:ActionImmediate_SwapItems(wardSlot, bpSlot) then
-									bot._lastWardSwapTime = currentTime
-								end
-								break
-							end
 						end
 					end
 				end
@@ -455,6 +442,25 @@ function M.ManageInventoryAndSelling(bot, state)
 			end
 		end
 
+		-- Proactive late-game in-shop cleanup of obsolete early junk even when 2+ slots are empty
+		-- (prevents carries who visit Fountain once at 40-58m from lugging Quelling Blade to 70m).
+		if currentTime > 26 * 60 or botWorth >= 14000 then
+			local lateJunk = (botWorth >= 18000 or totalEmptyShop <= 2)
+				and { 'item_branches', 'item_quelling_blade', 'item_magic_stick', 'item_orb_of_venom', 'item_blight_stone',
+					'item_circlet', 'item_slippers', 'item_gauntlets', 'item_mantle',
+					'item_bracer', 'item_null_talisman', 'item_wraith_band', 'item_magic_wand' }
+				or { 'item_branches', 'item_quelling_blade', 'item_magic_stick', 'item_orb_of_venom', 'item_blight_stone' }
+			for _, jName in ipairs(lateJunk) do
+				if not IsProtectedByCurrentTarget(bot, jName)
+				and (jName ~= 'item_magic_stick' or hasWandAlready or totalEmptyShop <= 2) then
+					local jSlot = bot:FindItemSlot(jName)
+					if jSlot >= 0 and jSlot <= 8 then
+						M.SafeSellItem(bot, bot:GetItemInSlot(jSlot))
+					end
+				end
+			end
+		end
+
 		if (currentTime > 18 * 60 or botWorth > 20000)
 			and HasRealUpgradedBoots( bot )
 		then
@@ -513,5 +519,111 @@ function M.ManageInventoryAndSelling(bot, state)
 		end
 	end
 end
+
+local OFF_FOUNTAIN_DROP_TIER1 = {
+	'item_branches', 'item_faerie_fire', 'item_tango', 'item_tango_single',
+	'item_clarity', 'item_flask', 'item_blood_grenade', 'item_infused_raindrop',
+	'item_quelling_blade', 'item_magic_stick', 'item_orb_of_venom', 'item_blight_stone',
+	'item_circlet', 'item_slippers', 'item_gauntlets', 'item_mantle',
+}
+local OFF_FOUNTAIN_DROP_TIER2 = {
+	'item_magic_wand', 'item_bracer', 'item_wraith_band', 'item_null_talisman', 'item_soul_ring',
+}
+local SLOTLESS_NEXT_ITEMS = {
+	item_tpscroll = true, item_aghanims_shard = true, item_ultimate_scepter_2 = true,
+}
+
+-- Breaks off-fountain 9/9 slot deadlocks for dominant heroes who stay alive on the map for 30+ min
+-- without visiting a shop (e.g. 0-death support sitting at 4,200g unable to buy next Pipe component
+-- because magic_wand/quelling_blade occupies slot 6). Strictly out-of-combat, backpack-first,
+-- never drops boots/wards/dust/smoke/major items, and marks dropped item so recovery ignores it.
+function M.BreakOffFountainSlotDeadlock(bot, state, solver)
+	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() then return false end
+	if bot:IsChanneling() or bot:IsUsingAbility() or bot:IsCastingAbility()
+		or bot:IsInvisible() or bot:HasModifier('modifier_teleporting')
+	then
+		return false
+	end
+	if bot.GetCurrentActionType and bot:GetCurrentActionType() == BOT_ACTION_TYPE_DROP_ITEM then
+		return false
+	end
+
+	local currentTime = (state ~= nil and state.currentTime) or DotaTime()
+	local botWorth = (state ~= nil and state.botWorth) or (bot.GetNetWorth and bot:GetNetWorth()) or 0
+	if currentTime < 18 * 60 and botWorth < 10000 then return false end
+	if currentTime - (bot._lastOffFountainDropAt or -999) < 12.0 then return false end
+
+	-- Only needed outside shop zones (in shop, ManageInventoryAndSelling sells cleanly for gold)
+	local inShopNow = (GetGameMode() == GAMEMODE_TURBO)
+		or (bot:DistanceFromFountain() == 0)
+		or (bot:DistanceFromSecretShop() == 0)
+	if inShopNow then return false end
+
+	-- Must be genuinely 9/9 full across inventory + backpack (slots 0..8)
+	if Item.GetEmptyInventoryAmount(bot) > 0 or Utils.CountBackpackEmptySpace(bot) > 0 then
+		return false
+	end
+
+	-- Must be actively blocked from purchasing an affordable next component that requires >=1 extra slot
+	local nextBasic = bot.currBuyingBasicItem
+	local nextTarget = bot.currBuyingItemInPurchaseList
+	if nextBasic == nil or nextTarget == nil or SLOTLESS_NEXT_ITEMS[nextBasic] then
+		return false
+	end
+	local basicCost = GetItemCost(nextBasic) or 0
+	if (bot:GetGold() or 0) < basicCost then
+		return false
+	end
+	if solver ~= nil and solver.ComputeTargetPeakExtraSlots ~= nil then
+		if solver.ComputeTargetPeakExtraSlots(bot, nextTarget) <= 0 then
+			return false
+		end
+	end
+
+	-- Strictly out of combat so Action_DropItem never interrupts fighting or retreating
+	local botMode = (state ~= nil and state.botMode) or bot:GetActiveMode()
+	if botMode == BOT_MODE_RETREAT or botMode == BOT_MODE_ATTACK or botMode == BOT_MODE_ROSHAN then
+		return false
+	end
+	local nearEnemies = J.GetNearbyHeroes(bot, 1400, true, BOT_MODE_NONE) or {}
+	if #nearEnemies > 0 or bot:WasRecentlyDamagedByAnyHero(5.0) then
+		return false
+	end
+
+	-- Search backpack (6..8) first, then main (0..5), in strict priority order
+	local allowTier2 = (currentTime >= 24 * 60 or botWorth >= 12000)
+	local function FindDropCandidate(nameList)
+		for _, itemName in ipairs(nameList) do
+			if not IsProtectedByCurrentTarget(bot, itemName) and not UNSELLABLE_ITEMS[itemName] then
+				for _, slotRange in ipairs({ { 6, 8 }, { 0, 5 } }) do
+					for s = slotRange[1], slotRange[2] do
+						local it = bot:GetItemInSlot(s)
+						if it ~= nil and not it:IsNull() and it:GetName() == itemName then
+							return s, it, itemName
+						end
+					end
+				end
+			end
+		end
+		return nil, nil, nil
+	end
+
+	local dropSlot, dropItem, dropName = FindDropCandidate(OFF_FOUNTAIN_DROP_TIER1)
+	if dropItem == nil and allowTier2 then
+		dropSlot, dropItem, dropName = FindDropCandidate(OFF_FOUNTAIN_DROP_TIER2)
+	end
+	if dropItem == nil then return false end
+
+	bot:Action_DropItem(dropItem, bot:GetLocation())
+	bot._lastOffFountainDropAt = currentTime
+	bot._intentionallyDroppedNames = bot._intentionallyDroppedNames or {}
+	bot._intentionallyDroppedHandles = bot._intentionallyDroppedHandles or {}
+	bot._intentionallyDroppedNames[dropName] = currentTime + 180
+	bot._intentionallyDroppedHandles[dropItem] = true
+	return true
+end
+
+	M.OFF_FOUNTAIN_DROP_TIER1 = OFF_FOUNTAIN_DROP_TIER1
+M.OFF_FOUNTAIN_DROP_TIER2 = OFF_FOUNTAIN_DROP_TIER2
 
 return M

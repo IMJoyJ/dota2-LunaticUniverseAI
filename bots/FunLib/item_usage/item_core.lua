@@ -41,7 +41,10 @@ function M.Register( X, state )
 		for _, nSlot in pairs( nItemSlot )
 		do
 			local hItem = state.bot:GetItemInSlot( nSlot )
-			if J.CanCastAbility(hItem)
+			local bIsPassiveConsumable = ( hItem ~= nil and not hItem:IsNull()
+				and hItem:GetName() == 'item_grisgris'
+				and not hItem:IsHidden() and hItem:IsActivated() )
+			if J.CanCastAbility(hItem) or bIsPassiveConsumable
 			then
 				local sItemName = hItem:GetName()
 				if	X.ConsiderItemDesire[sItemName] ~= nil

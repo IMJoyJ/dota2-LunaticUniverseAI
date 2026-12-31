@@ -33,7 +33,8 @@ function M.ItemOpsDesire(bot, state)
                         end
                     end
                     local nDropOwner = droppedItem.owner
-                    if nDropOwner ~= nil and nDropOwner == bot and not string.find(itemName, 'token') then
+                    local isLateCheapJunk = DotaTime() >= 18 * 60 and (GetItemCost(itemName) or 99999) <= 550
+                    if nDropOwner ~= nil and nDropOwner == bot and not string.find(itemName, 'token') and not isLateCheapJunk then
                         state.PickedItem = droppedItem
                     end
                     if state.PickedItem ~= nil and GetItemCost(itemName) > state.minPickItemCost then
@@ -301,6 +302,7 @@ function M.FindLeastExpensiveItemSlot(bot)
 		if bot:GetItemInSlot(i) ~= nil
 		and bot:GetItemInSlot(i):GetName() ~= 'item_aegis'
 		and bot:GetItemInSlot(i):GetName() ~= 'item_rapier'
+		and bot:GetItemInSlot(i):GetName() ~= 'item_grisgris'
 		then
 			local item = bot:GetItemInSlot(i):GetName()
 

@@ -105,6 +105,8 @@ function ItemPurchaseThink()
 
 	InventoryRebalancer.RebalanceInventory(bot, state)
 
+	SellManager.BreakOffFountainSlotDeadlock(bot, state, RecipeSolver)
+
 	ShopExecution.ProcessPurchaseQueue(bot, state, RecipeSolver, SellManager)
 end
 

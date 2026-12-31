@@ -70,13 +70,18 @@ end
 function M.HandleDroppedItemRecovery(bot, state, deps)
 	local sellManager = deps.sellManager
 
-	-- try to recover own dropped items (only while alive, excluding early consumables & intentionally dropped lotuses, and require free main slot 0..5!)
+	-- try to recover own dropped items (only while alive, excluding early consumables, intentionally dropped items & lotuses, and require free main slot 0..5!)
 	if bot:IsAlive() then
+		local nowT = (state and state.currentTime) or DotaTime()
 		local dropped = GetDroppedItemList()
 		for _, d in pairs(dropped) do
 			if d ~= nil and d.owner == bot and d.item ~= nil and not d.item:IsNull() then
 				local dName = d.item:GetName()
+				local wasIntentionallyDropped = (bot._intentionallyDroppedHandles and bot._intentionallyDroppedHandles[d.item])
+					or (bot._intentionallyDroppedNames and dName ~= nil and (bot._intentionallyDroppedNames[dName] or 0) > nowT)
+					or (nowT >= 18 * 60 and dName ~= nil and (GetItemCost(dName) or 99999) <= 550)
 				if sellManager.HasEmptyMainSlot(bot)
+				and not wasIntentionallyDropped
 				and not string.find(dName, 'token')
 				and not string.find(dName, 'famango')
 				and not Utils.HasValue(Item['tEarlyConsumableItem'], dName) then

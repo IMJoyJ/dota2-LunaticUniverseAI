@@ -231,3 +231,17 @@ Verified directly against Patch 7.42 `server.dll`:
   - **Never** synchronize `sAbilityLevelUpList` by slicing `botLevel - bot:GetAbilityPoints()` — at PRE_GAME (`GetLevel() == 1`, `GetAbilityPoints() == 0`) that strips Entry #1 from every hero, and on mid-game reloads it falsely counts up to 7 auto-leveled `special_bonus_attributes` points against `sSkillList`. Always sync exact-per-ability via `J.Skill.SyncSkillListToHeroState`.
   - **Never** delete an entry from `sAbilityLevelUpList` solely because `CanAbilityBeUpgraded()` is `false` while `botLevel >= GetHeroLevelRequiredToUpgrade()` — tier-locked talents can report a lower required level while still unupgradable; scan forward and preserve them in place until unlocked.
   - Proactive Lv6/12/18 ultimate priority ensures the lone Lv18 ability point always upgrades Ultimate Lv3 instead of getting stuck behind a talent until Lv23–25.
+
+---
+
+## 9. `CDOTA_Bot::OptimizeBackpackItems` (`0x182bc56c0`) Engine Swap Contract
+
+Verified directly against Patch 7.42 `server.dll`:
+
+- **Unconditional Per-Tick C++ Backpack Optimizer**:
+  - `CDOTA_Bot::Think()` (`0x182bcaf58`) calls `CDOTA_Bot::OptimizeBackpackItems()` (`0x182bc56c0`) **unconditionally on every bot tick** whenever `GetActiveMode() ~= BOT_MODE_ITEM (21)`, regardless of Lua `item_purchase_generic.lua` overrides.
+  - For each backpack slot `6..8`, C++ scores the item as `0x7fffffff` (`INT_MAX`) if its name contains `item_ward_observer`, `item_ward_sentry`, or `item_ward_dispenser`, and otherwise raw `item->GetCost()` (`vtable[+0xea8]`).
+  - For each main slot `0..5`, C++ skips items where `CanBePutInBackpack()` (`vtable[+0xed8]`, `AllowedInBackpack`) is `false` and skips wards, scores empty slots as `0`, and scores all other main items by raw `GetCost()`. If the cheapest swappable main item has strictly lower score than the backpack item, C++ immediately calls `SwapItems(bpSlot, bestMainSlot)` with zero cooldown and restarts the loop.
+- **Architectural Implications**:
+  - **Never fight `OptimizeBackpackItems` from Lua**: Swapping a lower raw-cost backpack item (e.g. `1400g` boots or `100g` consumables) over a higher raw-cost swappable main item (e.g. `2800g` component), or stashing wards into backpack when main slots are full, causes C++ to **revert the swap 1 tick (0.03s) later**, putting the real item on a permanent 6-second backpack-disable cooldown every 11s. Always gate Lua backpack promotions with `InventoryRebalancer.WouldEngineRevertSwap(bpName, mainName, botMode)`.
+  - **Passive Consumables (`ItemCanBeConsumed = 1`, `AllowedInBackpack = 0`)**: Items such as `item_grisgris` carry `DOTA_ABILITY_BEHAVIOR_PASSIVE | DOTA_ABILITY_BEHAVIOR_UNSWAPPABLE` with `ItemCanBeConsumed = 1`. They must be excluded from all swap-victim pickers (`sCanNotSwitchItems` / `NEVER_EVICT_MAIN`) and allowed past `J.CanCastAbility`'s `IsPassive()` check in `item_core.lua`, where `Action_UseAbility` hits `CastAbilityNoTarget` (`0x182b9156a`) and emits `OrderType = 41` (`DOTA_UNIT_ORDER_CONSUME_ITEM`).

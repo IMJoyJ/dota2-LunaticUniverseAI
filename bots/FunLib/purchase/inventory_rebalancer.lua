@@ -26,6 +26,11 @@ local NEVER_EVICT_MAIN = {
 	item_cheese = true,
 	item_refresher_shard = true,
 	item_moon_shard = true,
+	item_grisgris = true,
+	item_foragers_kit = true,
+	item_foragers_health = true,
+	item_foragers_mana = true,
+	item_foragers_stats = true,
 }
 
 local TOP_TIER_PROMOTION_ITEMS = {
@@ -45,6 +50,26 @@ local WARD_ITEMS = {
 	item_ward_sentry = true,
 	item_ward_dispenser = true,
 }
+
+-- Matches Valve's C++ CDOTA_Bot::OptimizeBackpackItems (server.dll 0x182bc56c0), which runs
+-- unconditionally every tick outside BOT_MODE_ITEM and swaps any backpack item with higher
+-- raw GetItemCost (or INT_MAX for wards) over any swappable cheaper main-inventory item.
+-- Any Lua swap that violates this ordering is reverted 1 tick (0.03s) later by C++, causing
+-- a permanent 6-second backpack cooldown ping-pong loop!
+function M.WouldEngineRevertSwap(bpName, mainName, botMode)
+	if botMode == BOT_MODE_ITEM or mainName == nil or bpName == nil then
+		return false
+	end
+	if WARD_ITEMS[bpName] then
+		return false
+	end
+	if WARD_ITEMS[mainName] then
+		return true
+	end
+	local bpCost = GetItemCost(bpName) or 0
+	local mainCost = GetItemCost(mainName) or 0
+	return mainCost > bpCost
+end
 
 local HYSTERESIS_THRESHOLD = 400
 
@@ -292,48 +317,46 @@ function M.RebalanceInventory(bot, state)
 	end
 
 	local bestBpSlot = nil
-	local bestBpScore = 0
+	local bestMainSlot = nil
+	local bestMargin = HYSTERESIS_THRESHOLD - 1
+	local bestBpItemName = nil
+
 	for bpSlot = 6, 8 do
 		local bpItem = bot:GetItemInSlot(bpSlot)
 		if bpItem ~= nil and not bpItem:IsNull() then
 			local bpName = bpItem:GetName()
-			local score = ScoreItem(bot, bpSlot, bpItem, bpName, true, botMode, currentTime, nearbyEnemies1600, soleBestBootSlot)
-			if score > bestBpScore then
-				bestBpScore = score
-				bestBpSlot = bpSlot
-			end
-		end
-	end
-
-	if bestBpSlot == nil or bestBpScore <= 0 then
-		return false
-	end
-
-	local worstMainSlot = nil
-	local worstMainScore = 9999999
-	for mainSlot = 0, 5 do
-		local mainItem = bot:GetItemInSlot(mainSlot)
-		if mainItem ~= nil and not mainItem:IsNull() then
-			local mainName = mainItem:GetName()
-			if mainName ~= nil and not IsProtectedMainItem(bot, mainSlot, mainName, botMode, currentTime, soleBestBootSlot) then
-				local score = ScoreItem(bot, mainSlot, mainItem, mainName, false, botMode, currentTime, nearbyEnemies1600, soleBestBootSlot)
-				if score < worstMainScore then
-					worstMainScore = score
-					worstMainSlot = mainSlot
+			local bpScore = ScoreItem(bot, bpSlot, bpItem, bpName, true, botMode, currentTime, nearbyEnemies1600, soleBestBootSlot)
+			if bpScore > 0 then
+				for mainSlot = 0, 5 do
+					local mainItem = bot:GetItemInSlot(mainSlot)
+					if mainItem ~= nil and not mainItem:IsNull() then
+						local mainName = mainItem:GetName()
+						if mainName ~= nil
+							and not IsProtectedMainItem(bot, mainSlot, mainName, botMode, currentTime, soleBestBootSlot)
+							and not M.WouldEngineRevertSwap(bpName, mainName, botMode)
+						then
+							local mainScore = ScoreItem(bot, mainSlot, mainItem, mainName, false, botMode, currentTime, nearbyEnemies1600, soleBestBootSlot)
+							local margin = bpScore - mainScore
+							if margin >= HYSTERESIS_THRESHOLD and margin > bestMargin then
+								bestMargin = margin
+								bestBpSlot = bpSlot
+								bestMainSlot = mainSlot
+								bestBpItemName = bpName
+							end
+						end
+					end
 				end
 			end
 		end
 	end
 
-	if worstMainSlot ~= nil and bestBpScore >= worstMainScore + HYSTERESIS_THRESHOLD then
-		local bpItem = bot:GetItemInSlot(bestBpSlot)
-		local bpName = bpItem ~= nil and not bpItem:IsNull() and bpItem:GetName() or nil
-		local swapped = bot:ActionImmediate_SwapItems(bestBpSlot, worstMainSlot)
+	if bestBpSlot ~= nil and bestMainSlot ~= nil then
+		local swapped = bot:ActionImmediate_SwapItems(bestBpSlot, bestMainSlot)
 		if swapped then
 			bot._lastRebalanceSwapTime = currentTime
-			if bpName ~= nil and NeedsConsumableNow(bot, bpName, currentTime) then
+			if bestBpItemName ~= nil and NeedsConsumableNow(bot, bestBpItemName, currentTime) then
 				bot._consumableProtectedUntil = bot._consumableProtectedUntil or {}
-				bot._consumableProtectedUntil[bpName] = currentTime + 11.0
+				bot._consumableProtectedUntil[bestBpItemName] = currentTime + 11.0
 			end
 			return true
 		end

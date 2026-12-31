@@ -37,7 +37,7 @@ local function HasAnyFreeSlot(u)
 end
 
 local function IsProtectedKeyItem(n)
-	return n == 'item_aegis' or n == 'item_rapier' or n == 'item_gem'
+	return n == 'item_aegis' or n == 'item_rapier' or n == 'item_gem' or n == 'item_grisgris'
 end
 
 local function IsBootsItem(n)

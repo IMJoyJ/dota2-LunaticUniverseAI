@@ -140,7 +140,7 @@ local function TryMoveWardToMain(hItem)
 			local it = bot:GetItemInSlot(ms)
 			if it ~= nil then
 				local n = it:GetName()
-				if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem'
+				if n ~= 'item_aegis' and n ~= 'item_rapier' and n ~= 'item_gem' and n ~= 'item_grisgris'
 				and not string.find(n, 'boots') and n ~= 'item_power_treads' and n ~= 'item_guardian_greaves' then
 					local c = GetItemCost(n) or 99999
 					if c < minCost then

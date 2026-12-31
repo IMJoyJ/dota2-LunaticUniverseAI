@@ -1024,6 +1024,57 @@ function M.Register( X, state )
 		return BOT_ACTION_DESIRE_NONE
 
 	end
+
+	-- 格里斯护符 (Witch Doctor innate: PASSIVE | UNSWAPPABLE | ItemCanBeConsumed=1 -> Action_UseAbility emits CONSUME_ITEM=41)
+	X.ConsiderItemDesire["item_grisgris"] = function( hItem )
+		local bot = state.bot
+		if hItem == nil or hItem:IsNull() or not bot:IsAlive() then
+			return BOT_ACTION_DESIRE_NONE
+		end
+
+		local now = DotaTime()
+		local grisGold = 0
+		if bot.GetModifierByName and bot.GetModifierStackCount then
+			local modIdx = bot:GetModifierByName( 'modifier_item_grisgris_counter' )
+			if modIdx ~= nil and modIdx >= 0 then
+				grisGold = bot:GetModifierStackCount( modIdx ) or 0
+			end
+		end
+
+		-- Check whether Gris-Gris locking a main slot is pushing a real item (>=900g) into backpack
+		local otherMainOccupied = 0
+		for s = 0, 5 do
+			local it = bot:GetItemInSlot( s )
+			if it ~= nil and not it:IsNull() and it:GetName() ~= 'item_grisgris' then
+				otherMainOccupied = otherMainOccupied + 1
+			end
+		end
+		local hasRealBackpackItem = false
+		for s = 6, 8 do
+			local it = bot:GetItemInSlot( s )
+			if it ~= nil and not it:IsNull() then
+				local nm = it:GetName()
+				if nm ~= nil and not string.find( nm, '^item_recipe_' ) and (GetItemCost( nm ) or 0) >= 900 then
+					hasRealBackpackItem = true
+					break
+				end
+			end
+		end
+
+		local nextCost = (bot.GetNextItemPurchaseValue and bot:GetNextItemPurchaseValue()) or 0
+		local curGold = bot:GetGold() or 0
+		local completesMajorNow = (now >= 18 * 60 and nextCost >= 1400 and grisGold >= 450
+			and curGold < nextCost and curGold + grisGold >= nextCost)
+		local slotJammed = (otherMainOccupied >= 5 and hasRealBackpackItem and (now >= 22 * 60 or grisGold >= 500))
+		local highCashIn = (grisGold >= 1200 and (otherMainOccupied >= 5 or now >= 26 * 60))
+		local lateCashIn = (now >= 32 * 60 and (grisGold >= 700 or otherMainOccupied >= 5))
+
+		if slotJammed or completesMajorNow or highCashIn or lateCashIn then
+			return BOT_ACTION_DESIRE_HIGH, bot, 'none', '消耗格里斯护符换取金币'
+		end
+
+		return BOT_ACTION_DESIRE_NONE
+	end
 end
 
 return M
