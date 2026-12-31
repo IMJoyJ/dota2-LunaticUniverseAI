@@ -512,9 +512,11 @@ function X.ConsiderDoubleEdge()
             local canKill = 0
             local creepList = {}
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange * 2, true)
-            local bSafeSelfHP = J.GetHP(bot) > 0.3
-                and bot:GetHealth() > nSelfDamage * 1.5
-                and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > 0.3
+            local nNearLaneEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 900)
+            local minPostHpPct = (nNearLaneEnemies ~= nil and #nNearLaneEnemies >= 1) and 0.62 or 0.45
+            local bSafeSelfHP = J.GetHP(bot) > minPostHpPct
+                and bot:GetHealth() > nSelfDamage * 1.8
+                and (bot:GetHealth() - nSelfDamage) / bot:GetMaxHealth() > minPostHpPct
 
             for _, creep in pairs(nEnemyLaneCreeps)
             do

@@ -101,18 +101,26 @@ sRoleItemsBuyList['pos_3'] = {
 }
 
 sRoleItemsBuyList['pos_1'] = {
-	"item_crystal_maiden_outfit",
+    "item_tango",
+    "item_double_branches",
+    "item_circlet",
+    "item_mantle",
+
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_witch_blade",
+    "item_dragon_lance",
     "item_kaya",
     "item_kaya_and_sange",--
+    "item_hurricane_pike",--
     "item_black_king_bar",--
-    "item_shivas_guard",--
     "item_aghanims_shard",
-	"item_octarine_core",--
-    "item_travel_boots",
+    "item_devastator",--
+    "item_octarine_core",--
     "item_moon_shard",
     "item_ultimate_scepter_2",
     "item_sheepstick",--
-    "item_travel_boots_2",--
 }
 
 sRoleItemsBuyList['pos_2'] = {
@@ -650,18 +658,39 @@ function X.ConsiderReactiveTazer()
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
-local function IsSafeBlastOffLanding(loc)
+local function IsSafeBlastOffLanding(loc, targetHero)
     if loc == nil then return false end
     if bot._hgHoldUntil ~= nil and DotaTime() < bot._hgHoldUntil then return false end
     if Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, loc) then return false end
-    if J.GetHP(bot) < 0.40 then return false end
+
+    local myHP = J.GetHP(bot)
+    local bCanKillTarget = targetHero ~= nil and J.IsValidHero(targetHero)
+        and (J.GetHP(targetHero) < 0.40 or J.CanKillTarget(targetHero, nBlastOffDamage * 1.15, DAMAGE_TYPE_MAGICAL))
+    local bEarlyOrCore = (DotaTime() < 12 * 60) or bCore
+    local minHP = (bEarlyOrCore and not bCanKillTarget) and 0.58 or 0.42
+    if myHP < minHP then return false end
+
     local allies = J.GetAlliesNearLoc(loc, 1300) or {}
     local enemies = J.GetEnemiesNearLoc(loc, 1100) or {}
     if #enemies >= 2 and #allies < #enemies then return false end
     if #enemies >= 3 and #allies < 2 then return false end
+
+    -- Techies is a fragile 700-range hero and Blast Off! deals 20% current HP self-damage:
+    -- NEVER leap face-first into healthy lane enemies in even 1v1/2v2 laning or as a Pos 1-2 core
+    -- unless the target is in kill range, disabled/channeling, or we clearly outnumber them!
+    if bEarlyOrCore and not bCanKillTarget and #enemies >= 1 then
+        local bTargetControlled = targetHero ~= nil and J.IsValidHero(targetHero)
+            and (J.IsDisabled(targetHero) or targetHero:IsChanneling())
+        if #allies <= #enemies and not bTargetControlled then
+            return false
+        end
+    end
+
     local nearTowers = bot:GetNearbyTowers(1600, true) or {}
     for _, tw in pairs(nearTowers) do
-        if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, loc) <= 840 and #allies < 3 then
+        if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, loc) <= 860
+            and (DotaTime() < 12 * 60 or #allies < 3)
+        then
             return false
         end
     end
@@ -692,7 +721,7 @@ function X.ConsiderBlastOff()
         and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
         and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
         then
-            if enemyHero:IsChanneling() and IsSafeBlastOffLanding(enemyHero:GetLocation())
+            if enemyHero:IsChanneling() and IsSafeBlastOffLanding(enemyHero:GetLocation(), enemyHero)
             then
                 return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
             end
@@ -726,7 +755,7 @@ function X.ConsiderBlastOff()
 		then
             local eta = nCastPoint + nLeapDuration
             local landLoc = J.IsChasingTarget(bot, botTarget) and botTarget:GetExtrapolatedLocation(eta) or botTarget:GetLocation()
-            if IsSafeBlastOffLanding(landLoc) then
+            if IsSafeBlastOffLanding(landLoc, botTarget) then
                 return BOT_ACTION_DESIRE_HIGH, landLoc
             end
 		end
@@ -748,14 +777,9 @@ function X.ConsiderBlastOff()
                 and ((#nTargetInRangeAlly > #nInRangeAlly)
                     or bot:WasRecentlyDamagedByAnyHero(2))
                 then
-                    if J.GetHP(bot) < 0.5
-                    and J.CanCastOnNonMagicImmune(enemyHero)
-                    and bot:GetHealth() < J.GetTotalEstimatedDamageToTarget(nInRangeEnemy, bot)
-                    then
-                        return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
-                    else
-                        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), nCastRange)
-                    end
+                    -- Patch 7.31+/7.42: Blast Off! deals non-lethal 20% current HP self-damage (cannot self-deny).
+                    -- ALWAYS leap away toward Fountain to escape — NEVER suicide-jump onto the chasing enemy!
+                    return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), nCastRange)
                 end
             end
         end
@@ -1101,7 +1125,7 @@ function X.ConsiderCombo()
                 local eta = nCastPoint + nLeapDuration
                 local landLoc = (J.IsChasingTarget(bot, botTarget) or J.CanKillTarget(botTarget, nComboDmg, DAMAGE_TYPE_MAGICAL))
                     and botTarget:GetExtrapolatedLocation(eta) or botTarget:GetLocation()
-                if IsSafeBlastOffLanding(landLoc) then
+                if IsSafeBlastOffLanding(landLoc, botTarget) then
                     return BOT_ACTION_DESIRE_HIGH, landLoc, ComboFlag
                 end
             end

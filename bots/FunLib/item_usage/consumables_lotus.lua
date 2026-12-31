@@ -1075,6 +1075,37 @@ function M.Register( X, state )
 
 		return BOT_ACTION_DESIRE_NONE
 	end
+
+	-- Patch 7.42 Forager's Kit food consumables: grant permanent stats/int/damage & free occupied inventory slots!
+	X.ConsiderItemDesire["item_foragers_stats"] = function( hItem )
+		local bot = state.bot
+		if hItem == nil or hItem:IsNull() or not bot:IsAlive() then return BOT_ACTION_DESIRE_NONE end
+		return BOT_ACTION_DESIRE_HIGH, bot, 'none', '吃掉采菌属性果实获得永久属性并腾格子'
+	end
+
+	X.ConsiderItemDesire["item_foragers_mana"] = function( hItem )
+		local bot = state.bot
+		if hItem == nil or hItem:IsNull() or not bot:IsAlive() then return BOT_ACTION_DESIRE_NONE end
+		local botMP = bot:GetMaxMana() > 0 and (bot:GetMana() / bot:GetMaxMana()) or 1
+		local emptySlots = J.Item.GetEmptyInventoryAmount( bot )
+		if botMP < 0.90 or emptySlots <= 2 or bot:GetMaxMana() <= 0 then
+			return BOT_ACTION_DESIRE_HIGH, bot, 'none', '吃掉采菌回蓝果实获得永久智力并腾格子'
+		end
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	X.ConsiderItemDesire["item_foragers_health"] = function( hItem )
+		local bot = state.bot
+		if hItem == nil or hItem:IsNull() or not bot:IsAlive() then return BOT_ACTION_DESIRE_NONE end
+		local nNearEnemies = J.GetNearbyHeroes( bot, 650, true, BOT_MODE_NONE )
+		local emptySlots = J.Item.GetEmptyInventoryAmount( bot )
+		if not bot:WasRecentlyDamagedByAnyHero( 2.5 ) and #nNearEnemies == 0 then
+			if J.GetHP( bot ) < 0.88 or emptySlots <= 2 then
+				return BOT_ACTION_DESIRE_HIGH, bot, 'unit', '吃掉采菌回血果实获得永久攻击并腾格子'
+			end
+		end
+		return BOT_ACTION_DESIRE_NONE
+	end
 end
 
 return M
