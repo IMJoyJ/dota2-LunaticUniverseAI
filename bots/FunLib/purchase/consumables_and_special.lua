@@ -185,10 +185,18 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 		state.lastBootsCheck = currentTime
 	end
 
-	--买小净化 (strictly reserve peak slots, cap count & cooldown; allow post-laning farming cores with empty bottle up to 22m!)
+	--买小净化 (strictly reserve peak slots, cap count & cooldown; allow empty-bottle mids from 4m+ & post-laning farming cores up to 22m!)
 	local clarityCap = (J.GetPosition(bot) >= 4) and 3 or 4
 	local clarityEndTime = (J.GetPosition(bot) <= 3) and (22 * 60) or (12 * 60)
-	local bottleEmptyOrNone = (not J.HasItem(bot, 'item_bottle')) or (Item.GetItemCharges(bot, 'item_bottle') <= 0 and currentTime >= 10 * 60)
+	local hasBottleC = J.HasItem(bot, 'item_bottle')
+	local bottleChargesC = hasBottleC and (Item.GetItemCharges(bot, 'item_bottle') or 0) or 0
+	if hasBottleC and bottleChargesC <= 0 then
+		if bot._bottleEmptySince == nil then bot._bottleEmptySince = currentTime end
+	else
+		bot._bottleEmptySince = nil
+	end
+	local bottleEmptyOrNone = (not hasBottleC)
+		or (bottleChargesC <= 0 and (currentTime >= 10 * 60 or (currentTime >= 4 * 60 and (currentTime - (bot._bottleEmptySince or currentTime)) >= 30)))
 	if currentTime < clarityEndTime
 	and botWorth < 11000
 	and bot:GetManaRegen() < 5.5
@@ -240,12 +248,12 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 		end
 	end
 
-	-- Disciplined laning courier sustain (Pos 2 Mid <=4, Pos 1 <=3, Pos 3 <=2, supports <=1;
-	-- empty 0-charge Bottle & last-tango tick still proactively ship a Salve at <66% HP for Mid
-	-- because walking courier takes ~16-18s — prevents Mid from crashing to 18% HP & emptying Mid to Fountain!):
+	-- Disciplined laning courier sustain (Pos 2 <=5, Pos 1/3 <=4, Pos 4/5 <=3;
+	-- supports and offlaners facing heavy ranged poke MUST be able to ship Tangos & Salves
+	-- instead of sitting at 30% HP behind tower for 5 minutes after exhausting a 1-2 buy cap!):
 	local myPosSus = J.GetPosition(bot) or 3
-	local sustainCap = (myPosSus == 2) and 4 or ((myPosSus == 1) and 3 or ((myPosSus == 3) and 2 or 1))
-	local sustainCD = (myPosSus == 2) and 55 or ((myPosSus == 1) and 75 or 100)
+	local sustainCap = (myPosSus == 2) and 5 or ((myPosSus <= 3) and 4 or 3)
+	local sustainCD = (myPosSus == 2) and 45 or ((myPosSus <= 3) and 55 or 70)
 	if currentTime > 30 and currentTime < 10 * 60
 	and J.IsInLaningPhase()
 	and botLevel <= 8
@@ -258,8 +266,10 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 			or J.HasItem(bot, 'item_ring_of_health')
 			or J.HasItem(bot, 'item_lifesteal')
 			or J.HasItem(bot, 'item_mask_of_madness')
-		local salveHpThresh = (myPosSus == 2) and 0.66 or ((myPosSus == 1) and 0.58 or ((myPosSus == 3) and 0.50 or 0.36))
-		local outOfTangoUrgent = (myPosSus <= 3) and (J.GetHP(bot) < salveHpThresh)
+		local salveHpThresh = (myPosSus == 2) and 0.62 or ((myPosSus == 1) and 0.54 or ((myPosSus == 3) and 0.48 or 0.40))
+		local tangoHpThresh = (myPosSus <= 3) and 0.64 or 0.56
+		local curHpSus = J.GetHP(bot)
+		local outOfTangoUrgent = (myPosSus <= 3) and (curHpSus < salveHpThresh)
 		if not hasSustainItem
 		and bot:IsAlive()
 		and botDistanceFromFountain > 2200
@@ -276,8 +286,8 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 		and not M.IsThereHealingInStash(bot)
 		and not HasHealingOnCourier(bot)
 		then
-			local maxRegenForSalve = outOfTangoUrgent and 14 or 6
-			if J.GetHP(bot) < salveHpThresh
+			local maxRegenForSalve = outOfTangoUrgent and 14 or 7
+			if curHpSus < salveHpThresh
 			and CanAffordConsumableSlot(bot, solver, 'item_flask', 1)
 			and bot:GetHealthRegen() <= maxRegenForSalve
 			and botGold >= GetItemCost('item_flask')
@@ -286,10 +296,10 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 				bot._laneSustainBuys = (bot._laneSustainBuys or 0) + 1
 				bot._lastSustainBuyTime = currentTime
 				bot:ActionImmediate_PurchaseItem('item_flask')
-			elseif myPosSus <= 3
-			and currentTime < 5 * 60
-			and botLevel <= 4
-			and J.GetHP(bot) < 0.52
+			elseif currentTime < 8.5 * 60
+			and botLevel <= 6
+			and curHpSus < tangoHpThresh
+			and bot:GetHealthRegen() <= 10
 			and CanAffordConsumableSlot(bot, solver, 'item_tango', 1)
 			and botGold >= GetItemCost('item_tango')
 			then

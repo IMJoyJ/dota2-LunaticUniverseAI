@@ -276,8 +276,8 @@ function M.Register( X, state )
 			then
 				local nNearAllysEnemyList = J.GetNearbyHeroes(npcAlly,  1200, true, BOT_MODE_NONE )
 				if #nNearAllysEnemyList >= 1
-					and not npcAlly:IsInvisible()
-					and npcAlly:GetActiveMode() == BOT_MODE_RETREAT
+					and ( not npcAlly:IsInvisible() or npcAlly:HasModifier('modifier_nyx_assassin_burrow') )
+					and ( npcAlly:GetActiveMode() == BOT_MODE_RETREAT or ( npcAlly:HasModifier('modifier_nyx_assassin_burrow') and J.GetHP( npcAlly ) < 0.55 ) )
 					and npcAlly:IsFacingLocation( GetAncient( team ):GetLocation(), 30 )
 					and npcAlly:DistanceFromFountain() > 600
 					and npcAlly:WasRecentlyDamagedByAnyHero( 4.0 )

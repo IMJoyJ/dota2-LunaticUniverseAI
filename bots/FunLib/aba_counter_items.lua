@@ -758,9 +758,54 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		end
 	end
 
-	if ListContains(list, "item_mekansm") ~= nil or ListContains(list, "item_guardian_greaves") ~= nil then
-		if TeamAuraClaims["item_mekansm"] == nil then TeamAuraClaims["item_mekansm"] = pid end
-	elseif pos == 5 and pid ~= pipeOwnerPid and not IsTeamAuraTaken(bot, "item_mekansm") and not IsTeamAuraTaken(bot, "item_guardian_greaves") then
+	-- Static-list unique team aura deduplication: prevent two allies (e.g. Pos 4 + Pos 5) from
+	-- both building non-stacking team auras (Mekansm/Greaves, Vladmir, Pipe, Crimson, Assault).
+	local function DedupUniqueAura(claimKey, itemNames, fallbackSupportItem)
+		local hasInList = false
+		for _, nm in ipairs(itemNames) do
+			if ListContains(list, nm) ~= nil then
+				hasInList = true
+				break
+			end
+		end
+		if not hasInList then return end
+
+		local alreadyOwns = false
+		for _, nm in ipairs(itemNames) do
+			if Item.HasItem(bot, nm) then alreadyOwns = true; break end
+		end
+		if alreadyOwns then
+			TeamAuraClaims[claimKey] = pid
+			return
+		end
+
+		if TeamAuraClaims[claimKey] == nil then
+			TeamAuraClaims[claimKey] = pid
+		elseif TeamAuraClaims[claimKey] ~= pid then
+			local removedIdx = nil
+			for _, nm in ipairs(itemNames) do
+				local idx = ListContains(list, nm)
+				while idx ~= nil do
+					if removedIdx == nil or idx < removedIdx then removedIdx = idx end
+					table.remove(list, idx)
+					idx = ListContains(list, nm)
+				end
+			end
+			if fallbackSupportItem ~= nil and pos >= 4 and removedIdx ~= nil
+			and ListContains(list, fallbackSupportItem) == nil and not Item.HasItem(bot, fallbackSupportItem) then
+				table.insert(list, math.min(removedIdx, #list + 1), fallbackSupportItem)
+			end
+		end
+	end
+
+	DedupUniqueAura("item_mekansm", { "item_mekansm", "item_guardian_greaves" }, "item_solar_crest")
+	DedupUniqueAura("item_vladmir", { "item_vladmir" }, "item_force_staff")
+	DedupUniqueAura("item_pipe", { "item_pipe" }, "item_glimmer_cape")
+	DedupUniqueAura("item_crimson_guard", { "item_crimson_guard" }, nil)
+	DedupUniqueAura("item_assault", { "item_assault" }, nil)
+
+	if ListContains(list, "item_mekansm") == nil and ListContains(list, "item_guardian_greaves") == nil
+	and pos == 5 and pid ~= pipeOwnerPid and not IsTeamAuraTaken(bot, "item_mekansm") and not IsTeamAuraTaken(bot, "item_guardian_greaves") then
 		if InsertMajorItemIfAbsent(bot, list, "item_mekansm", 1, true) then
 			TeamAuraClaims["item_mekansm"] = pid
 		end
@@ -845,7 +890,14 @@ function CI.PickAlchemistScepterRecipient(bot, maxRange)
 			if maxRange == nil or dist <= maxRange then
 				local hName = ally:GetUnitName()
 				local pos = J.GetPosition(ally) or 3
+				-- Role-harmful Scepter guard: Pos 1/2 right-click Chen is crippled by Scepter turning
+				-- Hand of God into a channel; conversely Pos 3/4/5 Chen gains massive team-wide BKB value!
+				local bSkipGift = (hName == "npc_dota_hero_chen" and pos <= 2)
+				if not bSkipGift then
 				local aghsVal = HIGH_VALUE_AGHS_HEROES[hName] or 1.4
+				if hName == "npc_dota_hero_chen" and pos >= 3 then
+					aghsVal = 2.6
+				end
 
 				-- Base score: Aghs impact + core multiplier
 				local score = aghsVal + (pos <= 3 and 0.45 or 0.15)
@@ -874,6 +926,7 @@ function CI.PickAlchemistScepterRecipient(bot, maxRange)
 				if score > bestScore then
 					bestScore = score
 					bestTarget = ally
+				end
 				end
 			end
 		end

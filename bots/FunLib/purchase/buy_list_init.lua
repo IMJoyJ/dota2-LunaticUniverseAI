@@ -257,11 +257,24 @@ local function _applyAdaptedPurchaseList(bot, state, solver, adaptedList, bPrese
 		item_power_treads_agi = true, item_power_treads_str = true, item_power_treads_int = true,
 		item_tranquil_boots = true, item_arcane_boots = true,
 	}
-	-- Recursively mark all components of already-owned upgraded items (e.g. Sabatons -> Armlet/Phase,
-	-- S&Y/Manta -> Yasha, Abyssal -> Basher) so mid-game re-adaptation NEVER re-buys consumed sub-items!
+	-- Recursively mark all intermediate & base components of already-owned upgraded items
+	-- (using BOTH engine GetItemComponents and Item[compName], with separate visited set so recursion actually descends!)
 	local tSatisfiedByUpgrade = {}
+	local tVisited = {}
 	local function _markComponentsSatisfied(compName, depth)
-		if compName == nil or depth > 4 or tSatisfiedByUpgrade[compName] then return end
+		if compName == nil or depth > 5 or tVisited[compName] then return end
+		tVisited[compName] = true
+		if GetItemComponents ~= nil then
+			local engComps = GetItemComponents(compName)
+			if type(engComps) == "table" and type(engComps[1]) == "table" then
+				for _, child in ipairs(engComps[1]) do
+					if type(child) == "string" then
+						tSatisfiedByUpgrade[child] = true
+						_markComponentsSatisfied(child, depth + 1)
+					end
+				end
+			end
+		end
 		local sub = Item[compName]
 		if type(sub) == "table" then
 			for _, child in pairs(sub) do
@@ -274,15 +287,24 @@ local function _applyAdaptedPurchaseList(bot, state, solver, adaptedList, bPrese
 	end
 	for i = 1, #state.sPurchaseList do
 		local it = state.sPurchaseList[i]
-		if Item.IsItemInHero(it) then
+		if solver.IsItemOwnedEverywhere(bot, it) then
 			_markComponentsSatisfied(it, 1)
 		end
 	end
-	-- Also check currently equipped items in inventory/backpack directly (e.g. upgraded items not in new list)
-	for slot = 0, 8 do
+	-- Also check currently equipped/stashed/courier items directly (e.g. upgraded items not in new list)
+	for slot = 0, 14 do
 		local eq = bot:GetItemInSlot(slot)
-		if eq ~= nil then
+		if eq ~= nil and not eq:IsNull() then
 			_markComponentsSatisfied(eq:GetName(), 1)
+		end
+	end
+	local cour = bot.theCourier
+	if cour ~= nil and not cour:IsNull() then
+		for slot = 0, 8 do
+			local eq = cour:GetItemInSlot(slot)
+			if eq ~= nil and not eq:IsNull() then
+				_markComponentsSatisfied(eq:GetName(), 1)
+			end
 		end
 	end
 	if tSatisfiedByUpgrade["item_branches"] or Item.IsItemInHero("item_magic_wand") then

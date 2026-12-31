@@ -5,6 +5,27 @@ local GAMEMODE_ARDM = GAMEMODE_ARDM or 20
 local M = {}
 
 function M.Register( X, state )
+	-- Align initial sAbilityLevelUpList on mid-game script reload (trim already-spent ability points)
+	local function TrimSkillListToSpentPoints(fullList)
+		if fullList == nil or #fullList == 0 then return fullList end
+		local botLevel = (state.bot and state.bot.GetLevel and state.bot:GetLevel()) or 1
+		local availPts = (state.bot and state.bot.GetAbilityPoints and state.bot:GetAbilityPoints()) or 0
+		local nPointsSpent = math.max(0, botLevel - availPts)
+		local trimmed = {}
+		for i = nPointsSpent + 1, #fullList do
+			table.insert(trimmed, fullList[i])
+		end
+		if #trimmed > 0 then
+			return trimmed
+		end
+		return J.Utils.CombineTablesUnique(
+			J.Skill.GetTalentList(state.bot), J.Skill.GetAbilityList(state.bot))
+	end
+
+	if state.sAbilityLevelUpList ~= nil and #state.sAbilityLevelUpList > 0 then
+		state.sAbilityLevelUpList = TrimSkillListToSpentPoints(state.sAbilityLevelUpList)
+	end
+
 	-- Reload BotBuild for the current hero+role (shared by ARDM swap and !pos swap)
 	local function ReloadBotBuild(reason)
 		local heroFile = string.gsub(state.botName, "npc_dota_", "")
@@ -170,6 +191,28 @@ function M.Register( X, state )
 		and state.bot:GetAbilityPoints() > 0
 		then
 			if J.IsTryingtoUseAbility(state.bot) then return end
+
+			-- Proactive ultimate priority: if an upcoming ultimate within the next 6 entries is upgradable right now
+			-- (Lv6/12/18), upgrade it immediately so reload offsets or build shifts NEVER delay ultimate availability!
+			for uIdx = 1, math.min(#state.sAbilityLevelUpList, 6) do
+				local uName = state.sAbilityLevelUpList[uIdx]
+				if uName ~= nil then
+					local uAb = state.bot:GetAbilityByName(uName)
+					if state.botName == 'npc_dota_hero_kez' and (uAb == nil or uAb:IsHidden()) then
+						if uName == 'kez_raptor_dance' then uAb = state.bot:GetAbilityByName('kez_ravens_veil')
+						elseif uName == 'kez_ravens_veil' then uAb = state.bot:GetAbilityByName('kez_raptor_dance') end
+					end
+					if uAb ~= nil and not uAb:IsHidden() and uAb.IsUltimate and uAb:IsUltimate()
+					and botLevel >= uAb:GetHeroLevelRequiredToUpgrade()
+					and uAb:CanAbilityBeUpgraded()
+					and uAb:GetLevel() < uAb:GetMaxLevel() then
+						state.bot:ActionImmediate_LevelAbility(uAb:GetName())
+						table.remove(state.sAbilityLevelUpList, uIdx)
+						return
+					end
+				end
+			end
+
 			local abilityName = state.sAbilityLevelUpList[1]
 
 			-- Skip nil entries in skill list (can happen with broken talent mappings)
@@ -283,6 +326,9 @@ function M.Register( X, state )
 				and abilityToLevelup:GetLevel() < abilityToLevelup:GetMaxLevel()
 			then
 				state.bot:ActionImmediate_LevelAbility(abilityToLevelup:GetName())
+				table.remove( state.sAbilityLevelUpList, 1 )
+			elseif abilityToLevelup:GetLevel() >= abilityToLevelup:GetMaxLevel() then
+				-- Already maxed (e.g. after script reload / role swap); advance cleanly without error
 				table.remove( state.sAbilityLevelUpList, 1 )
 			elseif abilityName == 'generic_hidden' then
 				local nextAbility = state.sAbilityLevelUpList[2]

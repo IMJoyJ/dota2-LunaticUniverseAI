@@ -387,17 +387,21 @@ function M.ExpandFullBasicRecipe(itemName, outList, depth)
 			end
 			return
 		end
-		local composites, basics, recipes = {}, {}, {}
+		local priorityBasics, composites, basics, recipes = {}, {}, {}, {}
+		local prioritizeBoots = (depth == 0 or depth == nil) and EARLY_UPGRADED_BOOTS_SET[itemName] == true
 		for i = 1, #sub do
 			local c = sub[i]
 			if string.find(c, "^item_recipe_") ~= nil then
 				recipes[#recipes + 1] = c
+			elseif prioritizeBoots and c == 'item_boots' then
+				priorityBasics[#priorityBasics + 1] = c
 			elseif GetRecipeSubList(c) ~= nil then
 				composites[#composites + 1] = c
 			else
 				basics[#basics + 1] = c
 			end
 		end
+		for i = 1, #priorityBasics do outList[#outList + 1] = priorityBasics[i] end
 		for i = 1, #composites do M.ExpandFullBasicRecipe(composites[i], outList, (depth or 0) + 1) end
 		for i = 1, #basics do outList[#outList + 1] = basics[i] end
 		for i = 1, #recipes do outList[#outList + 1] = recipes[i] end

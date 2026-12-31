@@ -84,6 +84,10 @@ function M.Register( X, state )
 		local sCastMotive = nil
 		local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 
+		-- Preserve stealth backstab/Vendetta strike before applying Orchid silence+amp!
+		local bPreserveStealthStrike = bot:HasModifier('modifier_nyx_assassin_vendetta')
+			or bot:HasModifier('modifier_item_silver_edge_windwalk')
+			or bot:HasModifier('modifier_bounty_hunter_wind_walk')
 
 		for _, npcEnemy in pairs( nInRangeEnmyList )
 		do
@@ -91,14 +95,14 @@ function M.Register( X, state )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and X.IsWithoutSpellShield( npcEnemy )
 			then
-				if ( npcEnemy:IsChanneling() or npcEnemy:IsCastingAbility() )
+				if ( npcEnemy:IsChanneling() or (not bPreserveStealthStrike and npcEnemy:IsCastingAbility()) )
 				then
 					hEffectTarget = npcEnemy
 					sCastMotive = "打断:"..J.Chat.GetNormName( hEffectTarget )
 					return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 				end
 
-				if J.IsRetreating( bot )
+				if not bPreserveStealthStrike and J.IsRetreating( bot )
 				then
 					if not J.IsDisabled( npcEnemy )
 					then
@@ -110,11 +114,11 @@ function M.Register( X, state )
 			end
 		end
 
-		if J.IsGoingOnSomeone( bot )
+		if not bPreserveStealthStrike and J.IsGoingOnSomeone( bot )
 		then
 			if J.IsValidHero( botTarget )
 				and J.IsInRange( bot, botTarget, nCastRange )
-				and not J.IsDisabled( botTarget )
+				and ( not J.IsDisabled( botTarget ) or (not botTarget:IsSilenced() and J.GetHP( botTarget ) > 0.25) )
 				and J.CanCastOnNonMagicImmune( botTarget )
 				and X.IsWithoutSpellShield( botTarget )
 			then
@@ -856,6 +860,19 @@ function M.Register( X, state )
 			and not J.IsInRange(bot, botTarget, nCastRange / 2)
 			and not J.IsSuspiciousIllusion(botTarget)
 			then
+				-- Never Harpoon off our own High Ground down onto low-ground siegers!
+				local ancH = GetAncient ~= nil and GetAncient(GetTeam()) or nil
+				if ancH ~= nil and not ancH:IsNull() and GetHeightLevel ~= nil then
+					local aLoc, bLoc, tLoc = ancH:GetLocation(), bot:GetLocation(), botTarget:GetLocation()
+					local baseH = GetHeightLevel(aLoc)
+					if J.GetDistance(bLoc, aLoc) <= 3250 and GetHeightLevel(bLoc) >= baseH and GetHeightLevel(tLoc) < baseH then
+						local enNear = #J.GetLastSeenEnemiesNearLoc(tLoc, 1800)
+						local alNear = #J.GetAlliesNearLoc(aLoc, 3400)
+						if enNear >= 2 and alNear < enNear + 2 then
+							return BOT_ACTION_DESIRE_NONE
+						end
+					end
+				end
 				hEffectTarget = botTarget
 				sCastMotive = 'Harpoon'
 
