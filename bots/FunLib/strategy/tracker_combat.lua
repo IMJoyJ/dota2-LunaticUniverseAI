@@ -473,17 +473,32 @@ function M.Init(S, State, common)
 	function S.BuildPushSquad(lane, tier, objLoc, isStayCheck)
 		local eff = S.GetEffectiveTeamNW()
 		-- Never launch a NEW push while down heroes or with battered cores vs live enemies!
-		if not isStayCheck and not eff.teamHasAegis and eff.aliveEnemies >= 1 then
-			if (tier >= 2 and eff.aliveEnemies >= 2 and eff.aliveAllies < eff.aliveEnemies)
-			or (tier == 1 and eff.aliveEnemies >= 3 and eff.aliveAllies < eff.aliveEnemies) then
+		-- Even right after picking up Aegis from Roshan, wait ~10-15s to heal & regroup if cores are battered (<60% HP)
+		-- or the Aegis carrier itself is <56% HP vs >=2 live enemies!
+		if not isStayCheck and eff.aliveEnemies >= 1 then
+			if not eff.teamHasAegis and (
+				(tier >= 2 and eff.aliveEnemies >= 2 and eff.aliveAllies < eff.aliveEnemies)
+				or (tier == 1 and eff.aliveEnemies >= 3 and eff.aliveAllies < eff.aliveEnemies)
+			) then
 				return nil, nil, eff, 0
 			end
-			local cSum, cCnt = 0, 0
+			local cSum, cCnt, aegisHp = 0, 0, 1.0
 			for _, ally in pairs(State.allies) do
-				if ally.alive and (ally.pos or 5) <= 3 then cSum = cSum + (ally.hp or 1.0); cCnt = cCnt + 1 end
+				if ally.alive then
+					if ally.hasAegis then aegisHp = ally.hp or 1.0 end
+					if (ally.pos or 5) <= 3 then cSum = cSum + (ally.hp or 1.0); cCnt = cCnt + 1 end
+				end
 			end
-			local minCoreHpP = (tier >= 3) and 0.68 or ((tier == 2) and 0.62 or 0.56)
-			if cCnt > 0 and (tier >= 2 or eff.aliveEnemies >= 3) and (cSum / cCnt) < minCoreHpP then return nil, nil, eff, 0 end
+			local minCoreHpP = eff.teamHasAegis
+				and ((tier >= 3) and 0.64 or 0.60)
+				or ((tier >= 3) and 0.68 or ((tier == 2) and 0.62 or 0.56))
+			if eff.teamHasAegis then
+				if eff.aliveEnemies >= 2 and ((cCnt > 0 and (cSum / cCnt) < minCoreHpP) or aegisHp < 0.56) then
+					return nil, nil, eff, 0
+				end
+			elseif cCnt > 0 and (tier >= 2 or eff.aliveEnemies >= 3) and (cSum / cCnt) < minCoreHpP then
+				return nil, nil, eff, 0
+			end
 		end
 		local towerNW = S.GetTargetTowerVirtualNW(lane, tier)
 		-- Realistic arrival + siege budget: compute TRUE travel time (TP to nearest allied tower if available,

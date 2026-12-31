@@ -155,14 +155,39 @@ function M.Init(S, State, common)
 
 				-- Outer T1/T2: T2 base-to-tower corridor is ~3200-4400u (count base/T3 defenders up to 4500u for T2);
 				-- T1 stays tightly capped at 3800u so distant walkers without TP never trickle-feed 2v5!
+				local minEnDistPre = 99999
+				for _, aPre in ipairs(attackers) do
+					if aPre.lastLoc ~= nil then
+						local daPre = J.GetDistance(aPre.lastLoc, loc)
+						if daPre < minEnDistPre then minEnDistPre = daPre end
+					end
+				end
+				if minEnDistPre > 90000 then minEnDistPre = 1200 end
+				local enemyArriveSecPre = math.max(0, (minEnDistPre - 950) / 340.0)
+				local twHpPctPre = (building.GetHealth ~= nil and building.GetMaxHealth ~= nil)
+					and (building:GetHealth() / math.max(1, building:GetMaxHealth())) or 1.0
+				local holdWindowSec = enemyArriveSecPre + (twHpPctPre >= 0.55 and 9.5 or (twHpPctPre >= 0.35 and 5.5 or 0.0))
+				local fountainLocDef = J.GetTeamFountain()
 				local closeRadius = (tier >= 3) and 7200 or ((tier == 2) and 4500 or ((attackerCount >= 2) and 3800 or 3200))
 				for pid, ally in pairs(State.allies) do
-					if ally.alive and ally.loc ~= nil then
-						local dist = J.GetDistance(ally.loc, loc)
-						local isClose = dist <= closeRadius
-						local isTPing = incomingAllyTp[pid] == true
-						local healthyForOuter = (tier >= 3) or ((ally.hp or 1.0) >= 0.48)
-						local canReach = healthyForOuter and (isClose or isTPing or ally.canTP or (tier >= 3))
+					local revSec = (not ally.alive) and (ally.reviveTime or 999) or 0
+					local respawnCanTP = ally.canTP or ally.hasBoT
+					if not respawnCanTP and not ally.alive and ally.unit ~= nil and not ally.unit:IsNull() then
+						local tpIt = ally.unit:GetItemInSlot(15)
+						if tpIt ~= nil and (tpIt:GetCooldownTimeRemaining() or 999) <= (revSec + 2.0) then
+							respawnCanTP = true
+						end
+					end
+					local imminentRespawnT2 = (not ally.alive) and (tier == 2) and (twHpPctPre >= 0.35)
+						and (revSec <= 10.0) and (revSec + 3.5 <= holdWindowSec)
+						and (respawnCanTP or (fountainLocDef ~= nil and J.GetDistance(fountainLocDef, loc) <= 4600))
+					if (ally.alive and ally.loc ~= nil) or imminentRespawnT2 then
+						local aLoc = ally.alive and ally.loc or fountainLocDef
+						local dist = (aLoc ~= nil) and J.GetDistance(aLoc, loc) or 4500
+						local isClose = ally.alive and (dist <= closeRadius)
+						local isTPing = ally.alive and (incomingAllyTp[pid] == true)
+						local healthyForOuter = (not ally.alive) or (tier >= 3) or ((ally.hp or 1.0) >= 0.48)
+						local canReach = healthyForOuter and (imminentRespawnT2 or isClose or isTPing or ally.canTP or (tier >= 3))
 						if canReach then
 							local entry = {
 								pid = pid,
@@ -170,11 +195,12 @@ function M.Init(S, State, common)
 								dist = dist,
 								isClose = isClose,
 								isTPing = isTPing,
+								respawnEta = imminentRespawnT2 and (revSec + 3.5) or nil,
 							}
 							if ally.isHuman then
 								humanResponders[#humanResponders + 1] = entry
 								humanRespondNW = humanRespondNW + ally.nw
-								if dist <= 2800 or isTPing then
+								if (ally.alive and dist <= 2800) or isTPing then
 									presentHumanNW = presentHumanNW + ally.nw
 								else
 									missingHumans[#missingHumans + 1] = ally
@@ -189,22 +215,28 @@ function M.Init(S, State, common)
 
 				local totalRespondNW = botRespondNW + humanRespondNW
 				-- C-05 Resolution: Model defending outer tower as (1.15 - n * 0.15) heroes (NO phantom fog enemy inflation!).
-				-- Defense focuses on wave-clear & live TP reinforcement; if we still lose straight-up, give up outer tower
-				-- so organic_macro immediately counter-pushes the other 2 lanes!
+				-- Weight visibly battered attackers (<55% HP, no Aegis) so 5 battered half-HP siegers do NOT scare 5 full-HP
+				-- defenders into conceding T2 for free!
 				local attackerPower = 0
 				local attackerHasAegis = false
+				local hpWeightedAttackerNW = 0
 				for _, a in ipairs(attackers) do
 					if a.hasAegis then attackerHasAegis = true end
-					attackerPower = attackerPower + S.ComputeHeroPower(a.nw, a.level, math.max(0.5, a.hp)) * (a.hasAegis and 1.65 or 1.0)
+					local aHp = a.hp or 1.0
+					local hpNWMult = (not a.hasAegis and aHp < 0.55) and math.max(0.55, 0.50 + aHp * 0.90) or 1.0
+					hpWeightedAttackerNW = hpWeightedAttackerNW + (a.nw or 0) * (a.hasAegis and 2.0 or 1.0) * hpNWMult
+					attackerPower = attackerPower + S.ComputeHeroPower(a.nw, a.level, math.max(0.5, aHp)) * (a.hasAegis and 1.65 or 1.0)
 				end
-				local effAttackerNW, effAttackerPower, effAttackerCount = attackerNW, attackerPower, attackerCount
+				local effAttackerNW, effAttackerPower, effAttackerCount = hpWeightedAttackerNW, attackerPower, attackerCount
 				local responderBasePower = 0
 				local responderCount = #botResponders + #humanResponders
 				for _, r in ipairs(botResponders) do
-					responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, math.max(0.4, r.ally.hp))
+					local rHp = r.respawnEta ~= nil and 1.0 or math.max(0.4, r.ally.hp)
+					responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, rHp)
 				end
 				for _, r in ipairs(humanResponders) do
-					responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, math.max(0.4, r.ally.hp))
+					local rHp = r.respawnEta ~= nil and 1.0 or math.max(0.4, r.ally.hp)
+					responderBasePower = responderBasePower + S.ComputeHeroPower(r.ally.nw, r.ally.level, rHp)
 				end
 				local avgRespNW = (responderCount > 0) and (totalRespondNW / responderCount) or 6000
 				local avgRespPow = (responderCount > 0) and (responderBasePower / responderCount) or 6000
@@ -231,11 +263,11 @@ function M.Init(S, State, common)
 				local isGroupedPush = (not inLaningWindow) and ((attackerCount >= 3) or (tier == 2 and attackerCount >= 2))
 				local downHeroOuterSuicide = isGroupedPush and (tier <= 2)
 					and ((attackerCount >= 4 and responderCount <= 3) or (attackerCount >= 3 and responderCount <= attackerCount - 2))
-					and (totalRespondNW + towerAdvantage < attackerNW * 1.10)
+					and (totalRespondNW + towerAdvantage < effAttackerNW * 1.10)
 				local enemyTeamAegis = attackerHasAegis or (S.DoesEnemyTeamHaveAegis ~= nil and S.DoesEnemyTeamHaveAegis())
 				local aegisOuterSuicide = isGroupedPush and (tier <= 2) and enemyTeamAegis and attackerCount >= 3
 					and (totalLeadDef < 6000 or totalRespondNW + towerAdvantage < attackerNW * 1.08)
-				local nwUndefendable = (not useBehind345Outer) and isGroupedPush and (tier <= 2) and (attackerCount >= 3) and (totalRespondNW + towerAdvantage < attackerNW * 0.96)
+				local nwUndefendable = (not useBehind345Outer) and isGroupedPush and (tier <= 2) and (attackerCount >= 3) and (totalRespondNW + towerAdvantage < effAttackerNW * 0.96)
 				local powerUndefendable = (not useBehind345Outer) and isGroupedPush and (tier <= 2) and (attackerCount >= 3) and (responderPower < attackerPower * 0.80)
 
 				-- Outer Tower Gathering-Speed Check (User Spec):
@@ -262,7 +294,8 @@ function M.Init(S, State, common)
 					local etas = {}
 					local function AddRespEta(r)
 						local eta
-						if r.dist <= 1350 then eta = 0.0
+						if r.respawnEta ~= nil then eta = r.respawnEta
+						elseif r.dist <= 1350 then eta = 0.0
 						elseif r.isTPing then eta = 2.0
 						elseif r.ally.canTP and r.dist > 2200 then eta = 3.5
 						else eta = math.max(0, (r.dist - 900) / 340.0) end
