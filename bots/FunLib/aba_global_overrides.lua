@@ -648,12 +648,80 @@ local function IsBlockedHighGroundRampDrop(unit, targetLoc, allowRange, hAbility
 	return enNearTarget >= 2
 end
 
+-- Io Tether Healing/Mana Amplification Redirect (Patch 7.42):
+-- When Io is nearby with Level 3+ Tether (amplification > 100%) actively tethered to an ally target,
+-- redirect pure ally-targeted HP/MP restoration items & spells onto Io so BOTH Io and the tethered
+-- ally receive amplified restoration instead of only the original target!
+local WISP_TETHER_REDIRECT_ABILITIES = {
+	item_flask = "breakable",
+	item_clarity = "breakable",
+	item_bottle = "breakable",
+	item_urn_of_shadows = "breakable",
+	item_spirit_vessel = "breakable",
+	item_holy_locket = "instant",
+	item_famango = "instant",
+	item_great_famango = "instant",
+	item_greater_famango = "instant",
+	item_enchanted_mango = "instant",
+	keeper_of_the_light_chakra_magic = "spell",
+	abaddon_death_coil = "spell_noself",
+	warlock_shadow_word = "spell",
+	undying_soul_rip = "spell",
+	dazzle_shadow_wave = "spell",
+	omniknight_purification = "spell_no_aoe_waste",
+	pugna_life_drain = "spell_noself",
+}
+
+local function ResolveWispTetherHealTarget(caster, hAbility, hTarget)
+	if caster == nil or caster:IsNull() or hAbility == nil or hTarget == nil or hTarget:IsNull() then
+		return hTarget
+	end
+	if not hTarget:IsHero() or hTarget:GetTeam() ~= caster:GetTeam() then
+		return hTarget
+	end
+	local abName = hAbility.GetName ~= nil and hAbility:GetName() or nil
+	local kind = abName ~= nil and WISP_TETHER_REDIRECT_ABILITIES[abName] or nil
+	if kind == nil then return hTarget end
+	if hTarget:GetUnitName() == 'npc_dota_hero_wisp' then return hTarget end
+	if not hTarget:HasModifier('modifier_wisp_tether_haste') then return hTarget end
+	if kind == "spell_no_aoe_waste" and hTarget.GetNearbyHeroes ~= nil then
+		local nearEn = hTarget:GetNearbyHeroes(260, true, BOT_MODE_NONE)
+		if nearEn ~= nil and #nearEn >= 1 then return hTarget end
+	end
+
+	local castRange = (hAbility.GetCastRange ~= nil and hAbility:GetCastRange()) or 600
+	local maxRedirectRange = math.max(castRange + 250, 750)
+	for i = 1, 5 do
+		local m = GetTeamMember(i)
+		if m ~= nil and not m:IsNull() and m:IsAlive() and not m:IsInvulnerable()
+		and m:GetUnitName() == 'npc_dota_hero_wisp'
+		and m:HasModifier('modifier_wisp_tether') then
+			if (m ~= caster or (kind ~= "spell_noself" and kind ~= "spell" and kind ~= "spell_no_aoe_waste"))
+			and GetUnitToUnitDistance(m, hTarget) <= 1050
+			and GetUnitToUnitDistance(caster, m) <= maxRedirectRange then
+				local q = m:GetAbilityByName('wisp_tether')
+				if q ~= nil and not q:IsNull() and (q:GetLevel() or 0) > 2 then
+					local alreadyBuffed = (abName == 'item_flask' and m:HasModifier('modifier_flask_healing'))
+						or (abName == 'item_clarity' and m:HasModifier('modifier_clarity_potion'))
+						or (abName == 'item_bottle' and m:HasModifier('modifier_bottle_regeneration'))
+						or ((abName == 'item_urn_of_shadows' or abName == 'item_spirit_vessel') and (m:HasModifier('modifier_item_urn_heal') or m:HasModifier('modifier_item_spirit_vessel_heal')))
+					if not alreadyBuffed and (kind ~= "breakable" or not m:WasRecentlyDamagedByAnyHero(2.5)) then
+						return m
+					end
+				end
+			end
+		end
+	end
+	return hTarget
+end
+
 local originalAction_UseAbilityOnEntity = CDOTA_Bot_Script.Action_UseAbilityOnEntity
 if originalAction_UseAbilityOnEntity then
 	function CDOTA_Bot_Script:Action_UseAbilityOnEntity(hAbility, hTarget)
 		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
 			return nil
 		end
+		hTarget = ResolveWispTetherHealTarget(self, hAbility, hTarget)
 		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
 			return nil
 		end
@@ -667,6 +735,7 @@ if originalActionQueue_UseAbilityOnEntity then
 		if not CanUnitCastAbilitySafe(self, hAbility) or IsInvalidDeadEntityTarget(hTarget) then
 			return nil
 		end
+		hTarget = ResolveWispTetherHealTarget(self, hAbility, hTarget)
 		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
 			return nil
 		end

@@ -398,13 +398,42 @@ ConsiderHeroSpecificRoaming['npc_dota_hero_marci'] = function (bot, state)
 	return BOT_MODE_DESIRE_NONE
 end
 
+local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
+
 ConsiderHeroSpecificRoaming['npc_dota_hero_wisp'] = function (bot, state)
+	state.wispShadowLoc = nil
+	-- Keep within Tether range when winding up Relocate to bring a core
+	if J.IsValid(bot._relocateBringTarget) and bot._relocateBringTarget:IsAlive() then
+		local dBring = GetUnitToUnitDistance(bot, bot._relocateBringTarget)
+		if dBring > 1300 then
+			state.wispShadowLoc = J.AdjustLocationWithOffsetTowardsFountain(bot._relocateBringTarget:GetLocation(), 400)
+			return BOT_MODE_DESIRE_ABSOLUTE * 0.93
+		end
+	end
 	if bot:HasModifier("modifier_wisp_tether") and DotaTime() > 60
 	then
 		if J.IsValid(bot.stateTetheredHero)
 		and J.GetHP(bot) > 0.5
 		and GetUnitToUnitDistance(bot, bot.stateTetheredHero) > state.TetherBreakDistance - 200 then
 			return BOT_MODE_DESIRE_ABSOLUTE * 0.85
+		end
+	end
+	-- Pos 4/5 Io Shadow-Escort: hold ~650u safely behind Pos 1 (toward fountain) so Pos 1 can farm
+	-- dangerous lanes with instant Relocate->Tether rescue & global +2 Relocate gank threat!
+	if not J.IsInLaningPhase()
+	and Strategy.IsSupportIoReadyToShadowCore ~= nil
+	and Strategy.IsSupportIoReadyToShadowCore(bot)
+	and not Strategy.IsAssignedDefender(bot)
+	and not Strategy.ShouldJoinPushCampaign(bot)
+	and #(state.nInRangeEnemy or {}) == 0 then
+		local core = Strategy.GetIoShadowCoreTarget and Strategy.GetIoShadowCoreTarget(bot) or nil
+		if J.IsValidHero(core) and core:IsAlive() then
+			local shadowLoc = J.AdjustLocationWithOffsetTowardsFountain(core:GetLocation(), 650)
+			local distShadow = GetUnitToLocationDistance(bot, shadowLoc)
+			if distShadow > 320 and distShadow < 9000 then
+				state.wispShadowLoc = shadowLoc
+				return 0.62
+			end
 		end
 	end
 	return BOT_MODE_DESIRE_NONE

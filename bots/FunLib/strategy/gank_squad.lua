@@ -309,6 +309,7 @@ function M.Init(S, State, common)
 			if ally.alive and not ally.isHuman and ally.loc ~= nil
 			and ally.hp >= 0.55 and hasManaReady
 			and not S.IsAssignedDefender(ally.unit)
+			and not (S.IsSupportIoReadyToShadowCore ~= nil and S.IsSupportIoReadyToShadowCore(ally.unit))
 			and not ((planKind == "invade_jungle" or planKind == "space_push") and IsAllyBusyAway(ally, targetLoc))
 			and effPos >= 1 then
 				if planKind ~= "space_push" or effPos >= 3 then

@@ -62,6 +62,41 @@ function M.Register( X, state )
 	  └────────────────────────┴───────┴─────────────┴───────────────────────────────┘
 	]]
 
+	local function GetTetheredAllyForWisp(bot)
+		if bot == nil or bot:IsNull() or bot:GetUnitName() ~= 'npc_dota_hero_wisp' or not bot:HasModifier('modifier_wisp_tether') then
+			return nil
+		end
+		if J.IsValidHero(bot.stateTetheredHero) and bot.stateTetheredHero:IsAlive()
+		and GetUnitToUnitDistance(bot, bot.stateTetheredHero) <= 1050 then
+			return bot.stateTetheredHero
+		end
+		for _, ally in pairs(J.GetNearbyHeroes(bot, 1000, false, BOT_MODE_NONE) or {}) do
+			if J.IsValidHero(ally) and ally ~= bot and ally:IsAlive() and ally:HasModifier('modifier_wisp_tether_haste') then
+				return ally
+			end
+		end
+		return nil
+	end
+
+	local function FindNearbyLv3TetheringWisp(bot, maxRange)
+		if bot == nil or bot:IsNull() or bot:GetUnitName() == 'npc_dota_hero_wisp' or not bot:HasModifier('modifier_wisp_tether_haste') then
+			return nil
+		end
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsInvulnerable()
+			and m:GetUnitName() == 'npc_dota_hero_wisp'
+			and m:HasModifier('modifier_wisp_tether')
+			and GetUnitToUnitDistance(bot, m) <= (maxRange or 480) then
+				local q = m:GetAbilityByName('wisp_tether')
+				if q ~= nil and not q:IsNull() and (q:GetLevel() or 0) > 2 then
+					return m
+				end
+			end
+		end
+		return nil
+	end
+
 	--魔瓶
 	X.ConsiderItemDesire["item_bottle"] = function( hItem )
 		local bot = state.bot
@@ -87,27 +122,27 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
 
-		--自己喝
+		-- Patch 7.42 Io Tether: full-HP Io drinking Bottle still heals/restores mana to tethered ally!
+		local tetheredAlly = GetTetheredAllyForWisp(bot)
+		if tetheredAlly ~= nil and not bot:WasRecentlyDamagedByAnyHero( 2.5 ) then
+			if J.GetHP(tetheredAlly) < 0.78 or J.GetMP(tetheredAlly) < 0.65 then
+				return BOT_ACTION_DESIRE_HIGH, bot, 'none', '小精灵连线喝瓶奶队友'
+			end
+		end
+
+		--自己喝（若被3级以上小精灵连着且小精灵在旁边，直接给小精灵灌瓶子触发放大回复！）
 		if not bot:WasRecentlyDamagedByAnyHero( 3.0 )
 		then
-			if nLostHealth > 150 and nLostMana > 90
-			then
+			local wantDrink = (nLostHealth > 150 and nLostMana > 90)
+				or (nLostHealth > 500 and J.GetHP( bot ) < 0.5)
+				or (nLostMana > 280 and J.GetMP( bot ) < 0.4)
+			if wantDrink then
+				local lv3Wisp = FindNearbyLv3TetheringWisp(bot, nCastRange + 80)
+				if lv3Wisp ~= nil and not lv3Wisp:HasModifier("modifier_bottle_regeneration") and not lv3Wisp:WasRecentlyDamagedByAnyHero(2.5) then
+					return BOT_ACTION_DESIRE_HIGH, lv3Wisp, 'unit', '给3级以上连线小精灵灌瓶子'
+				end
 				hEffectTarget = bot
-				sCastMotive = "补血补篮"
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-			end
-
-			if nLostHealth > 500 and J.GetHP( bot ) < 0.5
-			then
-				hEffectTarget = bot
-				sCastMotive = "只补血"
-				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
-			end
-
-			if nLostMana > 280 and J.GetMP( bot ) < 0.4
-			then
-				hEffectTarget = bot
-				sCastMotive = "只补篮"
+				sCastMotive = "补血补蓝"
 				return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 			end
 		end
@@ -130,6 +165,17 @@ function M.Register( X, state )
 		local sCastMotive = nil
 		local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
 		local mpThresh = (DotaTime() > 12 * 60) and 0.55 or 0.42
+
+		local tetheredClarityAlly = GetTetheredAllyForWisp(bot)
+		if tetheredClarityAlly ~= nil
+			and not bot:HasModifier( "modifier_clarity_potion" )
+			and #nInRangeEnmyList == 0
+			and not bot:WasRecentlyDamagedByAnyHero( 3.0 )
+			and tetheredClarityAlly:GetMaxMana() - tetheredClarityAlly:GetMana() > 200
+			and J.GetMP(tetheredClarityAlly) < 0.55
+		then
+			return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '小精灵自饮小净化连线回蓝'
+		end
 
 		if J.GetMP( bot ) < mpThresh
 			and not bot:HasModifier( "modifier_clarity_potion" )
@@ -276,6 +322,17 @@ function M.Register( X, state )
 		local maxHp = math.max( 1, bot:OriginalGetMaxHealth() )
 		local curHp = bot:OriginalGetHealth()
 		local missingHp = maxHp - curHp
+
+		local tetheredFlaskAlly = GetTetheredAllyForWisp(bot)
+		if tetheredFlaskAlly ~= nil
+			and #nInRangeEnmyList == 0
+			and not bot:WasRecentlyDamagedByAnyHero( 3.0 )
+			and not bot:HasModifier( "modifier_flask_healing" )
+			and tetheredFlaskAlly:OriginalGetMaxHealth() - tetheredFlaskAlly:OriginalGetHealth() > 380
+			and J.GetHP(tetheredFlaskAlly) < 0.65
+		then
+			return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '小精灵自贴大药连线奶队友'
+		end
 
 		if missingHp >= math.min( 420, maxHp * 0.45 )
 			and ( curHp / maxHp ) <= 0.55

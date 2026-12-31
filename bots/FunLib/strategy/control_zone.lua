@@ -279,11 +279,58 @@ function M.Init(S, State, common)
 		return false
 	end
 
+	-- Pos 4/5 Support Io Shadow-Escort:
+	-- When Pos 4/5 Io has Relocate + Tether ready, Io shadows Pos 1 (or Pos 2) from behind instead of
+	-- roaming with Pos 3/4 — expanding the carry's safe farming zone across river (instant Relocate rescue)
+	-- while keeping +2 global Relocate gank threat ready whenever Pos 3/4 find a pickoff!
+	function S.IsSupportIoReadyToShadowCore(unit)
+		if unit == nil or unit:IsNull() or not unit:IsAlive() or unit:IsIllusion() then return false end
+		if unit:GetUnitName() ~= "npc_dota_hero_wisp" then return false end
+		if (J.GetPosition(unit) or 5) < 4 then return false end
+		if J.GetHP(unit) < 0.45 then return false end
+		local rel = unit:GetAbilityByName("wisp_relocate")
+		local teth = unit:GetAbilityByName("wisp_tether")
+		if rel == nil or rel:IsNull() or not rel:IsTrained() or teth == nil or teth:IsNull() or not teth:IsTrained() then
+			return false
+		end
+		if (rel:GetCooldownTimeRemaining() or 999) > 4.0 then return false end
+		return (unit:GetMana() or 0) >= ((rel:GetManaCost() or 175) + (teth:GetManaCost() or 40))
+	end
+
+	function S.GetIoShadowCoreTarget(ioBot)
+		if ioBot == nil or ioBot:IsNull() then return nil end
+		local bestCore, bestPos = nil, 99
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m ~= ioBot and m:IsAlive() and not m:IsIllusion() then
+				local p = J.GetPosition(m) or 5
+				if p <= 2 and p < bestPos and m:DistanceFromFountain() > 1400 then
+					bestCore, bestPos = m, p
+				end
+			end
+		end
+		return bestCore
+	end
+
+	function S.HasRelocateIoShadow(bot)
+		if bot == nil or bot:IsNull() or not bot:IsAlive() or (J.GetPosition(bot) or 5) > 2 then return false end
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m ~= bot and S.IsSupportIoReadyToShadowCore(m) then
+				if GetUnitToUnitDistance(m, bot) <= 1850 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
 	-- Canonical SSOT Half-Court Solo Discipline (Invariant I-14):
 	-- NEVER cross river into enemy half solo unless:
 	--   (1) loc is on our own half, (2) <=1 enemy alive, (3) grouped with enough alive allies nearby
 	--   (behind Pos 1/2 carries require >=2 nearby allies so stray duos never feed across river!),
-	--   (4) hero has high-escape kit ready, OR (5) enemy threats are clearly spotted far away on the opposite side.
+	--   (4) hero has high-escape kit ready or Relocate-ready Pos 4/5 Io shadowing behind, OR
+	--   (5) enemy threats are clearly spotted far away on the opposite side.
 	function S.CanSoloCrossHalfCourt(bot, loc)
 		if bot == nil or bot:IsNull() or loc == nil then return false end
 		local info = S.GetLocationControlInfo(loc)
@@ -309,6 +356,9 @@ function M.Init(S, State, common)
 			end
 		end
 		if S.HasHighSoloEscape(bot) then return true end
+		if S.HasRelocateIoShadow(bot) and (enAncCZ == nil or J.GetDistance(loc, enAncCZ:GetLocation()) >= 3300) then
+			return true
+		end
 		if S.CanPickoffCrossRiver ~= nil and S.CanPickoffCrossRiver(bot)
 		and (enAncCZ == nil or J.GetDistance(loc, enAncCZ:GetLocation()) >= 3400) then
 			return true

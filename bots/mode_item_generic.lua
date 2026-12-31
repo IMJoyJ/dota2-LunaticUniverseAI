@@ -18,6 +18,8 @@ local Strategy = require(GetScriptDirectory() .. '/FunLib/aba_strategy')
 
 local targetDrop = nil
 local targetPriority = 0
+local bottleHandoffTarget = nil
+local lastBottleHandoffAt = -999
 local attemptStartedAt = nil
 local attemptKey = nil
 local failedUntil = {} -- [dropKey] = DotaTime() + 180
@@ -151,6 +153,12 @@ local function ClassifyDropPriority(itemName)
 	if itemName == 'item_cheese' or itemName == 'item_aghanims_shard_roshan' then
 		return 2
 	end
+	if itemName == 'item_bottle' then
+		if botName == 'npc_dota_hero_wisp' and not J.HasItem(bot, 'item_bottle') and HasAnyFreeSlot(bot) then
+			return 2
+		end
+		return 0
+	end
 	if itemName == 'item_roshans_banner' then
 		return HasFreeMainSlot(bot) and 1 or 0
 	end
@@ -253,6 +261,7 @@ function GetDesire()
 	local bestDrop = nil
 	local bestPrio = 0
 	local bestDesire = 0
+	bottleHandoffTarget = nil
 
 	for _, drop in pairs(GetDroppedItemList() or {}) do
 		if drop ~= nil and drop.item ~= nil and drop.location ~= nil then
@@ -262,7 +271,7 @@ function GetDesire()
 				local prio = ClassifyDropPriority(iName)
 				if prio > 0 and not ShouldPreferOtherAllyForPriorityItem(iName, drop.location, key) then
 					local dist = GetUnitToLocationDistance(bot, drop.location)
-					local maxRange = (prio >= 3) and 2800 or 1800
+					local maxRange = (prio >= 3) and 2800 or (iName == 'item_bottle' and 2400 or 1800)
 					if dist <= maxRange and BotCanMakeMainSlot(bot, prio >= 3) then
 						-- Mirrors C++ 0x18247c790: skip if enemies heavily guard the item (unless already within 220u!)
 						local fight = Strategy.EvaluateAreaFight(drop.location, 1200, bot)
@@ -290,7 +299,36 @@ function GetDesire()
 
 	targetDrop = bestDrop
 	targetPriority = bestPrio
-	return bestDesire
+	if bestDesire > 0 then
+		return bestDesire
+	end
+
+	-- Post-laning Bot Mid -> Io Bottle Handoff (applies even for Pos 1/3/4/5 Io; Pos 2 Io buys own Bottle!)
+	local isTurbo = (GetGameMode() == 23)
+	local handoffStart = isTurbo and (5 * 60) or (10 * 60)
+	if botName ~= 'npc_dota_hero_wisp'
+	and (J.GetPosition(bot) or 3) == 2
+	and now >= handoffStart
+	and (now - lastBottleHandoffAt) >= 45.0
+	and J.HasItem(bot, 'item_bottle')
+	and not bot:WasRecentlyDamagedByAnyHero(3.0)
+	and not Strategy.IsAssignedDefender(bot)
+	and #(J.GetEnemiesNearLoc(bot:GetLocation(), 2000) or {}) == 0 then
+		local maxMeetDist = (now <= (isTurbo and 9 * 60 or 16 * 60)) and 1600 or 550
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
+			and m:GetUnitName() == 'npc_dota_hero_wisp'
+			and not J.HasItem(m, 'item_bottle')
+			and HasAnyFreeSlot(m)
+			and GetUnitToUnitDistance(bot, m) <= maxMeetDist then
+				bottleHandoffTarget = m
+				return 0.78
+			end
+		end
+	end
+
+	return BOT_MODE_DESIRE_NONE
 end
 
 function OnStart()
@@ -301,12 +339,35 @@ end
 function OnEnd()
 	targetDrop = nil
 	targetPriority = 0
+	bottleHandoffTarget = nil
 	attemptStartedAt = nil
 	attemptKey = nil
 end
 
 function Think()
 	if not bot:IsAlive() or J.CanNotUseActionExceptQueue(bot) then return end
+
+	if targetDrop == nil and bottleHandoffTarget ~= nil then
+		if bottleHandoffTarget:IsNull() or not bottleHandoffTarget:IsAlive() or J.HasItem(bottleHandoffTarget, 'item_bottle') then
+			bottleHandoffTarget = nil
+			return
+		end
+		local bSlot = bot:FindItemSlot('item_bottle')
+		local bItem = (bSlot ~= nil and bSlot >= 0 and bSlot <= 8) and bot:GetItemInSlot(bSlot) or nil
+		if bItem == nil then
+			bottleHandoffTarget = nil
+			return
+		end
+		if GetUnitToUnitDistance(bot, bottleHandoffTarget) > 220 then
+			bot:Action_MoveToLocation(bottleHandoffTarget:GetLocation())
+			return
+		end
+		lastBottleHandoffAt = DotaTime()
+		bottleHandoffTarget = nil
+		bot:Action_DropItem(bItem, bot:GetLocation())
+		return
+	end
+
 	if targetDrop == nil or targetDrop.item == nil or targetDrop.location == nil then return end
 
 	local now = DotaTime()

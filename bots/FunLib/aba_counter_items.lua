@@ -688,6 +688,40 @@ end
 -- Adapt any hero's `sBuyList` dynamically against the 5 enemy heroes!
 -- If `botBuild` provides `GetDynamicBuyList(bot, profile, baseList)`, calls it first.
 -- ----------------------------------------------------------------------------
+local function EnsureMidBottleForWisp(bot, list)
+	if bot == nil or bot:IsNull() or list == nil or #list == 0 then return list end
+	if (J.GetPosition(bot) or 3) ~= 2 then return list end
+	local turbo = (GetGameMode() == 23)
+	if DotaTime() >= (turbo and 5 * 60 or 10 * 60) then return list end
+	if Item.HasItem(bot, "item_bottle") or ListContains(list, "item_bottle") ~= nil then return list end
+	local teamHasWisp = false
+	for _, pid in ipairs(GetTeamPlayers(GetTeam()) or {}) do
+		if GetSelectedHeroName(pid) == "npc_dota_hero_wisp" then
+			teamHasWisp = true; break
+		end
+	end
+	if not teamHasWisp then
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m:GetUnitName() == "npc_dota_hero_wisp" then
+				teamHasWisp = true; break
+			end
+		end
+	end
+	if not teamHasWisp then return list end
+	-- Insert item_bottle right after starting laning items (before wand/stat-band/boots so Mid gets 2:00 Bottle!)
+	local insIdx = math.min(#list + 1, 6)
+	for i = 1, math.min(#list, 9) do
+		local nm = list[i]
+		if nm == "item_boots" or nm == "item_magic_wand" or nm == "item_wraith_band" or nm == "item_bracer"
+		or nm == "item_null_talisman" or nm == "item_power_treads" or nm == "item_phase_boots" or nm == "item_arcane_boots" then
+			insIdx = i; break
+		end
+	end
+	table.insert(list, insIdx, "item_bottle")
+	return list
+end
+
 function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	if bot == nil or bot:IsNull() or baseList == nil or #baseList == 0 then
 		return baseList
@@ -695,13 +729,14 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 
 	local profile = CI.AnalyzeEnemyLineup()
 	if profile.count < 3 then
-		return baseList
+		return EnsureMidBottleForWisp(bot, CopyList(baseList))
 	end
 
 	-- Allow hero-specific full dynamic build customization (e.g. hero_alchemist.lua)
 	if botBuild ~= nil and type(botBuild.GetDynamicBuyList) == "function" then
 		local ok, customList = pcall(botBuild.GetDynamicBuyList, bot, profile, CopyList(baseList))
 		if ok and type(customList) == "table" and #customList > 0 then
+			EnsureMidBottleForWisp(bot, customList)
 			-- Register any unique team auras this custom build plans to buy
 			local pid = bot:GetPlayerID()
 			for _, auraName in ipairs({ "item_pipe", "item_crimson_guard", "item_assault", "item_shivas_guard", "item_spirit_vessel" }) do
@@ -713,7 +748,7 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		end
 	end
 
-	local list = CopyList(baseList)
+	local list = EnsureMidBottleForWisp(bot, CopyList(baseList))
 	local pos = J.GetPosition(bot) or 3
 	local pid = bot:GetPlayerID()
 	local botName = bot:GetUnitName()

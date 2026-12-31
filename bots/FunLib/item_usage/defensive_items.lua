@@ -725,6 +725,16 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
 
+		-- Patch 7.42 Io Tether: full-HP Io popping Wand / Holy Locket heals tethered ally directly (amplified!)
+		if bot:GetUnitName() == 'npc_dota_hero_wisp' and bot:HasModifier('modifier_wisp_tether') and nCharges >= 6 then
+			local tAlly = bot.stateTetheredHero
+			if J.IsValidHero(tAlly) and tAlly:IsAlive() and GetUnitToUnitDistance(bot, tAlly) <= 1050 then
+				if J.GetHP(tAlly) < 0.55 or (nCharges >= 12 and (J.GetHP(tAlly) < 0.72 or J.GetMP(tAlly) < 0.45)) then
+					return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '小精灵连线拍魔杖/吊坠奶队友'
+				end
+			end
+		end
+
 		-- Out-of-vision sustain pop: when low HP behind own tower / retreating with stacked Wand charges,
 		-- heal immediately to stay in lane instead of holding 12-15 charges and walking/TPing to Fountain!
 		if not bot:HasModifier( 'modifier_fountain_aura_buff' )

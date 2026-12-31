@@ -496,6 +496,11 @@ function M.ThinkIndividualRoaming(bot, state)
 		end
 	end
 
+	if state.wispShadowLoc ~= nil then
+		bot:Action_MoveToLocation(state.wispShadowLoc)
+		return
+	end
+
 	if bot:HasModifier("modifier_wisp_tether")
 	and J.IsValid(bot.stateTetheredHero) then
 		if GetUnitToUnitDistance(bot, bot.stateTetheredHero) > state.TetherBreakDistance - 400 then
