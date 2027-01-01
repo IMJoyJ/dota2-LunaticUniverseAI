@@ -850,8 +850,8 @@ function IsStoneNearby(location, radius)
 
 	for _, u in pairs(units)
 	do
-		if u ~= nil and u:GetUnitName() == "npc_dota_earth_spirit_stone"
-		and GetUnitToLocationDistance(u, location) < radius
+		if u ~= nil and not u:IsNull() and u:GetUnitName() == "npc_dota_earth_spirit_stone"
+		and location ~= nil and GetUnitToLocationDistance(u, location) < radius
 		then
 			return true
 		end
@@ -861,13 +861,13 @@ function IsStoneNearby(location, radius)
 end
 
 function IsStoneInPath(location, dist)
-	if bot:IsFacingLocation(location, 5)
+	if location ~= nil and bot:IsFacingLocation(location, 5)
 	then
 		local units = GetUnitList(UNIT_LIST_ALLIED_OTHER)
 
 		for _, u in pairs(units)
 		do
-			if u ~= nil
+			if u ~= nil and not u:IsNull()
 			and u:GetUnitName() == "npc_dota_earth_spirit_stone"
 			and bot:IsFacingLocation(u:GetLocation(), 5)
 			and GetUnitToUnitDistance(u, bot) < dist
@@ -882,13 +882,21 @@ end
 
 function IsStoneNearTarget(target)
 	if target == nil then return false end
+	local tLoc = nil
+	if type(target) == "userdata" and target.IsNull ~= nil then
+		if target:IsNull() or not target:IsAlive() then return false end
+		tLoc = target:GetLocation()
+	elseif target.x ~= nil and target.y ~= nil then
+		tLoc = target
+	end
+	if tLoc == nil then return false end
 	local units = GetUnitList(UNIT_LIST_ALLIED_OTHER)
 
 	for _, u in pairs(units)
 	do
-		if u ~= nil
+		if u ~= nil and not u:IsNull()
 		and u:GetUnitName() == "npc_dota_earth_spirit_stone"
-		and GetUnitToLocationDistance(u, target:GetLocation()) < 100
+		and GetUnitToLocationDistance(u, tLoc) < 100
 		then
 			return true
 		end

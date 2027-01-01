@@ -203,7 +203,7 @@ local function EvalLocationDanger(bot, loc, enemyTowers, enemyHeroes, survivabil
 				danger = danger + RemapValClamped(dE, 200.0, math.max(480.0, eRange + 140.0), 11.5, 4.0)
 			elseif not locUnderOwnTw and ((eRange >= 280 and eRange > botRng + 120 and dE < math.min(680.0, eRange + 35.0)) or (pokeCaution and eRange >= 450 and dE < math.min(640.0, eRange + 10.0))) then
 				danger = danger + 11.0
-			elseif isRanged and dE < 240.0 then danger = danger + 12.0
+			elseif isRanged and dE < ((not locUnderOwnTw and botRng >= 450 and (IsSupportRole(bot) or (bot:GetMaxHealth() or 900) <= 850)) and math.min(460.0, botRng - 110.0) or 240.0) then danger = danger + 12.0
 			elseif dE < 210.0 and eLv >= botLv + 2 then danger = danger + 11.0 end
 		end
 	end

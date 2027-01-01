@@ -369,7 +369,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                     }
                 }
                 if (assignedBldDef) {
-                    panic = { active: true, floor: 0.94, forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(bldLoc, 200) };
+                    const bldDefFloor = buildingTier >= 4 ? 0.975 : 0.94;
+                    panic = { active: true, floor: bldDefFloor, forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(bldLoc, 200) };
                     (bot as any).laneToDefend = lane;
                 } else if (bldCands.length >= needBldDef) {
                     setDefendReason(bot, lane, "skip_unassigned_base_creep");

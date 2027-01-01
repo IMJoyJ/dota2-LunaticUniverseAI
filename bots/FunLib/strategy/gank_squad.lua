@@ -263,11 +263,11 @@ function M.Init(S, State, common)
 				for j = 1, #recentVis do if j ~= i and J.GetDistance(recentVis[i], recentVis[j]) <= 2200 then cl = cl + 1 end end
 				if cl > maxCluster then maxCluster = cl end
 			end
-			-- Squad beats any solo enemy; require +1 backup if all enemy T1s still stand (instant TP collapse), enemy 3-man clusters, or deficit >=5.5k
-			local czI = S.GetControlZoneState()
+			-- Squad beats any solo enemy; require +1 backup if all enemy T1s stand, enemy 3-man clusters, deficit >=5.5k, or >=30m late-game!
+			local czI, lateInv = S.GetControlZoneState(), (DotaTime() >= (common.IsTurbo() and 15 * 60 or 30 * 60))
 			local allEnOuterUp = (czI ~= nil and (czI.enOuterDown or 0) == 0)
 			local invExtra = (nwDeficit >= 9000 and maxCluster >= 3 and aliveEn >= 3) and 2
-				or (((nwDeficit >= 5500 or maxCluster >= 3 or allEnOuterUp) and aliveEn >= 3) and 1 or 0)
+				or (((nwDeficit >= 5500 or maxCluster >= 3 or allEnOuterUp or lateInv) and aliveEn >= 3) and 1 or 0)
 			local minEffPow = 999999
 			local checked = 0
 			for _, enemy in pairs(State.enemies) do
@@ -734,7 +734,9 @@ function M.Init(S, State, common)
 				for _, al in pairs(State.allies) do
 					if al.alive and al.isHuman and al.loc ~= nil and J.GetDistance(al.loc, bestTarget.lastLoc) <= 2800 then humanBackupNear = true; break end
 				end
-				local huntFogExtra = (not bestIs41Split and not humanBackupNear and fogMissingH >= 2) and 1 or 0
+				local onEnSideH1 = (S.GetLocationControlInfo ~= nil and S.GetLocationControlInfo(bestTarget.lastLoc).isEnemySide == true)
+				local lateEnSide = (now >= (turbo and 15 * 60 or 30 * 60)) and onEnSideH1 and fogMissingH >= 1
+				local huntFogExtra = (not bestIs41Split and not humanBackupNear and (fogMissingH >= 2 or lateEnSide)) and 1 or 0
 				local sq, sqList, sqPow = BuildGankSquad("hunt_hero", bestTarget.lastLoc, bestTarget, bestNearbyEnemyAllies + huntFogExtra, behindMid)
 				if sq ~= nil then
 					chosen = {

@@ -245,8 +245,8 @@ function X.ConsiderInsatiableHunger()
         and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
         and not botTarget:HasModifier('modifier_templar_assassin_refraction_absorb')
 		then
-            local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+            local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+            local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
@@ -255,6 +255,17 @@ function X.ConsiderInsatiableHunger()
             end
 		end
 	end
+
+    if J.IsLaning(bot)
+    and J.GetHP(bot) < 0.65
+    and J.GetMP(bot) > 0.30
+    and J.IsAttacking(bot)
+    then
+        local nCreeps = bot:GetNearbyCreeps(500, true)
+        if nCreeps ~= nil and #nCreeps > 0 then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
     if J.IsFarming(bot)
     then

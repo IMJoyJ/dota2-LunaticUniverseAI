@@ -130,6 +130,8 @@ local function IsFragileLaningSummon(name)
         or string.find(name, 'forge_spirit') ~= nil
         or string.find(name, 'beastmaster_boar') ~= nil
         or string.find(name, 'lycan_wolf') ~= nil
+        or string.find(name, 'spiderling') ~= nil
+        or string.find(name, 'spiderite') ~= nil
     )
 end
 

@@ -395,9 +395,10 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                     end
                 end
                 if assignedBldDef then
+                    local bldDefFloor = buildingTier >= 4 and 0.975 or 0.94
                     panic = {
                         active = true,
-                        floor = 0.94,
+                        floor = bldDefFloor,
                         forceLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bldLoc, 200)
                     }
                     bot.laneToDefend = lane

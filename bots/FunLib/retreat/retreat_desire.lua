@@ -596,15 +596,17 @@ function M.GetDesireHelper(bot, state, deps)
         -- an even-lane core at 35%-45% HP who has NOT been hit recently MUST remain in LANING to contest CS!
         local absHealthNow = state.botHealth or 600
         local lowAbsLane = (absHealthNow <= 290 and #nEnemyHeroes >= 1 and not bot:HasModifier('modifier_tower_aura_bonus'))
+        local squishySupp = (J.GetPosition(bot) >= 4 and (bot:GetMaxHealth() or 900) <= 950)
         local closeDuoThreat = (rawBotHP <= 0.42 and #J.GetEnemiesNearLoc(botLocation, 520) >= 2 and (J.GetPosition(bot) >= 4 or bot:WasRecentlyDamagedByAnyHero(4.0)))
+            or (squishySupp and rawBotHP <= 0.54 and bot:WasRecentlyDamagedByAnyHero(3.5) and #J.GetEnemiesNearLoc(botLocation, 620) >= 2)
         local riskyLowPct = (rawBotHP <= 0.34)
             or closeDuoThreat
-            or (rawBotHP <= 0.42 and (nEnemyNearbyCount > nAllyNearbyCount or bot:WasRecentlyDamagedByAnyHero(2.5)))
+            or (rawBotHP <= (squishySupp and 0.48 or 0.42) and (nEnemyNearbyCount > nAllyNearbyCount or bot:WasRecentlyDamagedByAnyHero(2.5)))
         if (riskyLowPct or lowAbsLane)
             and #nEnemyHeroes >= 1
             and not bot:HasModifier('modifier_tower_aura_bonus')
         then
-            local lowLaneRet = RemapValClamped(rawBotHP, 0.42, 0.22, closeDuoThreat and 0.80 or 0.72, 0.90)
+            local lowLaneRet = RemapValClamped(rawBotHP, closeDuoThreat and 0.54 or 0.42, 0.22, closeDuoThreat and 0.80 or 0.72, 0.90)
             local minEnDist = 99999
             for _, eh in pairs(nEnemyHeroes) do
                 if J.IsValidHero(eh) then

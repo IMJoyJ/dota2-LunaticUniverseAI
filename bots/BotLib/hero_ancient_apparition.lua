@@ -50,14 +50,19 @@ sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
 sRoleItemsBuyList['pos_4'] = {
+	"item_tango",
 	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-	"item_priest_outfit",
-	"item_rod_of_atos",
+	"item_magic_wand",
+	"item_boots",
+	"item_arcane_boots",
 	"item_glimmer_cape",--
-	"item_aghanims_shard",
-	"item_spirit_vessel",--
 	"item_force_staff",--
+	"item_aghanims_shard",
+	"item_rod_of_atos",
+	"item_spirit_vessel",--
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
@@ -66,9 +71,14 @@ sRoleItemsBuyList['pos_4'] = {
 }
 
 sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
 	"item_blood_grenade",
+	"item_double_branches",
+	"item_magic_stick",
 
-	"item_crystal_maiden_outfit",
+	"item_magic_wand",
+	"item_boots",
+	"item_tranquil_boots",
 	"item_glimmer_cape",--
 	"item_force_staff",--
 	"item_aghanims_shard",

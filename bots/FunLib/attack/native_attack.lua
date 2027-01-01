@@ -403,41 +403,38 @@ local function ScoreTarget(bot, target, state, ctx)
 	if targetLoc == nil then return 0.0 end
 
 	local attackPos = ComputeAttackStandPos(ctx.botLocation, targetLoc, ctx.botRawRange)
-	if not ctx.bLaning then
-		-- Committed live Roshan pit leash: never abandon the pit to chase an enemy >1500u away into enemy jungle!
+	if ctx.bLaning and ctx.enemyAncient ~= nil then
+		local tEnAncD = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation())
+		local freeLaneKill = (J.GetHP(target) < 0.18 and SafeDist(bot, target) <= ctx.botRawRange + 120 and ctx.botHP >= 0.50)
+		for ti = 1, #ctx.enemyTowersNear do
+			local tw = ctx.enemyTowersNear[ti]
+			if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, targetLoc) <= 1600 then
+				if (tEnAncD < J.GetDistance(tw:GetLocation(), ctx.enemyAncient:GetLocation()) - 100 and not freeLaneKill)
+				or (ctx.botHP < 0.55 and J.GetHP(target) >= 0.20 and GetUnitToLocationDistance(tw, attackPos) <= 780 and not Strategy.HasSafeTowerCreepCushion(bot, tw)) then return 0.0 end
+			end
+		end
+	elseif not ctx.bLaning then
 		if Strategy.IsRoshanCommitted() and J.IsRoshanAlive() then
 			local rLoc = J.GetCurrentRoshanLocation()
 			if rLoc ~= nil and J.GetDistance(ctx.botLocation, rLoc) <= 2400 and J.GetDistance(targetLoc, rLoc) > 1500 then return 0.0 end
 		end
 		local af = Strategy.EvaluateAreaFight(targetLoc, 1500, bot)
 		local ancExp = (ctx.allyAncient ~= nil and (J.GetHP(ctx.allyAncient) < 0.85 or GetTower(GetTeam(), TOWER_BASE_1) == nil or GetTower(GetTeam(), TOWER_BASE_2) == nil))
-		local nearAnc = (ancExp and J.GetDistance(targetLoc, ctx.allyAncient:GetLocation()) <= 1650)
-		local freeFinish = (J.GetHP(target) < 0.16 and SafeDist(bot, target) <= ctx.botRawRange + 100)
-		local hgScanRad = (Strategy.IsTeamBehind() or (Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis())) and 2600 or 1800
-		local nearRecentEn = #J.GetLastSeenEnemiesNearLoc(targetLoc, hgScanRad)
-		if not nearAnc and not freeFinish and Strategy.IsDroppingOffOwnHighGround ~= nil
-		and Strategy.IsDroppingOffOwnHighGround(bot, attackPos) and (af.enemyCount >= 2 or nearRecentEn >= 2) and af.allyCount < math.max(af.enemyCount, nearRecentEn) + 2 then return 0.0 end
-		if ctx.enemyAncient ~= nil and ctx.allyAncient ~= nil and J.GetHP(target) >= 0.20 then
-			local deepEnemyHalf = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation()) < J.GetDistance(targetLoc, ctx.allyAncient:GetLocation()) - 1400
-			if deepEnemyHalf then
-				-- Never solo/duo chase a healthy retreating enemy past a standing enemy tower deep into enemy half while >=3 enemies are alive!
-				local diveBehindTw = false
-				if af.allyCount <= 2 and J.GetNumOfAliveHeroes(true) >= 3 then
-					local tEnAncD = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation())
-					for ti = 1, #ctx.enemyTowersNear do
-						local tw = ctx.enemyTowersNear[ti]
-						if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, targetLoc) <= 1800
-						and tEnAncD < J.GetDistance(tw:GetLocation(), ctx.enemyAncient:GetLocation()) - 150 then
-							diveBehindTw = true; break
-						end
-					end
+		local nearAnc, freeFinish = (ancExp and J.GetDistance(targetLoc, ctx.allyAncient:GetLocation()) <= 1650), (J.GetHP(target) < 0.16 and SafeDist(bot, target) <= ctx.botRawRange + 100)
+		local nearRecentEn = #J.GetLastSeenEnemiesNearLoc(targetLoc, (Strategy.IsTeamBehind() or (Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis())) and 2600 or 1800)
+		if not nearAnc and not freeFinish and Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, attackPos) and (af.enemyCount >= 2 or nearRecentEn >= 2) and af.allyCount < math.max(af.enemyCount, nearRecentEn) + 2 then return 0.0 end
+		if ctx.enemyAncient ~= nil and ctx.allyAncient ~= nil and J.GetHP(target) >= 0.20 and J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation()) < J.GetDistance(targetLoc, ctx.allyAncient:GetLocation()) - 1400 then
+			if af.allyCount <= 2 and J.GetNumOfAliveHeroes(true) >= 3 and not freeFinish then
+				local tEnAncD = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation())
+				for ti = 1, #ctx.enemyTowersNear do
+					local tw = ctx.enemyTowersNear[ti]
+					if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, targetLoc) <= 1800 and tEnAncD < J.GetDistance(tw:GetLocation(), ctx.enemyAncient:GetLocation()) - 150 then return 0.0 end
 				end
-				if diveBehindTw and not freeFinish then return 0.0 end
-				if not ctx.inPushCamp then
-					local chaseTravel, chaseElapsed = state.chaseStartLoc and J.GetDistance(ctx.botLocation, state.chaseStartLoc) or 0, (ctx.activeMode == BOT_MODE_ATTACK) and (ctx.now - (state.chaseStartTime or ctx.now)) or 0
-					if Strategy.IsTeamBehind() and (chaseTravel > 2600 or chaseElapsed > 7.5 or (af.allyCount <= 2 and af.enemyCount >= af.allyCount and not freeFinish)) then return 0.0 end
-					if Strategy.GetTeamEconomySummary().totalLead < 4500 and J.GetHP(target) >= 0.24 and (chaseTravel > 2800 or chaseElapsed > 8.0 or (af.enemyCount >= af.allyCount + 1 and af.ratio < 0.85)) then return 0.0 end
-				end
+			end
+			if not ctx.inPushCamp then
+				local chaseTravel, chaseElapsed = state.chaseStartLoc and J.GetDistance(ctx.botLocation, state.chaseStartLoc) or 0, (ctx.activeMode == BOT_MODE_ATTACK) and (ctx.now - (state.chaseStartTime or ctx.now)) or 0
+				if Strategy.IsTeamBehind() and (chaseTravel > 2600 or chaseElapsed > 7.5 or (af.allyCount <= 2 and af.enemyCount >= af.allyCount and not freeFinish)) then return 0.0 end
+				if Strategy.GetTeamEconomySummary().totalLead < 4500 and J.GetHP(target) >= 0.24 and (chaseTravel > 2800 or chaseElapsed > 8.0 or (af.enemyCount >= af.allyCount + 1 and af.ratio < 0.85)) then return 0.0 end
 			end
 		end
 		if ctx.behindCarryBase and af.allyCount <= 1 then
