@@ -281,16 +281,30 @@ function M.Init(S, State, common)
 		if bot == nil or availableCampList == nil or #availableCampList == 0 then return nil end
 		local botLvl = bot:GetLevel()
 		local botPos = J.GetPosition(bot)
-		local canFastAncient = (botPos <= 2) and ((botLvl >= 12) or (botLvl >= 10 and (J.HasItem(bot, 'item_mask_of_madness')
-			or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom')
-			or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_manta') or J.HasItem(bot, 'item_radiance'))))
+		local botHp = J.GetHP(bot)
+		local botMaxHp = (bot.GetMaxHealth ~= nil and bot:GetMaxHealth()) or 0
+		local botAtk = (bot.GetAttackDamage ~= nil and bot:GetAttackDamage()) or 0
+		local hasCampSustain = ((bot.GetHealthRegen ~= nil and bot:GetHealthRegen()) or 0) >= 14
+			or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
+			or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_satanic')
+			or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard')
+			or J.HasItem(bot, 'item_heart') or J.HasItem(bot, 'item_tranquil_boots')
+			or J.HasItem(bot, 'item_bloodstone')
+		local hasFastFarmItem = J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_lifesteal')
+			or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir')
+			or J.HasItem(bot, 'item_manta') or J.HasItem(bot, 'item_radiance') or J.HasItem(bot, 'item_desolator')
+			or J.HasItem(bot, 'item_witch_blade') or J.HasItem(bot, 'item_parasma') or J.HasItem(bot, 'item_hurricane_pike')
+		local canFastAncient = (botPos <= 2) and (hasFastFarmItem or (botLvl >= 12 and botAtk >= 145) or (botLvl >= 15 and botAtk >= 125 and botMaxHp >= 1800))
+		local ancientMinHp = hasCampSustain and 0.62 or 0.78
+		local ancientOk = (canFastAncient and botLvl >= 11 and botHp >= ancientMinHp and (botMaxHp >= 1350 or hasCampSustain))
+			or (botLvl >= 16 and botHp >= 0.78 and botMaxHp >= 1750)
 		local bestCamp = nil
 		local bestScore = -999999
 		for _, camp in ipairs(availableCampList) do
 			if camp ~= nil and camp.cattr ~= nil and camp.cattr.location ~= nil then
 				local loc = camp.cattr.location
 				local isAncient = (camp.type == "ancient") or (camp.cattr.type == "ancient") or (J.Site ~= nil and J.Site.IsAncientCamp ~= nil and J.Site.IsAncientCamp(camp))
-				if botLvl >= 10 or not isAncient then
+				if (not isAncient) or ancientOk then
 					-- Never steal a camp another ally is already actively farming right next to
 					local occupied = false
 					for _, ally in pairs(J.GetAlliesNearLoc(loc, 850) or {}) do

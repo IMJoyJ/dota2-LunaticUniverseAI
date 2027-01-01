@@ -545,6 +545,7 @@ function M.GetTargetLocation(bot, state, deps, botLoc, fountain, distFountain, v
 			or bot:WasRecentlyDamagedByAnyHero(2.5)
 			or bot:WasRecentlyDamagedByCreep(2.0)
 			or bInLaning
+			or (Strat ~= nil and Strat.ShouldDisbandLowHPPush ~= nil and Strat.ShouldDisbandLowHPPush(bot) and botHP >= 0.65)
 
 		-- Pull behind a safe allied tower when pressured and NOT critically low / needing fountain heal.
 		-- During laning with sustain (Salve/Tango/Bottle/courier), HOLD safely behind T1 instead of marching 10,000u to fountain!

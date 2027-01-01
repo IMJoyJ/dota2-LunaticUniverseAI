@@ -176,7 +176,7 @@ local function IsUnderDangerousEnemyTower(bot, target, ctx)
 	-- SSOT HG & Alive-T2 Depth Guard (Invariant I-3): NEVER cross Barracks Line or dive behind alive T2s!
 	if Strategy.IsPastEnemyBarracksLine(attackPos) then return true end
 	local tHp = J.GetHP(target)
-	if not ctx.bLaning and Strategy.IsBehindAlivePushT2 ~= nil and Strategy.IsBehindAlivePushT2(attackPos, tHp) then return true end
+	if not ctx.bLaning and Strategy.IsBehindAlivePushT2 ~= nil and Strategy.IsBehindAlivePushT2(attackPos, tHp, #ctx.alliesWithin2000) then return true end
 	if ctx.bLaning and ctx.botLevel < 6 and ctx.enemyAncient ~= nil and tHp >= 0.14 then
 		local eaL, etL = ctx.enemyAncient:GetLocation(), GetOpposingTeam()
 		for _, sl1 in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1 }) do

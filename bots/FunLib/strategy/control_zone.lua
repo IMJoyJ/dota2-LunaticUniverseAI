@@ -482,7 +482,14 @@ function M.Init(S, State, common)
 		local botPos = (S.GetEffectiveMacroRole ~= nil and S.GetEffectiveMacroRole(bot)) or J.GetPosition(bot)
 		local botPid = bot:GetPlayerID()
 		local botHp = J.GetHP(bot)
+		local botMaxHp = (bot.GetMaxHealth ~= nil and bot:GetMaxHealth()) or 0
 		local botAtk = (bot.GetAttackDamage ~= nil and bot:GetAttackDamage()) or 0
+		local hasCampSustain = ((bot.GetHealthRegen ~= nil and bot:GetHealthRegen()) or 0) >= 14
+			or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
+			or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_satanic')
+			or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard')
+			or J.HasItem(bot, 'item_heart') or J.HasItem(bot, 'item_tranquil_boots')
+			or J.HasItem(bot, 'item_bloodstone')
 		local hasAncientFarmItem = J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_lifesteal')
 			or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom')
 			or J.HasItem(bot, 'item_mjollnir') or J.HasItem(bot, 'item_manta') or J.HasItem(bot, 'item_radiance')
@@ -492,7 +499,10 @@ function M.Init(S, State, common)
 			or J.HasItem(bot, 'item_monkey_king_bar') or J.HasItem(bot, 'item_butterfly') or J.HasItem(bot, 'item_skadi')
 		local canClearAncient = hasAncientFarmItem
 			or (botLvl >= 12 and botAtk >= 145)
-			or (botLvl >= 15 and botAtk >= 125 and (bot:GetMaxHealth() or 0) >= 1800)
+			or (botLvl >= 15 and botAtk >= 125 and botMaxHp >= 1800)
+		local ancientMinHp = hasCampSustain and 0.62 or 0.78
+		local ancientAllowed = (canClearAncient and botLvl >= 11 and botHp >= ancientMinHp and (botMaxHp >= 1350 or hasCampSustain))
+			or (botLvl >= 16 and botHp >= 0.78 and botMaxHp >= 1750)
 		local enAnc = GetAncient(GetOpposingTeam())
 		local enAncLoc = (enAnc ~= nil) and enAnc:GetLocation() or nil
 
@@ -505,7 +515,7 @@ function M.Init(S, State, common)
 				local isAncient = (camp.type == "ancient")
 					or (camp.cattr.type == "ancient")
 					or (J.Site ~= nil and J.Site.IsAncientCamp ~= nil and J.Site.IsAncientCamp(camp))
-				if ((not isAncient) or (botLvl >= 10 and (botPos <= 3 or botLvl >= 15)))
+				if ((not isAncient) or (ancientAllowed and (botPos <= 3 or botLvl >= 15)))
 				and S.CanSoloCrossHalfCourt(bot, loc)
 				and not (S.IsBaseLockdownBlocked and S.IsBaseLockdownBlocked(bot, loc)) then
 					-- Avoid colliding with an ally already clearing this camp
@@ -597,6 +607,8 @@ function M.Init(S, State, common)
 								elseif not canClearAncient then
 									score = score - 2200
 								end
+							elseif (camp.type == "large" or camp.cattr.type == "large") and not hasCampSustain and botHp < 0.56 and botMaxHp < 1650 then
+								score = score - 650
 							end
 
 							-- Never pick a camp directly on top of a recently spotted enemy core/cluster

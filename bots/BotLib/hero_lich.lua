@@ -55,11 +55,12 @@ sRoleItemsBuyList['pos_4'] = {
 }
 
 sRoleItemsBuyList['pos_5'] = {
-	"item_double_tango",
+	"item_tango",
+	"item_double_branches",
 	"item_faerie_fire",
-	"item_enchanted_mango",
 	"item_blood_grenade",
 
+	"item_magic_stick",
 	"item_boots",
 	"item_magic_wand",
 	"item_tranquil_boots",

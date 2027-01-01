@@ -512,7 +512,7 @@ function M.Init(S, State, common)
 
 		local turbo = common.IsTurbo()
 		if now < (turbo and (5.5 * 60) or (8 * 60)) then State.gankPlan = nil; return nil end
-		if S.GetTormentorLockLevel() ~= "none" or S.IsRoshanCommitted() or (State.pushCampaign ~= nil and State.pushCampaign.active) then
+		if S.GetTormentorLockLevel() ~= "none" or S.IsRoshanCommitted() or (State.pushCampaign ~= nil and State.pushCampaign.active) or (S.ShouldDisbandLowHPPush ~= nil and S.ShouldDisbandLowHPPush(bot)) then
 			State.gankPlan = nil; return nil
 		end
 		local myTeam = GetTeam()
@@ -810,7 +810,7 @@ function M.Init(S, State, common)
 			end
 		end
 
-		if chosen == nil and not blockInvade and not enemyGroupPushingNow and now >= (State.lastSpacePushEndedAt or -100) + 45.0 and (behindMid or midHuntDefault or teamPower.ratio < 0.98) then
+		if chosen == nil and not blockInvade and not enemyGroupPushingNow and now >= (turbo and 6 * 60 or 10 * 60) and now >= (State.lastSpacePushEndedAt or -100) + 45.0 and (behindMid or midHuntDefault or teamPower.ratio < 0.98) then
 			local visibleLocs, deadEnemies = {}, 0
 			for _, enemy in pairs(State.enemies) do
 				if not enemy.alive then deadEnemies = deadEnemies + 1

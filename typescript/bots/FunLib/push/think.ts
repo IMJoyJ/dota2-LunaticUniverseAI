@@ -228,6 +228,8 @@ export function PushThink(bot: Unit, lane: Lane): void {
     // Near-dead backdoor finish: if a visible non-glyphed T1/T2/T3/Rax has tiny remaining HP (<=350 HP or <=10% & <=450 HP)
     // and >=2 healthy allies are right there (or solo high-DPS hero vs <=220 HP undefended), finish it in <1.5s instead of
     // marching 5,000u away and leaving a 96-HP tower standing!
+    const botHpFrac = bot.GetHealth() / Math.max(1, bot.GetMaxHealth());
+    const botHasAegis = bot.FindItemSlot("item_aegis") >= 0;
     const canBurstLowBackdoorObj =
         laneTier <= 3 &&
         currentObj !== null &&
@@ -236,10 +238,27 @@ export function PushThink(bot: Unit, lane: Lane): void {
         currentObj.CanBeSeen() &&
         jmz.CanBeAttacked(currentObj) &&
         distBotToObj <= 1800 &&
-        bot.GetHealth() / Math.max(1, bot.GetMaxHealth()) >= 0.45 &&
+        (botHpFrac >= 0.45 || botHasAegis) &&
         ((objHp <= 350 && alliesHere.length >= 2) ||
             (objMaxHp > 0 && objHp / objMaxHp <= 0.1 && objHp <= 450 && alliesHere.length >= 3) ||
             (objHp <= 220 && bot.GetAttackDamage() >= 160 && enemiesHere.length === 0));
+    // Unprotected (15s post-creep no-backdoor grace window!) low-HP tower/rax finish:
+    // Never turn around and march 4,200u backwards to escort the next wave when our squad is ALREADY
+    // standing next to an unprotected 500-1250 HP tower that dies in 2-4 seconds!
+    const canFinishLowUnprotectedObj =
+        laneTier <= 3 &&
+        currentObj !== null &&
+        !objHasBackdoor &&
+        !objGlyphed &&
+        currentObj.CanBeSeen() &&
+        jmz.CanBeAttacked(currentObj) &&
+        distBotToObj <= 1800 &&
+        (botHpFrac >= 0.48 || botHasAegis) &&
+        ((alliesHere.length >= 4 && objHp <= 1250 && (enemiesHere.length <= 2 || alliesHere.length >= enemiesHere.length + 2)) ||
+            (alliesHere.length >= 3 && objHp <= 850 && (enemiesHere.length <= 1 || alliesHere.length >= enemiesHere.length + 2)) ||
+            (alliesHere.length >= 2 && objHp <= 500 && enemiesHere.length === 0) ||
+            (objHp <= 280 && bot.GetAttackDamage() >= 140 && enemiesHere.length === 0));
+    const canBurstLowObj = canBurstLowBackdoorObj || canFinishLowUnprotectedObj;
     const ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400;
     const ourWaveBlockedByEnemyWave =
         enemyLaneFront !== null && jmz.GetDistance(ourLaneFront, enemyLaneFront) <= 2200;
@@ -254,7 +273,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
     const mustEscortAlliedWave =
         !crossLaneHGBackdoorOff &&
         !squadAlreadyAtObjWithBaseWave &&
-        !canBurstLowBackdoorObj &&
+        !canBurstLowObj &&
         laneTier <= 3 &&
         frontAllyCreepCount === 0 &&
         ourFrontDistToObj > 2600 &&
@@ -388,7 +407,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
         (targetIsTower
             ? Strategy.HasAlliedMeleeCreepTankingTower(bot, hgTarget)
             : nAllyCreeps.length >= 1 || nEnemyTowers.length === 0);
-    const finishingLowBackdoor = canBurstLowBackdoorObj && hgTarget === currentObj;
+    const finishingLowBackdoor = canBurstLowObj && hgTarget === currentObj;
     const safeBuildingHit = (hasMeleeTankForTarget && !anyTowerTargetingBot) || canTankCurrentTower || finishingLowBackdoor;
     const finishingLowBuilding =
         finishingLowBackdoor ||
@@ -443,7 +462,7 @@ export function PushThink(bot: Unit, lane: Lane): void {
         if (
             !isDivingOtherTower &&
             (Strategy.CanTankTowerDamage(bot, tw) ||
-                (finishingLowBackdoor && tw === currentObj && bot.GetHealth() / Math.max(1, bot.GetMaxHealth()) >= 0.45))
+                (finishingLowBackdoor && tw === currentObj && (botHpFrac >= 0.45 || botHasAegis)))
         ) {
             continue;
         }

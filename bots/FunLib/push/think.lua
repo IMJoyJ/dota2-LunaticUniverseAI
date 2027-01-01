@@ -249,14 +249,18 @@ function ____exports.PushThink(bot, lane)
     local objMaxHp = currentObj ~= nil and currentObj:GetMaxHealth() or 0
     local objHp = currentObj ~= nil and currentObj:GetHealth() or 99999
     local objGlyphed = currentObj ~= nil and (currentObj:HasModifier("modifier_fountain_glyph") or currentObj:HasModifier("modifier_invulnerable"))
-    local canBurstLowBackdoorObj = laneTier <= 3 and currentObj ~= nil and objHasBackdoor and not objGlyphed and currentObj:CanBeSeen() and jmz.CanBeAttacked(currentObj) and distBotToObj <= 1800 and bot:GetHealth() / math.max(
+    local botHpFrac = bot:GetHealth() / math.max(
         1,
         bot:GetMaxHealth()
-    ) >= 0.45 and (objHp <= 350 and #alliesHere >= 2 or objMaxHp > 0 and objHp / objMaxHp <= 0.1 and objHp <= 450 and #alliesHere >= 3 or objHp <= 220 and bot:GetAttackDamage() >= 160 and #enemiesHere == 0)
+    )
+    local botHasAegis = bot:FindItemSlot("item_aegis") >= 0
+    local canBurstLowBackdoorObj = laneTier <= 3 and currentObj ~= nil and objHasBackdoor and not objGlyphed and currentObj:CanBeSeen() and jmz.CanBeAttacked(currentObj) and distBotToObj <= 1800 and (botHpFrac >= 0.45 or botHasAegis) and (objHp <= 350 and #alliesHere >= 2 or objMaxHp > 0 and objHp / objMaxHp <= 0.1 and objHp <= 450 and #alliesHere >= 3 or objHp <= 220 and bot:GetAttackDamage() >= 160 and #enemiesHere == 0)
+    local canFinishLowUnprotectedObj = laneTier <= 3 and currentObj ~= nil and not objHasBackdoor and not objGlyphed and currentObj:CanBeSeen() and jmz.CanBeAttacked(currentObj) and distBotToObj <= 1800 and (botHpFrac >= 0.48 or botHasAegis) and (#alliesHere >= 4 and objHp <= 1250 and (#enemiesHere <= 2 or #alliesHere >= #enemiesHere + 2) or #alliesHere >= 3 and objHp <= 850 and (#enemiesHere <= 1 or #alliesHere >= #enemiesHere + 2) or #alliesHere >= 2 and objHp <= 500 and #enemiesHere == 0 or objHp <= 280 and bot:GetAttackDamage() >= 140 and #enemiesHere == 0)
+    local canBurstLowObj = canBurstLowBackdoorObj or canFinishLowUnprotectedObj
     local ourFrontOutsideBase = jmz.GetDistance(ourLaneFront, ourAncLoc) >= 2400
     local ourWaveBlockedByEnemyWave = enemyLaneFront ~= nil and jmz.GetDistance(ourLaneFront, enemyLaneFront) <= 2200
     local squadAlreadyAtObjWithBaseWave = not ourWaveBlockedByEnemyWave and #alliesHere >= 3 and distBotToObj <= 2400 and ourFrontDistToObj > 7200 and enemiesNearOurWave == 0
-    local mustEscortAlliedWave = not crossLaneHGBackdoorOff and not squadAlreadyAtObjWithBaseWave and not canBurstLowBackdoorObj and laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2600 and (objHasBackdoor or enemiesNearOurWave >= 1 or distBotToObj > 2500 or ourFrontDistToObj > 3200 and ourFrontOutsideBase)
+    local mustEscortAlliedWave = not crossLaneHGBackdoorOff and not squadAlreadyAtObjWithBaseWave and not canBurstLowObj and laneTier <= 3 and frontAllyCreepCount == 0 and ourFrontDistToObj > 2600 and (objHasBackdoor or enemiesNearOurWave >= 1 or distBotToObj > 2500 or ourFrontDistToObj > 3200 and ourFrontOutsideBase)
     local formationLoc = safeHoldLoc
     if hasValidCreepWave and frontRangedCreep ~= nil then
         formationLoc = stepBackAlongLane(
@@ -417,7 +421,7 @@ function ____exports.PushThink(bot, lane)
         ____temp_3 = ____targetIsTower_2
     end
     local hasMeleeTankForTarget = ____temp_3
-    local finishingLowBackdoor = canBurstLowBackdoorObj and hgTarget == currentObj
+    local finishingLowBackdoor = canBurstLowObj and hgTarget == currentObj
     local safeBuildingHit = hasMeleeTankForTarget and not anyTowerTargetingBot or canTankCurrentTower or finishingLowBackdoor
     local finishingLowBuilding = finishingLowBackdoor or hgTarget ~= nil and safeBuildingHit and hgTarget:CanBeSeen() and hgTarget:GetMaxHealth() > 0 and hgTarget:GetHealth() / hgTarget:GetMaxHealth() < 0.16
     local canHitUndefendedBuilding = hgTarget ~= nil and not targetIsTower and not HasBackdoorProtect(hgTarget) and #nEnemyTowers == 0
@@ -447,10 +451,7 @@ function ____exports.PushThink(bot, lane)
                     break
                 end
                 local isDivingOtherTower = not allowBaseDive and currentObj ~= nil and tw ~= currentObj and GetUnitToUnitDistance(bot, tw) <= 860 and (UnitIsT4(tw) or UnitIsT3(tw))
-                if not isDivingOtherTower and (Strategy.CanTankTowerDamage(bot, tw) or finishingLowBackdoor and tw == currentObj and bot:GetHealth() / math.max(
-                    1,
-                    bot:GetMaxHealth()
-                ) >= 0.45) then
+                if not isDivingOtherTower and (Strategy.CanTankTowerDamage(bot, tw) or finishingLowBackdoor and tw == currentObj and (botHpFrac >= 0.45 or botHasAegis)) then
                     __continue55 = true
                     break
                 end

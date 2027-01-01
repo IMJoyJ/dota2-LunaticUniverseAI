@@ -277,7 +277,8 @@ local function EvaluateLanePull(bot, bs)
 		-- Only exit pull_farm early at :52.5 to re-stack if NO lane creeps are blocking the box AND >650 neutral HP remains;
 		-- otherwise finish low-HP leftovers before :57.5 so the camp clears cleanly and respawns fresh at :00!
 		local handoffToStack = (sec >= 52.5 and #neutsF > 0 and allyInCampF == 0 and sumNeutHpF > 650)
-		if (emptyVis and not needClearSpawnBox) or (now - bs.pullFarmStartAt > 35.0) or handoffToStack or (sec >= 57.5 and #neutsF > 0) or coreDying or J.GetHP(bot) < 0.32
+		local noTankDanger = (allyInCampF == 0 and #neutsF > 0 and sumNeutHpF > 260 and J.GetHP(bot) < 0.52)
+		if (emptyVis and not needClearSpawnBox) or (now - bs.pullFarmStartAt > 35.0) or handoffToStack or (sec >= 57.5 and #neutsF > 0) or coreDying or noTankDanger or J.GetHP(bot) < 0.34
 		or (#enNearF >= 1 and #alNearF <= #enNearF) then
 			bs.lastPullDoneAt = now
 			ResetState(bs)
@@ -791,25 +792,27 @@ function SP.Think(bot)
 			end
 		end
 		local rawDmg = math.max(35, bot:GetAttackDamage() or 50)
+		local lhMult = isRanged and 1.65 or 1.35
 		local killN, lowN, killD, lowD = nil, nil, nil, nil
 		for _, nc in ipairs(neuts) do
 			local hp = nc:GetHealth() or 9999
 			local act = (nc.GetActualIncomingDamage and nc:GetActualIncomingDamage(rawDmg, DAMAGE_TYPE_PHYSICAL)) or (rawDmg * 0.85)
-			if hp <= act * 1.18 and (killN == nil or hp < (killN:GetHealth() or 9999)) then killN = nc end
+			if hp <= act * lhMult and (killN == nil or hp < (killN:GetHealth() or 9999)) then killN = nc end
 			if lowN == nil or hp < (lowN:GetHealth() or 9999) then lowN = nc end
 		end
 		for _, lc in ipairs(allyPull) do
 			if J.GetHP(lc) < 0.50 then
 				local hp = lc:GetHealth() or 9999
 				local act = (lc.GetActualIncomingDamage and lc:GetActualIncomingDamage(rawDmg, DAMAGE_TYPE_PHYSICAL)) or (rawDmg * 0.85)
-				if hp <= act * 1.18 and (killD == nil or hp < (killD:GetHealth() or 9999)) then killD = lc end
+				if hp <= act * lhMult and (killD == nil or hp < (killD:GetHealth() or 9999)) then killD = lc end
 				if lowD == nil or hp < (lowD:GetHealth() or 9999) then lowD = lc end
 			end
 		end
-		local finishBeforeRespawn = (sec >= 50.0 and sumNeutHp <= 550 and lowN ~= nil)
+		local finishBeforeRespawn = (sec >= 50.0 and sumNeutHp <= 550 and lowN ~= nil and (#allyPull > 0 or J.GetHP(bot) >= 0.48 or sumNeutHp <= 260))
+		local canSoloFinish = (#allyPull == 0 and (J.GetHP(bot) >= 0.52 or sumNeutHp <= 260))
 		local target = killN or (finishBeforeRespawn and lowN or nil) or killD
 			or ((#allyPull > 0 and sumAllyHp >= sumNeutHp * 0.85 and lowD ~= nil) and lowD or nil)
-			or ((#allyPull == 0 or sumNeutHp > sumAllyHp * 1.25) and lowN or nil)
+			or ((canSoloFinish or (#allyPull > 0 and sumNeutHp > sumAllyHp * 1.25)) and lowN or nil)
 		if target ~= nil and not bot:IsDisarmed() then
 			bot:Action_AttackUnit(target, true)
 		else

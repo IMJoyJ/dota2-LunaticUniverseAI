@@ -226,13 +226,15 @@ function M.GetDesireHelper(bot, state, deps)
         return BOT_MODE_DESIRE_ABSOLUTE
     end
 
-    -- Clean post-push disband retreat: when enemy high-value cores are about to respawn
-    -- and our battered pushing squad disbanded, disengage cleanly to heal/reset!
-    if Strat.ShouldDisbandLowHPPush(bot)
-        and state.botHP < 0.65
-        and bot:DistanceFromFountain() > 3500
-    then
-        return BOT_MODE_DESIRE_VERYHIGH
+    -- Clean post-push disband retreat: when enemy respawns or push-squad disband cancels a push,
+    -- ALL allies still on enemy territory (regardless of HP!) plus battered allies (<65% HP) disengage
+    -- together across the river instead of Pos 1/2 leaving to farm while Pos 3/4/5 die 3v5 at enemy T2!
+    if Strat.ShouldDisbandLowHPPush(bot) then
+        local czDis = Strat.GetLocationControlInfo and Strat.GetLocationControlInfo(bot:GetLocation()) or nil
+        local onEnemySideDis = (czDis ~= nil and czDis.isEnemySide == true)
+        if onEnemySideDis or (state.botHP < 0.65 and bot:DistanceFromFountain() > 3500) then
+            return BOT_MODE_DESIRE_VERYHIGH
+        end
     end
 
     -- Near-fountain low-MP top-off scaled smoothly by distance (mirrors Valve Retreat_v9_Exact 1500..4000u curve)

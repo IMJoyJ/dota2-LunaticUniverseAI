@@ -183,7 +183,6 @@ function M.Init(S, State, common)
 		local effDis = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW() or nil
 		local splitTrap = tier >= 2 and nearCount >= 1 and nearCount <= 3 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0) < 4500)
 			and not (effDis ~= nil and effDis.teamHasAegis) and (aliveEnemies + imminentTotal) >= math.max(4, nearCount + 1)
-			and (aliveEnemies >= math.max(4, nearCount + 1) or enemyThreatImminent or enemyThreatAliveNear)
 		if not enemyThreatImminent and not enemyThreatAliveNear and not splitTrap then return false end
 		if aliveEnemiesNear >= 2 and squadAvgHP < 0.42 and squadCount <= aliveEnemiesNear + 1 then return true end
 		if tier >= 3 and aliveEnemiesNear >= 3 and squadCount <= aliveEnemiesNear and squadHealthy <= 1 and squadAvgHP < 0.60 then return true end
@@ -612,7 +611,7 @@ function M.Init(S, State, common)
 					if not ecoCollapsed and S.IsEnemyPushingOurLane(camp.lane) and ((objLoc ~= nil and S.CountAlliedWaveCreepsNear(objLoc, 1800) or 0) < 3) then ecoCollapsed = true end
 				elseif camp.targetTier >= 3 then
 					local staySquad = S.BuildPushSquad(camp.lane, camp.targetTier, objLoc, true)
-					if staySquad == nil then ecoCollapsed = true
+					if staySquad == nil then ecoCollapsed = true; local nAl = CountAliveAlliesNearLoc(objLoc, 2800); if nAl >= 1 and (hgEval.aliveEnemies >= 5 or nAl <= 3) then State.lowHPDisbandUntil = math.max(State.lowHPDisbandUntil or -100, now + 10.0) end
 					else
 						for pid, v in pairs(camp.pushSquad or {}) do if v and State.allies[pid] and State.allies[pid].alive then staySquad[pid] = true end end
 						camp.pushSquad = staySquad
@@ -620,9 +619,9 @@ function M.Init(S, State, common)
 				else
 					local staySquad = S.BuildPushSquad(camp.lane, camp.targetTier, objLoc, true)
 					if staySquad == nil then
-						State.lastOuterPushEndedAt = now
-						State.failedPushLaneUntil = State.failedPushLaneUntil or {}
+						State.lastOuterPushEndedAt, State.failedPushLaneUntil = now, State.failedPushLaneUntil or {}
 						State.failedPushLaneUntil[camp.lane] = now + 105.0
+						local nAl = CountAliveAlliesNearLoc(objLoc, 2800); if camp.targetTier >= 2 and nAl >= 1 and (hgEval.aliveEnemies >= 5 or (hgEval.aliveEnemies >= 3 and nAl <= 3)) then State.lowHPDisbandUntil = math.max(State.lowHPDisbandUntil or -100, now + 10.0) end
 						State.pushCampaign, State.stickyFocusLane, State.stickyFocusUntil = nil, nil, -100
 						State.pushCooldownUntil = math.max(State.pushCooldownUntil or -100, now + 45.0)
 						return MakeIdleCampaign("reset_disadvantage_hunt", hgEval, teamPower)
@@ -703,8 +702,8 @@ function M.Init(S, State, common)
 						local nearAl = oLoc and CountAliveAlliesNearLoc(oLoc, 3400) or 0
 						local cenDist = (oLoc ~= nil and teamCen ~= nil) and J.GetDistance(oLoc, teamCen) or 4500
 						local fAmt = GetLaneFrontAmount(myTeam, ln, false) or 0.5
-						local failPen = (State.failedPushLaneUntil ~= nil and now < (State.failedPushLaneUntil[ln] or -100)) and -1800 or 0
-						local sc = (3 - t) * 450 + nearAl * 900 - cenDist * 0.25 + fAmt * 550 + (1.0 - twHp) * 500 + (ln == LANE_MID and 120 or 0) + failPen
+						local failPen = (State.failedPushLaneUntil ~= nil and now < (State.failedPushLaneUntil[ln] or -100) and twHp > 0.35) and -1800 or 0
+						local sc = (3 - t) * 450 + nearAl * 900 - cenDist * 0.25 + fAmt * 550 + (1.0 - twHp) * 1150 + (ln == LANE_MID and 120 or 0) + failPen
 						if sc > bestPickScore then bestPickScore, bestPickLane = sc, ln end
 					end
 				end

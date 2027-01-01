@@ -136,26 +136,41 @@ function M.Init(S, State, common)
 		return bestRoute
 	end
 
-	-- Active Outer-T2 Push Discipline: never chase healthy enemies BEHIND a standing target T2 tower
-	-- into enemy high-ground jungle/respawns while >=3 enemies are alive! Stay in front of the T2 and kill it.
-	function S.IsBehindAlivePushT2(loc, targetHp)
+	-- Alive-T2 Depth Discipline:
+	--   1. During an active T2 push with >=3 enemies alive: never chase healthy enemies BEHIND target T2.
+	--   2. Outside a push (invade/gank/skirmish) when outnumbered by alive enemies (>=3 alive and alive > localAllies):
+	--      never dive behind ANY standing enemy T2 into enemy respawn/TP sanctuary!
+	function S.IsBehindAlivePushT2(loc, targetHp, localAllies)
 		if loc == nil then return false end
 		if targetHp ~= nil and targetHp < 0.18 then return false end
-		local camp = State.pushCampaign
-		if camp == nil or not camp.active or camp.targetTier ~= 2 then return false end
 		local aliveEnemies = 0
 		for _, en in pairs(State.enemies) do
 			if en.alive then aliveEnemies = aliveEnemies + 1 end
 		end
 		if aliveEnemies < 3 then return false end
 		local enTeam = GetOpposingTeam()
-		local tSlots = common.LANE_TOWER_SLOTS and common.LANE_TOWER_SLOTS[camp.lane]
-		local tw = (tSlots ~= nil) and GetTower(enTeam, tSlots[2]) or nil
 		local enAnc = GetAncient(enTeam)
-		if tw == nil or tw:IsNull() or not tw:IsAlive() or enAnc == nil or enAnc:IsNull() then return false end
-		local twLoc, enAncLoc = tw:GetLocation(), enAnc:GetLocation()
-		if J.GetDistance(loc, twLoc) > 2200 then return false end
-		return J.GetDistance(loc, enAncLoc) < J.GetDistance(twLoc, enAncLoc) - 250
+		if enAnc == nil or enAnc:IsNull() then return false end
+		local enAncLoc = enAnc:GetLocation()
+		local camp = State.pushCampaign
+		if camp ~= nil and camp.active and camp.targetTier == 2 then
+			local tSlots = common.LANE_TOWER_SLOTS and common.LANE_TOWER_SLOTS[camp.lane]
+			local tw = (tSlots ~= nil) and GetTower(enTeam, tSlots[2]) or nil
+			if tw == nil or tw:IsNull() or not tw:IsAlive() then return false end
+			local twLoc = tw:GetLocation()
+			return J.GetDistance(loc, twLoc) <= 2200 and J.GetDistance(loc, enAncLoc) < J.GetDistance(twLoc, enAncLoc) - 250
+		end
+		if localAllies ~= nil and localAllies >= aliveEnemies then return false end
+		for _, sl2 in ipairs({ TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }) do
+			local tw = GetTower(enTeam, sl2)
+			if tw ~= nil and not tw:IsNull() and tw:IsAlive() then
+				local twLoc = tw:GetLocation()
+				if J.GetDistance(loc, twLoc) <= 2100 and J.GetDistance(loc, enAncLoc) < J.GetDistance(twLoc, enAncLoc) - 250 then
+					return true
+				end
+			end
+		end
+		return false
 	end
 
 	-- Catchability & Backup-Based Tower Dive Gate (C-01 Resolution):
