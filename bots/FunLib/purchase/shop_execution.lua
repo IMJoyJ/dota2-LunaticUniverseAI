@@ -95,6 +95,14 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 		state.itemCost = GetItemCost( bot.currBuyingBasicItem )
 	end
 
+	-- Skip any removed/invalid Patch 7.42+ item (GetItemCost <= 0) so no hero can EVER shop-lock!
+	if bot.currBuyingBasicItem ~= nil and bot.currBuyingBasicItem ~= "item_ward_observer"
+		and (state.itemCost or 0) <= 0
+	then
+		solver.ClearCurrBuyingBasicItemList(bot, state)
+		return
+	end
+
 	if bot.currBuyingBasicItem == "item_infused_raindrop"
 		or bot.currBuyingBasicItem == "item_tome_of_knowledge"
 		or bot.currBuyingBasicItem == "item_flask"

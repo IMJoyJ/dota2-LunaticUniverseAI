@@ -468,13 +468,14 @@ function ____exports.DefendThink(bot, lane)
             local baseStaggerHold = effHealthyNearAnc <= 2 and #enemiesNear2600 >= effHealthyNearAnc + 2 or effHealthyNearAnc <= 3 and #enemiesNear2600 >= 5 and (ancFight.suicide or enemyAegisBase or deadCoreSoonAnc >= 1 and ancFight.ratio < 0.95)
             if baseStaggerHold then
                 jmz.ClearCombatTarget(bot)
-                if jmz.IsValidHero(ancFocus) and GetUnitToUnitDistance(bot, ancFocus) < math.max(
-                    880,
+                local severeBaseOutnum = effHealthyNearAnc <= 2 and #enemiesNear2600 >= 4
+                if severeBaseOutnum and bot:WasRecentlyDamagedByAnyHero(2.5) or jmz.IsValidHero(ancFocus) and GetUnitToUnitDistance(bot, ancFocus) < math.max(
+                    severeBaseOutnum and 1200 or 880,
                     bot:GetAttackRange() + 200
                 ) then
                     local kiteAnc = jmz.AdjustLocationWithOffsetTowardsFountain(
                         bot:GetLocation(),
-                        650
+                        700
                     )
                     bot:Action_MoveToLocation(add(
                         kiteAnc,
@@ -482,7 +483,7 @@ function ____exports.DefendThink(bot, lane)
                     ))
                     return
                 end
-                local holdDeepAnc = jmz.AdjustLocationWithOffsetTowardsFountain(ancientLoc, 920)
+                local holdDeepAnc = jmz.AdjustLocationWithOffsetTowardsFountain(ancientLoc, severeBaseOutnum and 1450 or 920)
                 if GetUnitToLocationDistance(bot, holdDeepAnc) > 200 then
                     bot:Action_MoveToLocation(holdDeepAnc)
                 end
@@ -568,15 +569,31 @@ function ____exports.DefendThink(bot, lane)
             local baseFightHG = ancLocStag ~= nil and Strategy.EvaluateAreaFight(ancLocStag, 2600, bot) or hgFight
             local hgSuicide = hgFight.suicide or baseFightHG.suicide
             local alliesAtHG = jmz.GetAlliesNearLoc(hub, 1650) or ({})
+            local alliesNearBaseHG = ancLocStag ~= nil and (jmz.GetAlliesNearLoc(ancLocStag, 2400) or ({})) or ({})
+            local seenHGAllies = {}
             local healthyAtHG = 0
             local hgDefenderAttacked = false
-            for ____, al in ipairs(alliesAtHG) do
-                if jmz.IsValidHero(al) and jmz.GetHP(al) >= 0.42 then
+            local function scanHGAlly(al)
+                if not jmz.IsValidHero(al) then
+                    return
+                end
+                local alPid = al:GetPlayerID()
+                if seenHGAllies[alPid] then
+                    return
+                end
+                seenHGAllies[alPid] = true
+                if jmz.GetHP(al) >= 0.42 then
                     healthyAtHG = healthyAtHG + 1
                 end
-                if jmz.IsValidHero(al) and al:WasRecentlyDamagedByAnyHero(3) then
+                if al:WasRecentlyDamagedByAnyHero(3) then
                     hgDefenderAttacked = true
                 end
+            end
+            for ____, al in ipairs(alliesAtHG) do
+                scanHGAlly(al)
+            end
+            for ____, al in ipairs(alliesNearBaseHG) do
+                scanHGAlly(al)
             end
             if hgDefenderAttacked and Strategy.CallHumanToActiveFight then
                 Strategy.CallHumanToActiveFight(bot, lane, hub, buildingTier)
@@ -631,7 +648,7 @@ function ____exports.DefendThink(bot, lane)
                 local severeOutnumHold = effHealthyAtHG <= 2 and effEnHG >= 4
                 local safeHoldBase = allyEngagedAtRamp and edgeInside or jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, severeOutnumHold and 820 or 480)
                 if not allyEngagedAtRamp and ancLocStag ~= nil and (GetUnitToLocationDistance(focusTarget, safeHoldBase) < (severeOutnumHold and 1150 or 920) or GetUnitToLocationDistance(focusTarget, ancLocStag) <= 2100) then
-                    safeHoldBase = jmz.AdjustLocationWithOffsetTowardsFountain(ancLocStag, 900)
+                    safeHoldBase = jmz.AdjustLocationWithOffsetTowardsFountain(ancLocStag, severeOutnumHold and 1450 or 900)
                 end
                 local safeHoldLoc = ComputeDefendFormationLoc(bot, safeHoldBase, teamFtn, 0.85)
                 if allyEngagedAtRamp and closestEnemyDist <= math.max(520, attackRange + 60) and targetDistToHub <= 520 then
@@ -640,8 +657,8 @@ function ____exports.DefendThink(bot, lane)
                     jmz.ClearCombatTarget(bot)
                     bot._hgHoldUntil = now + 0.65
                 end
-                local kiteTriggerDist = severeOutnumHold and math.max(1120, attackRange + 260) or math.max(880, attackRange + 180)
-                local proactiveStaggerKite = (effHealthyAtHG <= 2 or hgSuicide or waitCoreRespawnHG) and closestEnemyDist < kiteTriggerDist
+                local kiteTriggerDist = severeOutnumHold and math.max(1220, attackRange + 280) or math.max(880, attackRange + 180)
+                local proactiveStaggerKite = severeOutnumHold and bot:WasRecentlyDamagedByAnyHero(2.5) or (effHealthyAtHG <= 2 or hgSuicide or waitCoreRespawnHG) and closestEnemyDist < kiteTriggerDist
                 if proactiveStaggerKite or closestEnemyDist < math.max(580, attackRange - 40) and (bot:WasRecentlyDamagedByAnyHero(2.5) or jmz.GetHP(bot) < 0.65) then
                     local kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
                         bot:GetLocation(),

@@ -107,6 +107,26 @@ function M.GetDesire(bot, state, deps)
 	state.nAllyHeroes = nAllyHeroes
 	state.nEnemyHeroes = nEnemyHeroes
 
+	-- Legal Fog-safe team memory: record whether ANY ally has physically checked our own jungle Bounty spot
+	-- for the current 4-minute cycle (4:00, 8:00, 12:00...) so a bounty missed during 4:00..4:45 pulls is NEVER forgotten!
+	local ownSpotMem = (GetTeam() == TEAM_RADIANT) and RUNE_BOUNTY_2 or RUNE_BOUNTY_1
+	local ownLocMem = GetRuneSpawnLocation(ownSpotMem)
+	if ownLocMem ~= nil and DotaTime() >= 240 and (DotaTime() % 240) >= 4
+	and GetUnitToLocationDistance(bot, ownLocMem) <= 550 then
+		J.Utils.GameStates = J.Utils.GameStates or {}
+		J.Utils.GameStates.ownBountyCheckedCycle = J.Utils.GameStates.ownBountyCheckedCycle or {}
+		local curCycleMem = math.floor(DotaTime() / 240)
+		local ownStMem = GetRuneStatus(ownSpotMem)
+		if ownStMem == RUNE_STATUS_MISSING then
+			J.Utils.GameStates.ownBountyCheckedCycle[GetTeam()] = curCycleMem
+		elseif ownStMem == RUNE_STATUS_AVAILABLE then
+			local prevMem = J.Utils.GameStates.ownBountyCheckedCycle[GetTeam()] or 0
+			if prevMem >= curCycleMem then
+				J.Utils.GameStates.ownBountyCheckedCycle[GetTeam()] = curCycleMem - 1
+			end
+		end
+	end
+
 	if DotaTime() < 0 and bot:IsInvulnerable() and botHP > 0.9 and bot:DistanceFromFountain() < 500 then
 		state.activeSubMode = "rune"
 		return BOT_MODE_DESIRE_ABSOLUTE
@@ -325,10 +345,11 @@ function M.GetDesire(bot, state, deps)
 						return ReturnLotusOrNone()
 					end
 					-- Safelane Pos 5 yields pre-spawn (:36..:59) own-jungle Bounty Rune to complete the :53.5 Small Camp
-					-- double-stack FIRST, then immediately grabs the freshly spawned 4:00/8:00 Bounty right at :01.5!
+					-- double-stack FIRST, and also yields distant (>1200u) own-jungle Bounty Runes whenever a Small Camp
+					-- stack/pull is actively ready, then immediately grabs the Bounty right after finishing!
 					local safelaneR = (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
 					if botPos >= 4 and botAssignedLane == safelaneR and rules.IsOwnTeamJungleBounty(rune.location)
-					and (DotaTime() % 60 >= 36.0 or DotaTime() % 60 <= 1.8)
+					and (DotaTime() % 60 >= 36.0 or DotaTime() % 60 <= 1.8 or rune.distance > 1200)
 					and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
 						return ReturnLotusOrNone()
 					end
@@ -377,8 +398,14 @@ function M.GetDesire(bot, state, deps)
 			local minute = state.minute
 			local second = state.second
 			-- Patch 7.38+/7.42: Bounty runes spawn every 4 minutes (0:00, 4:00, 8:00, ...)
+			-- Keep searching our own jungle bounty in Fog past :45 until an ally has actually checked/collected the cycle,
+			-- and STOP hiking 4000u back into Fog to an empty spot once our team already legally confirmed this cycle cleared!
+			local curBountyCycle = math.floor(DotaTime() / 240)
+			local checkedCycle = (J.Utils.GameStates and J.Utils.GameStates.ownBountyCheckedCycle and J.Utils.GameStates.ownBountyCheckedCycle[GetTeam()]) or 0
+			local ownBountyChecked = isOwnBounty and curBountyCycle >= 1 and checkedCycle >= curBountyCycle
+			local ownBountyUnchecked = isOwnBounty and curBountyCycle >= 1 and (DotaTime() % 240) >= 2 and not ownBountyChecked
 			local bountySpawnWindow = (DotaTime() > 3 * 60 + 40)
-				and ((minute % 4 == 3 and second >= 44) or (minute % 4 == 0 and second <= 45))
+				and (((minute % 4 == 3 and second >= 44) or (minute % 4 == 0 and second <= 45)) or ownBountyUnchecked)
 			local powerPreSec = postLaning and 48 or 53
 			local powerPreWindow = (DotaTime() > 110)
 				and ((minute % 2 == 1 and second >= powerPreSec) or (minute % 2 == 0 and second <= 3))
@@ -450,6 +477,7 @@ function M.GetDesire(bot, state, deps)
 					and rune.status == RUNE_STATUS_UNKNOWN
 					and canMoveOrHold
 					and DotaTime() >= 222
+					and not (ownBountyChecked and not nearRespawn)
 				then
 					if bountySpawnWindow
 					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 6200)

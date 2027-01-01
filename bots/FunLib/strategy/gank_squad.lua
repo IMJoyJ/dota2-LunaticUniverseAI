@@ -315,8 +315,13 @@ function M.Init(S, State, common)
 						or (planKind == "counter_gank" and dist > 2200 and nowB < (State.lastPos2GankEndedAt or -100) + 35.0)
 					local severeDeficitP1 = ((State.totalEnemyNW or 0) - (State.totalAllyNW or 0)) >= 5500
 					local pos1CoreReady = ((ally.nw or 0) >= 9800) or (nowB >= (turboB and 15 * 60 or 28 * 60) and (ally.nw or 0) >= 8200) or (severeDeficitP1 and nowB >= (turboB and 11 * 60 or 22 * 60) and (ally.nw or 0) >= 6200)
+					local topEn1, topEn2 = 0, 0
+					for _, eB in pairs(State.enemies) do local n = eB.nw or 0; if n > topEn1 then topEn2, topEn1 = topEn1, n elseif n > topEn2 then topEn2 = n end end
+					local pos2FarmFloor = math.max(nowB >= (turboB and 8 * 60 or 14 * 60) and 6200 or 4800, (topEn1 + topEn2) * 0.325)
+					local pos2NeedFarm = behindMid and effPos == 2 and dist > 2200 and (planKind == "invade_jungle" or planKind == "hunt_hero")
+						and not (S.IsMidGankTempoCore ~= nil and S.IsMidGankTempoCore(ally.unit)) and not (S.IsSoloPickoffCore ~= nil and S.IsSoloPickoffCore(ally.unit)) and (ally.nw or 0) < pos2FarmFloor
 					local laneCrossMapBlock = inLaneWin and planKind == "hunt_hero" and effPos <= 2 and dist > 2600
-					local allowPos1 = (not laneCrossMapBlock) and ((effPos > 2) or (effPos == 2 and not pos2OnCd and (planKind ~= "counter_gank" or dist <= 3400))
+					local allowPos1 = (not laneCrossMapBlock) and ((effPos > 2) or (effPos == 2 and not pos2OnCd and not pos2NeedFarm and (planKind ~= "counter_gank" or dist <= 3400))
 						or (effPos == 1 and ((planKind == "counter_gank" and not pos1OnCd and dist <= 2400)
 							or (not pos1OnCd and planKind == "hunt_hero" and dist <= 2600 and ((ally.nw or 0) >= 8800 or pos1CoreReady))
 							or (not pos1OnCd and behindMid and planKind == "invade_jungle" and pos1CoreReady and dist <= (severeDeficitP1 and 9500 or 5400)))))
@@ -548,8 +553,9 @@ function M.Init(S, State, common)
 					if ally.loc ~= nil then sx = sx + ally.loc.x; sy = sy + ally.loc.y end
 				end
 			end
-			local minAlive = (plan.kind == "invade_jungle" or plan.kind == "hunt_hero")
-				and math.max(2, #plan.squadList - 1) or 2
+			local behindFullEn = S.IsTeamBehind() and aliveEnemiesNow >= 4 and #plan.squadList >= 3
+			local minAlive = ((plan.kind == "invade_jungle" or plan.kind == "space_push") and behindFullEn) and math.max(3, #plan.squadList - 1)
+				or ((plan.kind == "invade_jungle" or plan.kind == "hunt_hero") and math.max(2, #plan.squadList - 1) or 2)
 			local squadAbandoned = (plan.kind == "invade_jungle" or plan.kind == "space_push") and (availSquadCount < minAlive or enemyGroupPushingNow)
 			if not squadAbandoned and plan.kind == "invade_jungle" then
 				local busyElsewhere = 0
@@ -968,13 +974,10 @@ function M.Init(S, State, common)
 				dynRallyLoc = cand
 			end
 		end
-		local desire = (plan.kind == "counter_gank") and 0.90
-			or ((plan.kind == "hunt_hero") and 0.86 or (plan.kind == "invade_jungle" and 0.82 or 0.80))
-
+		local desire = (plan.kind == "counter_gank") and 0.90 or ((plan.kind == "hunt_hero") and 0.86 or (plan.kind == "invade_jungle" and 0.82 or 0.80))
 		return {
-			active = true, kind = plan.kind, lane = plan.lane, targetPid = plan.targetPid,
-			targetLoc = plan.targetLoc, rallyLoc = dynRallyLoc, flankWaypoint = plan.flankWaypoint,
-			routeWaypoints = plan.routeWaypoints,
+			active = true, kind = plan.kind, lane = plan.lane, targetPid = plan.targetPid, targetLoc = plan.targetLoc,
+			rallyLoc = dynRallyLoc, flankWaypoint = plan.flankWaypoint, routeWaypoints = plan.routeWaypoints,
 			shouldWaitForSquad = shouldWaitForSquad, squadCount = #plan.squadList, wantSmoke = smokeActive,
 			smokeCarrierPid = plan.smokeCarrierPid, smokeRallyLoc = rallyCenter, squadNearCarrier = squadNearCarrier,
 			isSmoked = isSmoked, is41Split = plan.is41Split == true, isBehind = S.IsTeamBehind(), desire = desire,

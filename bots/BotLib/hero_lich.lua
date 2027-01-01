@@ -118,11 +118,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_witch_blade",
 	"item_maelstrom",
 	"item_force_staff",
-	"item_aghanims_shard",
 	"item_black_king_bar",--
+	"item_aghanims_shard",
 	"item_hurricane_pike",--
-	"item_devastator",--
 	"item_mjollnir",--
+	"item_devastator",--
 	"item_ultimate_scepter",
 	"item_sheepstick",--
 	"item_ultimate_scepter_2",
@@ -134,6 +134,11 @@ sRoleItemsBuyList['pos_1'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_black_king_bar", "item_faerie_fire",
+	"item_hurricane_pike", "item_magic_wand",
+	"item_mjollnir", "item_magic_wand",
+	"item_devastator", "item_magic_wand",
+	"item_shivas_guard", "item_magic_wand",
 	"item_aeon_disk", "item_magic_wand",
 	"item_ultimate_scepter", "item_magic_wand",
 }

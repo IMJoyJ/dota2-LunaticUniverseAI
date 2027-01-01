@@ -137,12 +137,13 @@ function M.Init(S, State, common)
 		local roshHp = 6000.0 + 130.0 * math.floor(m)
 		local armorMinus = 0
 		local hasDeso, hasAC, hasSolar = false, false, false
-		local hasTeamSustain, hasMeleeTankSustain, hasSoftHealer, hasMekBurst = false, false, false, false
+		local hasTeamSustain, hasMeleeTankSustain, hasSoftHealer, hasMekBurst, hasMeleeBlock = false, false, false, false, false
 		for i = 1, #units do
 			local u = units[i]
 			if u ~= nil and not u:IsNull() then
 				local uName = u:GetUnitName() or ""
 				local uRangeS = (u.GetAttackRange and u:GetAttackRange()) or 150
+				if uRangeS <= 230 and (J.HasItem(u, 'item_vanguard') or J.HasItem(u, 'item_crimson_guard')) then hasMeleeBlock = true end
 				if not hasDeso and J.HasItem(u, 'item_desolator') then hasDeso = true; armorMinus = armorMinus + 6 end
 				if not hasAC and J.HasItem(u, 'item_assault') then hasAC = true; armorMinus = armorMinus + 5 end
 				if not hasSolar and (J.HasItem(u, 'item_solar_crest') or J.HasItem(u, 'item_blight_stone')) then hasSolar = true; armorMinus = armorMinus + 2 end
@@ -237,7 +238,14 @@ function M.Init(S, State, common)
 					if J.HasItem(u, 'item_greater_crit') then mult = mult * 1.25 end
 
 					local heroEffDps = rawPhysDps * mult * physMult
-					totalEffDps = totalEffDps + heroEffDps
+					-- On-hit magical/proc/burn DPS items bypass Roshan's high late-game physical armor (40-52 armor vs 25% MR)!
+					local aps = 1.0 / spa
+					local procDps = (J.HasItem(u, 'item_monkey_king_bar') and 56.0 * aps or 0)
+						+ (J.HasItem(u, 'item_bloodthorn') and 60.0 * aps or 0)
+						+ (J.HasItem(u, 'item_mjollnir') and 54.0 * aps or (J.HasItem(u, 'item_maelstrom') and 36.0 * aps or 0))
+						+ (J.HasItem(u, 'item_devastator') and 30.0 or (J.HasItem(u, 'item_witch_blade') and 18.0 or 0))
+						+ (J.HasItem(u, 'item_radiance') and 45.0 or 0)
+					totalEffDps = totalEffDps + heroEffDps + procDps * 0.75
 					if J.HasItem(u, 'item_satanic') then totalLifestealDps = totalLifestealDps + heroEffDps * 0.28
 					elseif J.HasItem(u, 'item_mask_of_madness') then totalLifestealDps = totalLifestealDps + heroEffDps * 0.22
 					elseif J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_vladmir') then totalLifestealDps = totalLifestealDps + heroEffDps * 0.16 end
@@ -257,7 +265,7 @@ function M.Init(S, State, common)
 		local killSec = (realPitDps > 21.0) and (roshHp / netPitDps) or 999.0
 		local avgArmor = totalPitArmor / pitFighterCount
 		local heroPhysTake = 1.0 / (1.0 + 0.06 * avgArmor)
-		local singleTargetDps = ((75.0 + 6.0 * m) / 2.0) * heroPhysTake + 14.0
+		local singleTargetDps = math.max(18.0, ((75.0 + 6.0 * m) / 2.0 - (hasMeleeBlock and 28.0 or 0.0)) * heroPhysTake + 14.0)
 		-- Inside the 400u pit trigger volume, Roshan Slam hits frontline + nearby pit fighters (~1.25 avg targets when >=3 enter!)
 		local slamTargets = (meleePitCount >= 3) and math.min(meleePitCount, 3)
 			or ((meleePitCount >= 2) and 1.35 or ((meleePitCount == 1 and pitFighterCount >= 3) and 1.25 or ((pitFighterCount >= 3) and 0.65 or 0.0)))
@@ -274,7 +282,7 @@ function M.Init(S, State, common)
 		local totalTeamLead = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
 		local behindRosh = (totalTeamLead < -2500)
 		local minAvgLv = turbo and (behindRosh and 10.2 or 9.5) or (behindRosh and 11.5 or 10.5)
-		local maxKillSec = behindRosh and 45.0 or 60.0
+		local maxKillSec = behindRosh and ((assumeFullHp or (now or 0) >= (turbo and 20 * 60 or 40 * 60)) and 56.0 or 45.0) or 60.0
 		local mekEach = hasMekBurst and 275 or 0
 		if hasMekBurst then totalPitHp = totalPitHp + mekEach * pitFighterCount end
 		local countOk = (validCount >= 3 and coreCount >= 2) or (validCount == 2 and coreCount >= 2 and hasRealSustain) or (validCount == 1 and hasRealSustain and killSec <= 30.0 and totalPitHp >= 1800)
@@ -717,7 +725,7 @@ function M.Init(S, State, common)
 		--    the enemy mid-push!), finish taking that tower (and both Barracks for T3!) BEFORE Roshan!
 		local eff = S.GetEffectiveTeamNW()
 		local minRoshTime = turbo and (10 * 60) or (14 * 60)
-		local roshLongDead, roshCoreDead = 0, 0
+		local roshLongDead, roshCoreDead, maxCoreDeadRev = 0, 0, 0
 		local totalLeadR = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
 		local behindRoshWin = (totalLeadR < -3200)
 		local isFastRoshEra = (not behindRoshWin) and (now >= (turbo and 14 * 60 or 26 * 60))
@@ -728,13 +736,16 @@ function M.Init(S, State, common)
 		for idx, enemy in ipairs(enemyListR) do
 			if not enemy.alive and (enemy.reviveTime or 0) > roshLongThresh then
 				roshLongDead = roshLongDead + 1
-				if idx <= 2 then roshCoreDead = roshCoreDead + 1 end
+				if idx <= 2 then
+					roshCoreDead = roshCoreDead + 1
+					if (enemy.reviveTime or 0) > maxCoreDeadRev then maxCoreDeadRev = enemy.reviveTime or 0 end
+				end
 			end
 		end
-		-- Behind teams sneak Roshan on >=2 long-dead enemies (relaxed near-pit when >=3 allies already right next to pit!);
-		-- Even/stalemate teams (>=22m / Turbo 11m, within -2800 NW, 5 alive) contest Roshan when enemies show far away or core dies!
+		-- Behind teams sneak Roshan on >=2 long-dead enemies, OR late-game >=55s top-2 core pickoff with 5 alive & +6k liveLead!
 		local nearPitAlliesPre = common.CountAliveAlliesNearLoc and common.CountAliveAlliesNearLoc(roshLoc, 2800) or 0
-		local isWindow = behindRoshWin and ((roshLongDead >= 3 and eff.liveLead >= 1200) or (roshLongDead >= 2 and totalLeadR >= -6000 and (eff.liveLead >= 2200 or (nearPitAlliesPre >= 3 and eff.liveLead >= 800))))
+		local lateBehindCorePick = (roshCoreDead >= 1 and maxCoreDeadRev >= (turbo and 35.0 or 55.0) and aliveAllies >= 5 and eff.liveLead >= 6000)
+		local isWindow = behindRoshWin and ((roshLongDead >= 3 and eff.liveLead >= 1200) or lateBehindCorePick or (roshLongDead >= 2 and totalLeadR >= -6000 and (eff.liveLead >= 2200 or (nearPitAlliesPre >= 3 and eff.liveLead >= 800))))
 			or ((not behindRoshWin) and ((roshLongDead >= 2 and eff.liveLead >= (isFastRoshEra and 600 or 1200))
 				or (roshLongDead >= 1 and roshCoreDead >= 1 and eff.liveLead >= (isFastRoshEra and 1200 or 2600))))
 		local isStrongLead = (not behindRoshWin) and (aliveAllies >= 5 and eff.liveLead >= (isFastRoshEra and 2400 or 3800))

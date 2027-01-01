@@ -135,6 +135,7 @@ function M.Register( X, state )
 		then
 			local wantDrink = (nLostHealth > 150 and nLostMana > 90)
 				or (nLostHealth > 500 and J.GetHP( bot ) < 0.5)
+				or (nLostHealth > 260 and J.GetHP( bot ) < 0.72 and not bot:WasRecentlyDamagedByCreep( 1.5 ))
 				or (nLostMana > 280 and J.GetMP( bot ) < 0.4)
 			if wantDrink then
 				local lv3Wisp = FindNearbyLv3TetheringWisp(bot, nCastRange + 80)
@@ -164,7 +165,7 @@ function M.Register( X, state )
 		local hEffectTarget = nil
 		local sCastMotive = nil
 		local nInRangeEnmyList = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE )
-		local mpThresh = (DotaTime() > 12 * 60) and 0.55 or 0.42
+		local mpThresh = (DotaTime() > 12 * 60) and 0.55 or ((DotaTime() <= 10 * 60) and 0.34 or 0.42)
 
 		local tetheredClarityAlly = GetTetheredAllyForWisp(bot)
 		if tetheredClarityAlly ~= nil
@@ -178,6 +179,7 @@ function M.Register( X, state )
 		end
 
 		if J.GetMP( bot ) < mpThresh
+			and (DotaTime() > 10 * 60 or bot:GetMana() < 180)
 			and not bot:HasModifier( "modifier_clarity_potion" )
 			and #nInRangeEnmyList == 0
 			and not bot:WasRecentlyDamagedByAnyHero( 3.5 )
@@ -334,8 +336,9 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '小精灵自贴大药连线奶队友'
 		end
 
+		local flaskHpCap = (DotaTime() <= 10 * 60) and 0.46 or 0.55
 		if missingHp >= math.min( 420, maxHp * 0.45 )
-			and ( curHp / maxHp ) <= 0.55
+			and ( curHp / maxHp ) <= flaskHpCap
 			and #nInRangeEnmyList == 0
 			and not bot:WasRecentlyDamagedByAnyHero( 3.0 )
 			and not bot:HasModifier( "modifier_filler_heal" )
@@ -400,9 +403,10 @@ function M.Register( X, state )
 		local sCastMotive = nil
 
 
-		--share tango
+		--share tango (only Pos 3/4/5 share tangos; Pos 1/2 cores never buy tangos to donate!)
 		local tCharge = hItem:GetCurrentCharges()
-		if	bot:GetLevel() <= 12
+		if	J.GetPosition(bot) >= 3
+				and bot:GetLevel() <= 12
 				and ( #hNearbyEnemyHeroList == 0 or nMode == BOT_MODE_LANING )
 				and tCharge >= 1
 				and DotaTime() > 10
@@ -453,9 +457,9 @@ function M.Register( X, state )
 		local sCastType = 'tree'
 		local hEffectTarget = nil
 		local sCastMotive = nil
-		local nUseTangoLostHealth = ( DotaTime() > 12 * 60 ) and 75 or ( ( hItem:GetName() == 'item_tango' ) and 240 or 180 )
+		local nUseTangoLostHealth = ( DotaTime() > 12 * 60 ) and 75 or ( ( hItem:GetName() == 'item_tango' ) and 260 or 190 )
 		local nLostHealth = bot:OriginalGetMaxHealth() - bot:OriginalGetHealth()
-		local bLaningTangoHpOk = ( DotaTime() > 12 * 60 ) or ( J.GetHP(bot) < 0.70 )
+		local bLaningTangoHpOk = ( DotaTime() > 12 * 60 ) or ( J.GetHP(bot) < 0.62 )
 
 		-- Pick first visible tree (NOTE: trees are impassable obstacles in Dota 7.42 navmesh,
 		-- so NEVER call IsLocationPassable on GetTreeLocation — it returns false for standing trees!)

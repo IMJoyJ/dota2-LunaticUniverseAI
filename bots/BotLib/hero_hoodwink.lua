@@ -42,12 +42,18 @@ sRoleItemsBuyList['pos_4'] = {
 }
 
 sRoleItemsBuyList['pos_5'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
 	"item_blood_grenade",
-	"item_mage_outfit",
+
+	"item_magic_stick",
+	"item_magic_wand",
+	"item_boots",
+	"item_arcane_boots",
 	"item_glimmer_cape",
-	"item_ancient_janggo",
-	"item_boots_of_bearing",
 	"item_force_staff",
+	"item_guardian_greaves",
 	"item_aghanims_shard",
 	"item_consecrated_wraps",
 	"item_blink",

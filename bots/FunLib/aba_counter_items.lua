@@ -799,6 +799,7 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	DedupUniqueAura("item_shivas_guard", { "item_shivas_guard" }, nil)
 	DedupUniqueAura("item_spirit_vessel", { "item_urn_of_shadows", "item_spirit_vessel", "item_essence_distiller" }, "item_force_staff")
 	DedupUniqueAura("item_solar_crest", { "item_pavise", "item_solar_crest" }, "item_force_staff")
+	DedupUniqueAura("item_ancient_janggo", { "item_ancient_janggo", "item_boots_of_bearing" }, "item_force_staff")
 
 	if ListContains(list, "item_mekansm") == nil and ListContains(list, "item_guardian_greaves") == nil
 	and pos == 5 and pid ~= pipeOwnerPid and not IsTeamAuraTaken(bot, "item_mekansm") and not IsTeamAuraTaken(bot, "item_guardian_greaves") then
@@ -874,6 +875,20 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 				TeamAuraClaims["item_nullifier"] = pid
 			end
 		end
+	end
+
+	-- 8) Prevent double-boots upgrade conflicts across all role/aura lists:
+	--    Never build Boots of Bearing (needs Tranquils) on an Arcane Boots hero, nor Guardian Greaves on a Tranquil-only hero!
+	local hasOrPlansArcane = Item.HasItem(bot, "item_arcane_boots") or Item.HasItem(bot, "item_guardian_greaves")
+		or ListContains(list, "item_arcane_boots") ~= nil or ListContains(list, "item_guardian_greaves") ~= nil
+	local hasOrPlansTranquil = Item.HasItem(bot, "item_tranquil_boots") or Item.HasItem(bot, "item_boots_of_bearing")
+		or ListContains(list, "item_tranquil_boots") ~= nil
+	if hasOrPlansArcane and not hasOrPlansTranquil then
+		local bobIdx = ListContains(list, "item_boots_of_bearing")
+		while bobIdx ~= nil do table.remove(list, bobIdx); bobIdx = ListContains(list, "item_boots_of_bearing") end
+	elseif hasOrPlansTranquil and not Item.HasItem(bot, "item_arcane_boots") and ListContains(list, "item_arcane_boots") == nil then
+		local ggIdx = ListContains(list, "item_guardian_greaves")
+		while ggIdx ~= nil do table.remove(list, ggIdx); ggIdx = ListContains(list, "item_guardian_greaves") end
 	end
 
 	return list

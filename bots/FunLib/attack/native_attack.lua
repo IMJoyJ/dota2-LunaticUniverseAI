@@ -15,8 +15,7 @@ local BREAK_ABILITIES = { 'viper_viper_strike', 'hoodwink_sharpshooter', 'phanto
 local function ClampNum(v, lo, hi) return (v < lo) and lo or ((v > hi) and hi or v) end
 local function Remap(val, a, b, c, d)
 	if a == b then return (val >= b) and d or c end
-	local t = (val - a) / (b - a)
-	return (t <= 0.0) and c or ((t >= 1.0) and d or (c + (d - c) * t))
+	local t = (val - a) / (b - a); return (t <= 0.0) and c or ((t >= 1.0) and d or (c + (d - c) * t))
 end
 local function SafeGetLoc(u) return (u ~= nil and not u:IsNull() and (u:IsBuilding() or u:CanBeSeen())) and u:GetLocation() or nil end
 local function SafeDist(u1, u2) return (SafeGetLoc(u1) ~= nil and SafeGetLoc(u2) ~= nil) and GetUnitToUnitDistance(u1, u2) or 99999 end
@@ -39,23 +38,15 @@ local function SafeCCDur(u, fnName, itemPairs)
 	for i = 1, #itemPairs do local nm, dur, pas = itemPairs[i][1], itemPairs[i][2], itemPairs[i][3]; if dur > best then local s = u:FindItemSlot(nm); if s >= 0 and s <= 5 then local it = u:GetItemInSlot(s); if it ~= nil and not it:IsNull() and (pas or (not muted and it:IsFullyCastable())) then best = dur end end end end
 	return best
 end
-local function GetDamageTypeMask(target)
-	local bMagicImm, bAtkImm = target:IsMagicImmune(), target:IsAttackImmune()
-	return DAMAGE_TYPE_PURE + (bMagicImm and 0 or DAMAGE_TYPE_MAGICAL) + (bAtkImm and 0 or DAMAGE_TYPE_PHYSICAL), bMagicImm, bAtkImm
-end
-
--- Guarded GetEstimatedDamageToTarget: safe for humans AND Valve-buggy heroes lacking Bot KV
+local function GetDamageTypeMask(target) local bM, bA = target:IsMagicImmune(), target:IsAttackImmune(); return DAMAGE_TYPE_PURE + (bM and 0 or DAMAGE_TYPE_MAGICAL) + (bA and 0 or DAMAGE_TYPE_PHYSICAL), bM, bA end
 local function SafeEstDamage(attacker, target, dur, mask, bMagicImm, bAtkImm)
-	if attacker == nil or attacker:IsNull() or not attacker:CanBeSeen() or not attacker:IsAlive() then return 0.0 end
-	if target == nil or target:IsNull() or not target:CanBeSeen() or not target:IsAlive() then return 0.0 end
+	if attacker == nil or attacker:IsNull() or not attacker:CanBeSeen() or not attacker:IsAlive() or target == nil or target:IsNull() or not target:CanBeSeen() or not target:IsAlive() then return 0.0 end
 	local rcFloor, fullPhys = 0.0, 0.0
 	if not bAtkImm and not attacker:IsDisarmed() then
 		local aps = 1.0 / math.max(0.25, (attacker.GetSecondsPerAttack and attacker:GetSecondsPerAttack()) or 1.4)
-		local rawPhys = math.max(0, (attacker.GetAttackDamage and attacker:GetAttackDamage()) or 60) * aps * dur
-		fullPhys = target:GetActualIncomingDamage(rawPhys, DAMAGE_TYPE_PHYSICAL)
+		fullPhys = target:GetActualIncomingDamage(math.max(0, (attacker.GetAttackDamage and attacker:GetAttackDamage()) or 60) * aps * dur, DAMAGE_TYPE_PHYSICAL)
 		rcFloor = fullPhys * 0.60
 	end
-	-- Post-silence spell floor: temporary silences (e.g. Drow Gust 3-5s) should NOT zero out 10s team burst!
 	local postSilFloor = rcFloor
 	if not bMagicImm and attacker:IsSilenced() and dur >= 6.0 then
 		local mana = (attacker.GetMana and attacker:GetMana()) or 0
@@ -186,8 +177,8 @@ local function IsUnderDangerousEnemyTower(bot, target, ctx)
 	end
 	if not ctx.bLaning and ctx.enemyAncient ~= nil then
 		local et, eaL, aliveEn = GetOpposingTeam(), ctx.enemyAncient:GetLocation(), J.GetNumOfAliveHeroes(true)
-		-- Never chase deep behind an ALIVE enemy T1 (into the T1-T2 pinch corridor) while alive enemies outnumber our local squad!
-		if aliveEn > #ctx.alliesWithin2000 and (tHp >= 0.18 or SafeDist(bot, target) > ctx.botAttackRange + 200) then
+		-- Never chase deep behind an ALIVE enemy T1 (into T1-T2 pinch) while outnumbered, or <=4-man while team is behind!
+		if (aliveEn > #ctx.alliesWithin2000 or (Strategy.IsTeamBehind() and aliveEn >= #ctx.alliesWithin2000 and #ctx.alliesWithin2000 <= 4)) and (tHp >= 0.18 or SafeDist(bot, target) > ctx.botAttackRange + 200) then
 			for _, sl1 in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1 }) do
 				local t1 = GetTower(et, sl1); if J.IsValidBuilding(t1) and GetUnitToLocationDistance(t1, attackPos) <= 2100 and J.GetDistance(attackPos, eaL) < J.GetDistance(t1:GetLocation(), eaL) - 260 then return true end
 			end
@@ -478,6 +469,14 @@ local function ScoreTarget(bot, target, state, ctx)
 					or (ctx.botHP < 0.44 and af.enemyCount > af.allyCount and af.ratio < 0.90)))
 			local corneredLastStand = (ctx.botHP < 0.20 and SafeDist(bot, target) <= ctx.botRawRange + 40)
 			if (hopelessTrap and not corneredLastStand) or lowHpSquishySuicide then return 0.0 end
+			if not onOwnHG and not ctx.bLaning and J.GetPosition(bot) >= 4 and #ctx.alliesWithin2000 <= 2 and J.GetHP(target) >= 0.35 and (af.ratio < 1.15 or (J.GetNumOfAliveHeroes(true) - af.enemyCount >= 2 and af.ratio < 2.2)) then
+				local hasLocalCore = false
+				for _, al in ipairs(ctx.alliesWithin2000) do if J.IsValidHero(al) and J.GetPosition(al) <= 3 then hasLocalCore = true; break end end
+				local tNW = (target.GetNetWorth and target:GetNetWorth()) or 0
+				local bNW = (bot.GetNetWorth and bot:GetNetWorth()) or 0
+				local inNeutralOrEnemy = (ctx.allyAncient ~= nil and ctx.enemyAncient ~= nil and targetLoc ~= nil and J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation()) <= J.GetDistance(targetLoc, ctx.allyAncient:GetLocation()) + 2200)
+				if not hasLocalCore and inNeutralOrEnemy and tNW > math.max(bNW * 1.35, bNW + 2200) then return 0.0 end
+			end
 			if SafeDist(bot, target) > ctx.botRawRange + 360 and ((af.enemyCount >= 3 and af.allyCount <= 2 and af.ratio < 0.78) or (af.enemyCount >= 5 and af.allyCount <= 3 and af.ratio < 0.54)) then return 0.0 end
 		end
 	end
@@ -956,6 +955,7 @@ function M.Think(bot, state)
 	if SafeDist(bot, target) <= ctx.botAttackRange then
 		local spreadLoc = Strategy.GetCombatAntiClumpLocation and Strategy.GetCombatAntiClumpLocation(bot, target) or nil
 		local orbLoc = spreadLoc or J.GetOrbWalkChaseLocation(bot, target)
+		if orbLoc ~= nil and Strategy.IsDroppingOffOwnHighGround ~= nil and Strategy.IsDroppingOffOwnHighGround(bot, orbLoc) and #ctx.enemyHeroes >= 2 and #ctx.alliesWithin2000 < #ctx.enemyHeroes + 2 then orbLoc = nil end
 		if orbLoc ~= nil then bot:Action_MoveToLocation(orbLoc)
 		elseif not (bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == target) then
 			bot:Action_AttackUnit(target, not (ctx.botName == 'npc_dota_hero_dark_willow' and bot:HasScepter()))

@@ -873,7 +873,10 @@ function M.GetDesireHelper(bot, state, deps)
 				elseif not bReleasedJungle then
 					local wDist = GetUnitToLocationDistance(bot, bestLaneFront)
 					local wNearBase = ourAncLocF ~= nil and J.GetDistance(bestLaneFront, ourAncLocF) <= 5600
-					preferCampOverWave = (cDist <= 2800 and cDist + (wNearBase and 1250 or 900) < wDist) or (cDist + 650 < wDist and cDist <= 2200)
+					local keepWalkingCamp = (state.farmTargetKind == "camp" and cDist <= 2200 and cDist + 500 < wDist)
+					local grabNearbyCamp = (cDist <= 1650 and wDist >= 2200 and cDist + 700 < wDist)
+					preferCampOverWave = keepWalkingCamp or grabNearbyCamp
+						or (cDist <= 2800 and cDist + (wNearBase and 1250 or 900) < wDist) or (cDist + 650 < wDist and cDist <= 2200)
 				end
 			end
 

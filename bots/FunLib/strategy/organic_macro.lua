@@ -289,9 +289,35 @@ function M.Init(S, State, common)
 		end
 		if aliveCnt < 3 then return exempt end
 
-		-- Trigger A: Active HG combat (recent ally death or hero damage near T3 hub)
+		-- Trigger B: Count enemies physically forcing UP onto our High Ground plateau (past T3 toward Ancient)
+		-- or actively attacking our T3/Barracks structures ("对面5人强上高地")!
+		local t3AncDist = (t3Alive and ourAncLoc ~= nil) and J.GetDistance(hubLoc, ourAncLoc) or 2200
+		local enemiesPastT3, enemiesHittingHG, enemiesNearHub, enemiesApproachingT3 = 0, 0, 0, 0
+		for _, en in pairs(State.enemies) do
+			if en.alive and en.lastLoc ~= nil and (en.lastLoc.x ~= 0 or en.lastLoc.y ~= 0) and (en.lastSeenAgo or 999) <= 8.0 then
+				local dHub = J.GetDistance(en.lastLoc, hubLoc)
+				if dHub <= 3400 then enemiesApproachingT3 = enemiesApproachingT3 + 1 end
+				if (en.lastSeenAgo or 999) <= 6.0 then
+					if dHub <= 2000 then enemiesNearHub = enemiesNearHub + 1 end
+					local pastT3Line = (ourAncLoc ~= nil and J.GetDistance(en.lastLoc, ourAncLoc) <= t3AncDist + 140)
+					if pastT3Line then enemiesPastT3 = enemiesPastT3 + 1 end
+					local hittingStruct = false
+					if en.unit ~= nil and not en.unit:IsNull() and en.unit:CanBeSeen() then
+						local at = en.unit:GetAttackTarget()
+						if at ~= nil and not at:IsNull() and at:IsBuilding() and at:GetTeam() == myTeam then hittingStruct = true end
+					end
+					if pastT3Line or hittingStruct then enemiesHittingHG = enemiesHittingHG + 1 end
+				end
+			end
+		end
+		local enemyForcingHG = (enemiesPastT3 >= 3)
+			or (enemiesHittingHG >= 4)
+			or (enemiesHittingHG >= 3 and (not t3Alive or t3HpPct < 0.70))
+
+		-- Trigger A: Active HG combat (recent ally death or hero damage near T3 hub while >=1 enemy is actually near T3!)
+		-- Prevents T2 retreat poke (0 enemies within 2000u of T3) from panic-yanking a split-pushing core 9,000u away!
 		local hgCombatActive = (S.HadRecentAllyDeathNear ~= nil and S.HadRecentAllyDeathNear(hubLoc, 1950, 7.0))
-		if not hgCombatActive then
+		if not hgCombatActive and enemiesNearHub >= 1 then
 			for _, al in pairs(State.allies) do
 				if al.alive and al.unit ~= nil and not al.unit:IsNull() and al.loc ~= nil
 				and J.GetDistance(al.loc, hubLoc) <= 1850 and al.unit:WasRecentlyDamagedByAnyHero(3.5) then
@@ -299,28 +325,6 @@ function M.Init(S, State, common)
 				end
 			end
 		end
-
-		-- Trigger B: Count enemies physically forcing UP onto our High Ground plateau (past T3 toward Ancient)
-		-- or actively attacking our T3/Barracks structures ("对面5人强上高地")!
-		local t3AncDist = (t3Alive and ourAncLoc ~= nil) and J.GetDistance(hubLoc, ourAncLoc) or 2200
-		local enemiesPastT3, enemiesHittingHG, enemiesNearHub = 0, 0, 0
-		for _, en in pairs(State.enemies) do
-			if en.alive and en.lastLoc ~= nil and (en.lastLoc.x ~= 0 or en.lastLoc.y ~= 0) and (en.lastSeenAgo or 999) <= 6.0 then
-				local dHub = J.GetDistance(en.lastLoc, hubLoc)
-				if dHub <= 2000 then enemiesNearHub = enemiesNearHub + 1 end
-				local pastT3Line = (ourAncLoc ~= nil and J.GetDistance(en.lastLoc, ourAncLoc) <= t3AncDist + 140)
-				if pastT3Line then enemiesPastT3 = enemiesPastT3 + 1 end
-				local hittingStruct = false
-				if en.unit ~= nil and not en.unit:IsNull() and en.unit:CanBeSeen() then
-					local at = en.unit:GetAttackTarget()
-					if at ~= nil and not at:IsNull() and at:IsBuilding() and at:GetTeam() == myTeam then hittingStruct = true end
-				end
-				if pastT3Line or hittingStruct then enemiesHittingHG = enemiesHittingHG + 1 end
-			end
-		end
-		local enemyForcingHG = (enemiesPastT3 >= 3)
-			or (enemiesHittingHG >= 4)
-			or (enemiesHittingHG >= 3 and (not t3Alive or t3HpPct < 0.70))
 
 		-- Pre-collect incoming enemy TPs for Trigger C (enemy TPing back to defend our split-pusher!)
 		local enemyTeam = GetOpposingTeam()
@@ -336,11 +340,14 @@ function M.Init(S, State, common)
 		end
 
 		local noTpExemptCount = 0
+		local hgSafeForNoTpSplit = (not enemyForcingHG and not hgCombatActive and enemiesApproachingT3 < 3 and aliveCnt >= 4 and aliveP345 >= 2)
 		for pid, al in pairs(State.allies) do
 			if al.alive and not al.isHuman and (al.pos == 1 or al.pos == 2) and al.loc ~= nil then
 				local dHub = J.GetDistance(al.loc, hubLoc)
-				-- Priority 1: Distant core (>4200u outside base) WITHOUT TP -> keep pushing (walking takes 20-30s)
-				if not al.canTP and IsOutsideOwnBase(al.loc, 4200) and dHub > 4200 then
+				-- Priority 1: Distant core WITHOUT TP -> only exempt while HG is not threatened by >=3 marching enemies,
+				-- combat, breach, or down-heroes (>4200u); otherwise recall immediately unless truly across map (>7800u)!
+				local noTpMinDist = hgSafeForNoTpSplit and 4200 or 7800
+				if not al.canTP and IsOutsideOwnBase(al.loc, noTpMinDist) and dHub > noTpMinDist then
 					exempt[pid] = true
 					noTpExemptCount = noTpExemptCount + 1
 				end

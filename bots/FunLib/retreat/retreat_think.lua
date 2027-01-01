@@ -493,6 +493,29 @@ function M.FindSafeAlliedTower(bot, botLoc, fountain, distFountain)
 	return bestTower, bestSafeSpot, bestEnemiesNear
 end
 
+local function HasCourierLaneHeal(bot)
+	if bot == nil or bot:IsNull() or (bot:GetCourierValue() or 0) <= 0 then return false end
+	if GetCourier == nil then return (bot:GetCourierValue() or 0) >= 80 end
+	local pid, found = bot:GetPlayerID(), false
+	for ci = 0, 4 do
+		local c = GetCourier(ci)
+		if c ~= nil and not c:IsNull() and c.GetPlayerID ~= nil and c:GetPlayerID() == pid then
+			found = true
+			for s = 0, 8 do
+				local it = c:GetItemInSlot(s)
+				if it ~= nil and not it:IsNull() then
+					local nm = it:GetName()
+					if nm == 'item_tango' or nm == 'item_tango_single' or nm == 'item_flask' or nm == 'item_famango'
+						or (nm == 'item_bottle' and (it:GetCurrentCharges() or 0) > 0) then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return (not found) and ((bot:GetCourierValue() or 0) >= 80)
+end
+
 -- ============================================================================
 -- 4. GetTargetLocation (faithful Lua port of Retreat_v14 @ 0x182bdbe50)
 -- ============================================================================
@@ -524,18 +547,21 @@ function M.GetTargetLocation(bot, state, deps, botLoc, fountain, distFountain, v
 		local hpAfter5s = botHP + ((bot:GetHealthRegen() or 0) * 5.0 / maxHP)
 		local bInLaning = J.IsInLaningPhase()
 		local hasStashLaneRegen = (bot:FindItemSlot('item_flask') >= 0 or bot:FindItemSlot('item_tango') >= 0)
+		local hasChargedBottle = (J.Item.GetItemCharges and J.Item.GetItemCharges(bot, 'item_bottle') or 0) > 0
 		local hasLaneSustain = bInLaning and (
 			bot:HasModifier('modifier_tango_heal')
 			or bot:HasModifier('modifier_flask_healing')
 			or bot:HasModifier('modifier_bottle_regeneration')
 			or J.HasItem(bot, 'item_flask')
 			or J.HasItem(bot, 'item_tango')
-			or J.HasItem(bot, 'item_bottle')
+			or hasChargedBottle
 			or hasStashLaneRegen
-			or (bot:GetCourierValue() or 0) >= 80
-			or (botHP >= 0.14 and (bot:GetGold() or 0) >= 110 and GetItemStockCount('item_flask') >= 1)
+			or HasCourierLaneHeal(bot)
+			or (botHP >= 0.14 and (bot:GetGold() or 0) >= 110 and (GetItemStockCount == nil or GetItemStockCount('item_flask') >= 1))
 		)
-		local needsFountainRefill = (botHP < (hasLaneSustain and 0.10 or 0.18))
+		local lockedFountainRefill = (state ~= nil and (state.bLaningFountainRefill == true or state.bFountainRefillActive == true))
+		local needsFountainRefill = lockedFountainRefill
+			or (botHP < (hasLaneSustain and 0.10 or 0.18))
 			or (botHP < 0.25 and not hasLaneSustain)
 			or (not bInLaning and botHP < 0.36)
 			or (bInLaning and botHP < 0.34 and not hasLaneSustain and hpAfter5s < 0.38)

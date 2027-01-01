@@ -256,12 +256,16 @@ export function DefendThink(bot: Unit, lane: Lane) {
                     (ancFight.suicide || enemyAegisBase || (deadCoreSoonAnc >= 1 && ancFight.ratio < 0.95)));
             if (baseStaggerHold) {
                 jmz.ClearCombatTarget(bot);
-                if (jmz.IsValidHero(ancFocus) && GetUnitToUnitDistance(bot, ancFocus) < math.max(880, bot.GetAttackRange() + 200)) {
-                    const kiteAnc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 650);
+                const severeBaseOutnum = effHealthyNearAnc <= 2 && enemiesNear2600.length >= 4;
+                if (
+                    (severeBaseOutnum && bot.WasRecentlyDamagedByAnyHero(2.5)) ||
+                    (jmz.IsValidHero(ancFocus) && GetUnitToUnitDistance(bot, ancFocus) < math.max(severeBaseOutnum ? 1200 : 880, bot.GetAttackRange() + 200))
+                ) {
+                    const kiteAnc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 700);
                     bot.Action_MoveToLocation(add(kiteAnc, jmz.RandomForwardVector(80)));
                     return;
                 }
-                const holdDeepAnc = jmz.AdjustLocationWithOffsetTowardsFountain(ancientLoc, 920);
+                const holdDeepAnc = jmz.AdjustLocationWithOffsetTowardsFountain(ancientLoc, severeBaseOutnum ? 1450 : 920);
                 if (GetUnitToLocationDistance(bot, holdDeepAnc) > 200) {
                     bot.Action_MoveToLocation(holdDeepAnc);
                 }
@@ -344,12 +348,20 @@ export function DefendThink(bot: Unit, lane: Lane) {
             const baseFightHG = ancLocStag !== null ? Strategy.EvaluateAreaFight(ancLocStag, 2600, bot) : hgFight;
             const hgSuicide = hgFight.suicide || baseFightHG.suicide;
             const alliesAtHG = jmz.GetAlliesNearLoc(hub, 1650) || [];
+            const alliesNearBaseHG = ancLocStag !== null ? (jmz.GetAlliesNearLoc(ancLocStag, 2400) || []) : [];
+            const seenHGAllies: Record<number, boolean> = {};
             let healthyAtHG = 0;
             let hgDefenderAttacked = false;
-            for (const al of alliesAtHG) {
-                if (jmz.IsValidHero(al) && jmz.GetHP(al) >= 0.42) healthyAtHG++;
-                if (jmz.IsValidHero(al) && al.WasRecentlyDamagedByAnyHero(3.0)) hgDefenderAttacked = true;
-            }
+            const scanHGAlly = (al: Unit) => {
+                if (!jmz.IsValidHero(al)) return;
+                const alPid = al.GetPlayerID();
+                if (seenHGAllies[alPid]) return;
+                seenHGAllies[alPid] = true;
+                if (jmz.GetHP(al) >= 0.42) healthyAtHG++;
+                if (al.WasRecentlyDamagedByAnyHero(3.0)) hgDefenderAttacked = true;
+            };
+            for (const al of alliesAtHG) scanHGAlly(al);
+            for (const al of alliesNearBaseHG) scanHGAlly(al);
             if (hgDefenderAttacked && (Strategy as any).CallHumanToActiveFight) {
                 (Strategy as any).CallHumanToActiveFight(bot, lane, hub, buildingTier);
             }
@@ -438,9 +450,9 @@ export function DefendThink(bot: Unit, lane: Lane) {
                 const severeOutnumHold = effHealthyAtHG <= 2 && effEnHG >= 4;
                 let safeHoldBase = allyEngagedAtRamp ? edgeInside : jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, severeOutnumHold ? 820 : 480);
                 // If sieging enemies have ALREADY breached past T3 onto safeHoldBase or inside 2100u of Ancient,
-                // pull back to Fountain steps (900u behind Ancient) so 1v5/2v5 survivors stay alive until 5-man respawn!
+                // pull back into Fountain sanctuary (1450u behind Ancient when <=2v4+, safe from 1200u+ long-range siegers)!
                 if (!allyEngagedAtRamp && ancLocStag !== null && (GetUnitToLocationDistance(focusTarget, safeHoldBase) < (severeOutnumHold ? 1150 : 920) || GetUnitToLocationDistance(focusTarget, ancLocStag) <= 2100)) {
-                    safeHoldBase = jmz.AdjustLocationWithOffsetTowardsFountain(ancLocStag, 900);
+                    safeHoldBase = jmz.AdjustLocationWithOffsetTowardsFountain(ancLocStag, severeOutnumHold ? 1450 : 900);
                 }
                 const safeHoldLoc = ComputeDefendFormationLoc(bot, safeHoldBase, teamFtn, 0.85);
                 // Clear stale combat target while staggered so offensive spells/Blink never yank a lone defender into 5 enemies!
@@ -450,9 +462,11 @@ export function DefendThink(bot: Unit, lane: Lane) {
                     jmz.ClearCombatTarget(bot);
                     (bot as any)._hgHoldUntil = now + 0.65;
                 }
-                // Proactive kite BEFORE taking lethal stun/burst when enemies breach into range during 1v4/2v5/suicidal hold or core-respawn stall!
-                const kiteTriggerDist = severeOutnumHold ? math.max(1120, attackRange + 260) : math.max(880, attackRange + 180);
-                const proactiveStaggerKite = (effHealthyAtHG <= 2 || hgSuicide || waitCoreRespawnHG) && closestEnemyDist < kiteTriggerDist;
+                // Proactive kite BEFORE taking lethal stun/burst (including >1120u long-range siege poke!) during severe outnumber!
+                const kiteTriggerDist = severeOutnumHold ? math.max(1220, attackRange + 280) : math.max(880, attackRange + 180);
+                const proactiveStaggerKite =
+                    (severeOutnumHold && bot.WasRecentlyDamagedByAnyHero(2.5)) ||
+                    ((effHealthyAtHG <= 2 || hgSuicide || waitCoreRespawnHG) && closestEnemyDist < kiteTriggerDist);
                 if (proactiveStaggerKite || (closestEnemyDist < math.max(580, attackRange - 40) && (bot.WasRecentlyDamagedByAnyHero(2.5) || jmz.GetHP(bot) < 0.65))) {
                     const kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 600);
                     bot.Action_MoveToLocation(add(kiteLoc, jmz.RandomForwardVector(80)));

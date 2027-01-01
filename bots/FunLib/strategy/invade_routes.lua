@@ -145,7 +145,7 @@ function M.Init(S, State, common)
 		if targetHp ~= nil and targetHp < 0.18 then return false end
 		local aliveEnemies = 0
 		for _, en in pairs(State.enemies) do
-			if en.alive then aliveEnemies = aliveEnemies + 1 end
+			if en.alive or (en.reviveTime or 999) <= 8.0 then aliveEnemies = aliveEnemies + 1 end
 		end
 		if aliveEnemies < 3 then return false end
 		local enTeam = GetOpposingTeam()

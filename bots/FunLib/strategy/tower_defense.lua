@@ -346,15 +346,29 @@ function M.Init(S, State, common)
 					local ancSafePre = (ourAncPreLoc == nil or J.Utils.CountEnemyHeroesNear(ourAncPreLoc, 1650) == 0)
 						and (J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0)
 					local preAssigned = {}
+					local t3TwPre = GetTower(GetTeam(), t3SlotLane)
+					local t3LocPre = (t3TwPre ~= nil and not t3TwPre:IsNull()) and t3TwPre:GetLocation() or nil
+					local enemyCloseToT3 = false
+					if t3LocPre ~= nil then
+						for _, a in ipairs(attackers) do
+							if a.lastLoc ~= nil and J.GetDistance(a.lastLoc, t3LocPre) <= 2350 then
+								enemyCloseToT3 = true; break
+							end
+						end
+					end
 					for pidA, allyA in pairs(State.allies) do
 						if allyA.alive and not allyA.isHuman then
 							-- Outer T2 is still alive and HG is untouched: never force a Pos 1/2 core already
-							-- counter-pushing outside our base (>3800u from Ancient, >3200u from T2) to burn TP
-							-- back to an empty T3 even if a support briefly respawns!
+							-- counter-pushing outside our base (>3800u from Ancient, >3200u from T2), OR a healthy
+							-- Pos 1/2 away from the doomed T2 (>2200u) while non-Aegis enemies are still >2350u from T3
+							-- and T2 still has >=35% HP, to stand AFK behind an untouched T3 instead of farming/splitting!
 							local farCounterCorePre = ancSafePre and (allyA.pos == 1 or allyA.pos == 2)
 								and allyA.loc ~= nil and J.GetDistance(allyA.loc, loc) > 3200
 								and (ourAncPreLoc == nil or J.GetDistance(allyA.loc, ourAncPreLoc) > 3800)
-							if not threatCorePids[pidA] and not farCounterCorePre then
+							local canCoreSplitFarmPre = ancSafePre and (not enemyTeamAegis) and (not enemyCloseToT3) and (twHpPct >= 0.35)
+								and (allyA.pos == 1 or allyA.pos == 2) and (allyA.hp or 1.0) >= 0.60
+								and allyA.loc ~= nil and J.GetDistance(allyA.loc, loc) > 2200
+							if not threatCorePids[pidA] and not farCounterCorePre and not canCoreSplitFarmPre then
 								preAssigned[pidA] = true
 								State.assignedDefenders[pidA] = { lane = lane, untilTime = now + 2.0 }
 							else

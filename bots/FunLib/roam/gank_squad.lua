@@ -481,7 +481,11 @@ function M.ThinkStrategyGankSquad(bot, state)
 				return
 			end
 		end
-		-- Rally squadmates together at smokeRallyLoc (and hold briefly while carrier swaps smoke out of backpack & pops!)
+		-- Rally squadmates together at smokeRallyLoc (farm adjacent safe creeps while waiting for stragglers!)
+		if not groupedEnough and Strategy.TryFarmDuringStagingWait ~= nil
+		and Strategy.TryFarmDuringStagingWait(bot, order.smokeRallyLoc, 1100, 9.0, true) then
+			return
+		end
 		if GetUnitToLocationDistance(bot, order.smokeRallyLoc) > 260 then
 			bot:Action_MoveToLocation(order.smokeRallyLoc + RandomVector(90))
 			return

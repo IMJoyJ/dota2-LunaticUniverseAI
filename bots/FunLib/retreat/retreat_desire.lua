@@ -3,6 +3,39 @@ local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local StackPull = require(GetScriptDirectory()..'/FunLib/aba_stack_pull')
 local RetreatThreat = require(GetScriptDirectory()..'/FunLib/retreat/retreat_threat')
 
+local COURIER_HEAL_ITEMS = {
+    item_flask = true, item_tango = true, item_tango_single = true,
+    item_famango = true, item_great_famango = true, item_greater_famango = true,
+    item_faerie_fire = true,
+}
+
+local function HasCourierHealingConsumable(bot)
+    local cour = (bot.theCourier ~= nil and not bot.theCourier:IsNull()) and bot.theCourier or nil
+    if cour == nil and GetCourier ~= nil and bot.GetPlayerID ~= nil then
+        local pid = bot:GetPlayerID()
+        for ci = 0, 4 do
+            local c = GetCourier(ci)
+            if c ~= nil and not c:IsNull() and c.GetPlayerID ~= nil and c:GetPlayerID() == pid then
+                cour = c
+                break
+            end
+        end
+    end
+    if cour ~= nil then
+        for s = 0, 8 do
+            local it = cour:GetItemInSlot(s)
+            if it ~= nil and not it:IsNull() then
+                local nm = it:GetName()
+                if COURIER_HEAL_ITEMS[nm] or (nm == 'item_bottle' and (it:GetCurrentCharges() or 0) > 0) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    return (bot.GetCourierValue and (bot:GetCourierValue() or 0) > 0) or false
+end
+
 local M = {}
 
 function M.ConsiderCompleteItem(bot, state)
@@ -243,7 +276,8 @@ function M.GetDesireHelper(bot, state, deps)
     -- Near-fountain low-MP top-off scaled smoothly by distance (mirrors Valve Retreat_v9_Exact 1500..4000u curve)
     -- During laning phase, NEVER suck Mid (e.g. SF) from behind Mid T2 (~3500u) all the way into Fountain!
     -- Only recall for low MP in laning if already near base (<=1800u) or critically low HP (<24%) with no regen items.
-    local hasLaneRegen = J.HasItem(bot, 'item_tango') or J.HasItem(bot, 'item_flask') or J.HasItem(bot, 'item_bottle')
+    local hasChargedBottle = (J.Item ~= nil and J.Item.GetItemCharges ~= nil and (J.Item.GetItemCharges(bot, 'item_bottle') or 0) > 0)
+    local hasLaneRegen = J.HasItem(bot, 'item_tango') or J.HasItem(bot, 'item_flask') or hasChargedBottle
     local mpRecallDist = J.IsInLaningPhase() and ((rawBotHP < 0.24 and not hasLaneRegen) and 2800 or 1800) or 4000
     if botName ~= 'npc_dota_hero_huskar'
         and state.botMP < 0.4
@@ -295,8 +329,9 @@ function M.GetDesireHelper(bot, state, deps)
             end
         end
         if not state.bFountainRefillActive then
-            if (rawBotHP < 0.36 and distFtn <= 6400 and not hasSafeCloseWave)
+            if (rawBotHP < 0.40 and distFtn <= 6400 and not hasSafeCloseWave)
                 or (rawBotHP < 0.26 and distFtn <= 9000)
+                or (rawBotHP <= 0.32 and distFtn > 7500 and not hasSafeCloseWave and #nAllyHeroes <= 1)
             then
                 state.bFountainRefillActive = true
             end
@@ -578,6 +613,11 @@ function M.GetDesireHelper(bot, state, deps)
             if absHealthNow <= 285 and minEnDist <= 950 then
                 lowLaneRet = math.max(lowLaneRet, RemapValClamped(absHealthNow, 285, 190, 0.86, 0.94))
             end
+            -- Low-HP laner holding an unused Salve blocked by enemies within 1150u -> step back past 1150u to pop Salve
+            -- instead of walking up into LANING(0.84) CS range and dying at 6% HP with Salve still in inventory!
+            if rawBotHP <= 0.44 and minEnDist <= 1150 and J.HasItem(bot, 'item_flask') and not bot:HasModifier('modifier_flask_healing') then
+                lowLaneRet = math.max(lowLaneRet, 0.86)
+            end
             if nDesire < lowLaneRet then
                 nDesire = lowLaneRet
             end
@@ -586,7 +626,7 @@ function M.GetDesireHelper(bot, state, deps)
         -- Critically low HP laner (<=24% HP, or <=34% HP with ZERO real heal/salve/tango/bottle-charges) ->
         -- recall only when truly out of sustain; otherwise stay at safe 1200u XP range behind T1 and ferry regen!
         local hasBottleCharges = J.Item.GetItemCharges(bot, 'item_bottle') > 0
-        local hasCourierRegen = (bot.GetCourierValue and (bot:GetCourierValue() or 0) > 0) or false
+        local hasCourierRegen = HasCourierHealingConsumable(bot)
         local hasStashRegen = (bot:FindItemSlot('item_tango') >= 0 or bot:FindItemSlot('item_flask') >= 0)
         local nearOwnTower = bot:HasModifier('modifier_tower_aura_bonus')
             or (#(bot:GetNearbyTowers(900, false) or {}) >= 1)
@@ -600,20 +640,36 @@ function M.GetDesireHelper(bot, state, deps)
             or hasStashRegen
         local hasCloseDiveEnemy = false
         for _, eh in pairs(nEnemyHeroes) do
-            if J.IsValidHero(eh) and not J.IsSuspiciousIllusion(eh) and GetUnitToUnitDistance(bot, eh) <= 920 then
-                hasCloseDiveEnemy = true
-                break
+            if J.IsValidHero(eh) and not J.IsSuspiciousIllusion(eh) then
+                local ehD = GetUnitToUnitDistance(bot, eh)
+                local ehThreatR = math.max(920, (eh:GetAttackRange() or 550) + 220)
+                if ehD <= ehThreatR or (not hasActiveOrReadyHeal and rawBotHP <= 0.30 and (eh:GetLevel() or 1) >= 6 and ehD <= 1450) then
+                    hasCloseDiveEnemy = true
+                    break
+                end
             end
         end
         local safeTowerSoak = nearOwnTower
             and not hasCloseDiveEnemy and not bot:WasRecentlyDamagedByAnyHero(2.5)
             and (rawBotHP >= 0.28 or (hasActiveOrReadyHeal and rawBotHP >= 0.22))
-        local critHpCutoff = (hasActiveOrReadyHeal and not hasCloseDiveEnemy) and 0.18 or 0.24
+        local critHpCutoff = (hasActiveOrReadyHeal and not hasCloseDiveEnemy) and 0.18 or 0.22
+        if botName == 'npc_dota_hero_huskar' or rawBotHP >= 0.78 or hasActiveOrReadyHeal or botHealthRegen >= 12 or bot:HasModifier('modifier_fountain_aura_buff') then
+            state.bLaningFountainRefill = false
+        elseif bot:DistanceFromFountain() <= 8500 and (rawBotHP <= 0.21 or (J.HasItem(bot, 'item_bottle') and not hasBottleCharges and rawBotHP <= 0.26 and state.botMP <= 0.40)) then
+            state.bLaningFountainRefill = true
+        end
+        if state.bLaningFountainRefill and not bTeamFight and bot:DistanceFromFountain() > 1400 then
+            nDesire = math.max(nDesire, 0.88)
+        end
         if botName ~= 'npc_dota_hero_huskar'
             and bot:DistanceFromFountain() > 1400
             and (rawBotHP <= critHpCutoff or (rawBotHP <= 0.34 and not hasActiveOrReadyHeal and not safeTowerSoak))
         then
-            local critLowLaneRet = RemapValClamped(rawBotHP, 0.34, 0.12, 0.78, 0.94)
+            -- Only override LANING(0.84) at 23%-34% HP when threatened by a close/Lv6 diving enemy or critically low (<=22%);
+            -- non-dived sidelaners at 23%-34% HP stay in LANING safe-standoff to CS under/behind wave and ferry regen.
+            local critLowLaneRet = (hasCloseDiveEnemy or rawBotHP <= 0.22)
+                and RemapValClamped(rawBotHP, 0.34, 0.16, 0.85, 0.94)
+                or RemapValClamped(rawBotHP, 0.34, 0.12, 0.78, 0.94)
             if nDesire < critLowLaneRet then
                 nDesire = critLowLaneRet
             end
@@ -747,7 +803,14 @@ function M.GetDesireHelper(bot, state, deps)
         end
         local effLocalAllies = math.max(1, math.max(#nAllyHeroes, localAllies1800))
         local effSpottedEnemies = spottedEnemies1800 + incomingEnemyTPs
+        local nearUndefOuter = Strat.IsLocationNearUndefendableTower ~= nil and Strat.IsLocationNearUndefendableTower(botLocation, 1800)
+        local enemyHasAegisNow = Strat.DoesEnemyTeamHaveAegis ~= nil and Strat.DoesEnemyTeamHaveAegis()
         local underOwnTowerAura = bot:HasModifier('modifier_tower_aura_bonus')
+            and not nearUndefOuter
+            and not (effLocalAllies == 1 and enemyHasAegisNow and effSpottedEnemies >= 2)
+        if nearUndefOuter and (effSpottedEnemies >= 1 or enemyHasAegisNow) then
+            nDesire = math.max(nDesire, 0.96)
+        end
 
         -- 1) Immediate outnumbered-sighting & mass-TP peel:
         --    Outside own tower aura: ANY strict local outnumber (1v2, 2v3, 3v4, 2v4 TP ambush) -> peel IMMEDIATELY!

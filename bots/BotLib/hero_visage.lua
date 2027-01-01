@@ -44,13 +44,13 @@ sRoleItemsBuyList['pos_1'] = {
     "item_magic_wand",
 
     "item_power_treads",
-    "item_witch_blade",
+    "item_maelstrom",
     "item_dragon_lance",
-    "item_orchid",
-    "item_hurricane_pike",
-    "item_devastator",
-    "item_bloodthorn",
     "item_black_king_bar",
+    "item_mjollnir",
+    "item_hurricane_pike",
+    "item_orchid",
+    "item_bloodthorn",
     "item_ultimate_scepter",
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
@@ -65,16 +65,16 @@ sRoleItemsBuyList['pos_2'] = {
     "item_gauntlets",
 
     "item_bottle",
-    "item_magic_wand",
     "item_bracer",
+    "item_boots",
     "item_power_treads",
-    "item_witch_blade",
-    "item_rod_of_atos",
-    "item_orchid",
-    "item_gungir",
-    "item_devastator",
-    "item_bloodthorn",
+    "item_maelstrom",
+    "item_dragon_lance",
     "item_black_king_bar",
+    "item_mjollnir",
+    "item_hurricane_pike",
+    "item_orchid",
+    "item_bloodthorn",
     "item_ultimate_scepter",
     "item_aghanims_shard",
     "item_ultimate_scepter_2",
@@ -159,6 +159,12 @@ X['sSellList'] = {
 
     "item_orchid",
     "item_bottle",
+
+    "item_black_king_bar",
+    "item_bottle",
+
+    "item_black_king_bar",
+    "item_magic_wand",
 
     "item_orchid",
     "item_magic_wand",
@@ -350,7 +356,7 @@ function X.ConsiderGraveChill()
         end
     end
 
-    if J.IsLaning(bot) and J.GetMP(bot) > 0.45
+    if J.IsLaning(bot) and J.GetMP(bot) > 0.28
     then
         local target = nil
         local atkSpd = -1
@@ -375,21 +381,38 @@ function X.ConsiderGraveChill()
         then
             return BOT_ACTION_DESIRE_HIGH, target
         end
+
+        -- Versus long-range or high-damage Mid opponents, steal attack/move speed from an enemy lane creep to contest CS!
+        if J.GetMP(bot) > 0.34 and not bot:HasModifier('modifier_visage_grave_chill_buff') then
+            local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true) or {}
+            local bestCreep, bestHp = nil, 0
+            for _, c in pairs(laneCreeps) do
+                if J.IsValid(c) and J.CanCastOnNonMagicImmune(c) and not c:IsAncientCreep() and c:GetHealth() > bestHp then
+                    bestCreep, bestHp = c, c:GetHealth()
+                end
+            end
+            if bestCreep ~= nil then
+                return BOT_ACTION_DESIRE_HIGH, bestCreep
+            end
+        end
     end
 
     if (J.IsFarming(bot) or J.IsPushing(bot) or J.IsDefending(bot))
-    and J.GetMP(bot) > 0.40
-    and J.IsAttacking(bot)
+    and J.GetMP(bot) > 0.22
+    and not bot:HasModifier('modifier_visage_grave_chill_buff')
     then
-        local nCreeps = bot:GetNearbyCreeps(nCastRange, true)
-        if nCreeps ~= nil
+        local nCreeps = {}
+        for _, c in pairs(bot:GetNearbyNeutralCreeps(nCastRange) or {}) do nCreeps[#nCreeps + 1] = c end
+        for _, c in pairs(bot:GetNearbyLaneCreeps(nCastRange, true) or {}) do nCreeps[#nCreeps + 1] = c end
+        if #nCreeps > 0
         then
             local target = nil
             local maxHP = 0
-            for _, creep in pairs(nCreeps)
+            for _, creep in ipairs(nCreeps)
             do
                 if J.IsValid(creep)
                 and J.CanCastOnNonMagicImmune(creep)
+                and not creep:IsAncientCreep()
                 then
                     local currHP = creep:GetHealth()
                     if currHP > maxHP
@@ -558,6 +581,22 @@ function X.ConsiderSoulAssumption()
         if target ~= nil
         then
             return BOT_ACTION_DESIRE_HIGH, target
+        end
+    end
+
+    -- Laning ranged/flagbearer (or contested low-HP melee) creep secure with long-range (1000u) Soul Assumption
+    if J.IsLaning(bot) and J.IsCore(bot) and J.GetMP(bot) > 0.26 and nTotalDamage >= 80 then
+        local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true) or {}
+        for _, c in pairs(laneCreeps) do
+            if J.IsValid(c) and J.CanCastOnNonMagicImmune(c) and J.CanKillTarget(c, nTotalDamage, DAMAGE_TYPE_MAGICAL) then
+                local cName = c:GetUnitName() or ''
+                local isPriorityCreep = string.find(cName, 'ranged') or string.find(cName, 'flagbearer')
+                local contestedMelee = (#nEnemyHeroes >= 1 and Stacks >= 1 and J.GetMP(bot) > 0.36)
+                if (isPriorityCreep and (GetUnitToUnitDistance(bot, c) > bot:GetAttackRange() or #nEnemyHeroes >= 1))
+                or contestedMelee then
+                    return BOT_ACTION_DESIRE_HIGH, c
+                end
+            end
         end
     end
 

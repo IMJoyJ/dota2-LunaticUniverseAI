@@ -223,11 +223,16 @@ function M.Init(S, State, common)
 					local effHpTmp = math.max(120, botHealth + botRegen * 2.5)
 					local lv6LethalNuker = (eLv >= 6) and (eMp >= 0.35) and (botHp < 0.78)
 						and (eDist <= math.max(eRange + 180, 760)) and (est3s >= effHpTmp * 0.88)
+					local pre6LethalCombo = (not lv6LethalNuker) and (eLv >= 2) and (eMp >= 0.30)
+						and (botHp < 0.40 or botHealth <= 340)
+						and (eDist <= 460) and (est3s >= effHpTmp * 0.95)
 					local weight = 0.18
 					if targetingMe then
 						weight = 1.0
 					elseif lv6LethalNuker then
 						weight = (eDist <= math.max(eRange + 100, 680) or eLv > botLevel) and 0.88 or 0.75
+					elseif pre6LethalCombo then
+						weight = (eDist <= 360) and 0.84 or 0.60
 					elseif eDist <= eRange + 120 then
 						weight = 0.55
 					elseif eDist <= 750 then
@@ -238,6 +243,8 @@ function M.Init(S, State, common)
 						local capMult = 0.42
 						if lv6LethalNuker then
 							capMult = (botHp < 0.68 and (eLv > botLevel or eDist <= math.max(eRange + 100, 680))) and 0.98 or 0.80
+						elseif pre6LethalCombo then
+							capMult = (eDist <= 360) and 0.88 or 0.62
 						end
 						local ambientCap = effHpTmp * capMult
 						if contrib > ambientCap then contrib = ambientCap end

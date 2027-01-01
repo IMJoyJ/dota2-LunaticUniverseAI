@@ -407,7 +407,7 @@ function X.SelectNextUpgradableSkill( bot, botName, botLevel, skillList )
 	--    build shifts never delay ultimate availability (and at Lv18 beats talent points).
 	for uIdx = 1, math.min(#skillList, 6) do
 		local uName = skillList[uIdx]
-		if uName ~= nil and not isSubAbilityBlocked(uName) then
+		if uName ~= nil and uName ~= 'visage_summon_familiars' and not isSubAbilityBlocked(uName) then
 			local uAb, uResolved = X.ResolveHeroAbility(bot, botName, uName)
 			if uAb ~= nil and uAb.IsUltimate ~= nil and uAb:IsUltimate() and canUpgradeNow(uAb) then
 				return uIdx, uResolved

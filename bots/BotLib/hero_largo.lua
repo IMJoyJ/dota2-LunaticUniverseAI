@@ -87,19 +87,20 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_double_branches",
 	"item_quelling_blade",
 	"item_magic_wand",
+	"item_bracer",
 	"item_boots",
 	"item_phase_boots",
-	"item_soul_ring",
-	"item_kaya",
-	"item_meteor_hammer",--
+	"item_vanguard",
+	"item_blade_mail",--
+	"item_blink",--
+	"item_crimson_guard",--
 	"item_black_king_bar",--
-	"item_aghanims_shard",
-	"item_kaya_and_sange",--
+	"item_shivas_guard",--
 	"item_lotus_orb",--
+	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_ultimate_scepter_2",
-	"item_shivas_guard",--
-	"item_moon_shard",
+	"item_heart",--
 	"item_travel_boots_2",--
 }
 
@@ -138,10 +139,25 @@ sRoleItemsBuyList['pos_1'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_blade_mail",
+	"item_quelling_blade",
+
+	"item_blink",
+	"item_quelling_blade",
+
+	"item_crimson_guard",
+	"item_bracer",
+
+	"item_black_king_bar",
+	"item_bracer",
+
 	"item_black_king_bar",
 	"item_null_talisman",
 
 	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_shivas_guard",
 	"item_magic_wand",
 
 	"item_lotus_orb",
@@ -155,6 +171,9 @@ X['sSellList'] = {
 
 	"item_travel_boots_2",
 	"item_arcane_boots",
+
+	"item_travel_boots_2",
+	"item_phase_boots",
 }
 
 
@@ -211,14 +230,22 @@ function X.SkillsComplement()
     HotfeetHustle = bot:GetAbilityByName('largo_song_double_time')
     IslandElixir = bot:GetAbilityByName('largo_song_good_vibrations')
 
-    if not bot:HasModifier('modifier_largo_amphibian_rhapsody_self') then
+    local bRhapsodyOn = (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:GetToggleState())
+        or bot:HasModifier('modifier_largo_groovin')
+    if not bRhapsodyOn then
         songs.strumTime = 0
         songs.wasInWindow = false
     else
-        if AmphibianRhapsody and (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:IsTrained()) and songs.strumTime > 0 then
-            local nStrumInterval = (AmphibianRhapsody ~= nil and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:GetSpecialValueInt('rhythm_interval') or 0)
-            if DotaTime() >= songs.strumTime + nStrumInterval then
-                songs.strumTime = songs.strumTime + nStrumInterval
+        if AmphibianRhapsody and not AmphibianRhapsody:IsNull() and AmphibianRhapsody:IsTrained() and songs.strumTime > 0 then
+            local nStrumInterval = AmphibianRhapsody:GetSpecialValueFloat('rhythm_interval')
+            if nStrumInterval == nil or nStrumInterval <= 0.1 then nStrumInterval = 1.0 end
+            local nowT = DotaTime()
+            if nowT - songs.strumTime > nStrumInterval * 3 then
+                songs.strumTime = nowT
+            else
+                while nowT >= songs.strumTime + nStrumInterval do
+                    songs.strumTime = songs.strumTime + nStrumInterval
+                end
             end
         end
     end
@@ -747,12 +774,17 @@ function X.ConsiderAmphibianRhapsody()
     local botMP = J.GetMP(bot)
 
     local bShouldHoldForFrogstomp = false
-    if J.CanCastAbility(Frogstomp) then
-        local nFrogstompRange = Frogstomp:GetCastRange()
+    local bCoreRole = J.IsCore(bot)
+    local bFrogReady = Frogstomp ~= nil and not Frogstomp:IsNull() and Frogstomp:IsTrained()
+        and (J.CanCastAbility(Frogstomp) or (bIsToggled and Frogstomp:GetCooldownTimeRemaining() <= 0.15 and bot:GetMana() >= Frogstomp:GetManaCost()))
+    local bLickReady = CatchyLick ~= nil and not CatchyLick:IsNull() and CatchyLick:IsTrained()
+        and (J.CanCastAbility(CatchyLick) or (bIsToggled and CatchyLick:GetCooldownTimeRemaining() <= 0.15 and bot:GetMana() >= CatchyLick:GetManaCost()))
+    if bFrogReady or (bCoreRole and bLickReady) then
+        local nCheckRange = bFrogReady and Frogstomp:GetCastRange() or CatchyLick:GetCastRange()
         for _, enemyHero in pairs(nEnemyHeroes) do
             if  J.IsValidHero(enemyHero)
             and J.CanBeAttacked(enemyHero)
-            and J.IsInRange(bot, enemyHero, nFrogstompRange)
+            and J.IsInRange(bot, enemyHero, nCheckRange)
             and J.CanCastOnNonMagicImmune(enemyHero)
             then
                 bShouldHoldForFrogstomp = true
@@ -761,7 +793,19 @@ function X.ConsiderAmphibianRhapsody()
         end
     end
 
-    if botMP > fManaThreshold1 then
+    -- Count OTHER alive allied heroes inside song radius: Amphibian Rhapsody disarms Largo and deals low pulse DPS,
+    -- so a Core Largo MUST NOT self-disarm in 1v1 / 2-man fights or stay toggled ON when Q/W are ready to cast!
+    local otherAlliesInRadius = 0
+    for _, al in pairs(nAllyHeroes) do
+        if J.IsValidHero(al) and al ~= bot and not al:IsIllusion() and J.IsInRange(bot, al, nRadius) then
+            otherAlliesInRadius = otherAlliesInRadius + 1
+        end
+    end
+    if bIsToggled and bCanToggle and bCoreRole and bShouldHoldForFrogstomp then
+        return BOT_ACTION_DESIRE_HIGH
+    end
+
+    if botMP > fManaThreshold1 and (not bCoreRole or (otherAlliesInRadius >= 2 and not bShouldHoldForFrogstomp)) then
         if J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200) then
             for _, enemyHero in pairs(nEnemyHeroes) do
                 if  J.IsValidHero(enemyHero)
@@ -822,7 +866,7 @@ function X.ConsiderAmphibianRhapsody()
             local allyHeroHp = J.GetHP(allyHero)
             local allyTarget = J.GetProperTarget(allyHero)
 
-            if J.IsGoingOnSomeone(allyHero) then
+            if J.IsGoingOnSomeone(allyHero) and (not bCoreRole or otherAlliesInRadius >= 2) then
                 if  J.IsValidHero(allyTarget)
                 and J.CanBeAttacked(allyTarget)
                 and J.IsInRange(allyHero, allyTarget, Max(allyHero:GetAttackRange(), 800))
@@ -928,7 +972,7 @@ function X.ConsiderAmphibianRhapsody()
         end
     end
 
-	if bIsToggled and bCanToggle and math.floor(DotaTime()) % 2 == 0 then
+	if bIsToggled and bCanToggle then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 

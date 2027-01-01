@@ -559,7 +559,10 @@ function M.Init(S, State, common)
 			local closeWipeConvert = (eff.aliveEnemies <= 2 and eff.aliveAllies >= 4 and avgWalkSec <= 12.0)
 			if closeWipeConvert then siegeSec = math.min(siegeSec, 10.0) end
 			if isStayCheck and totalTeamLeadP >= -2500 then siegeSec = siegeSec * 0.5; waveDelay = waveDelay * 0.5 end
-			local arrivalThresh = math.max(10.0, avgWalkSec + waveDelay + siegeSec)
+			local outerMultiDead = (tier <= 2 and eff.deadEnemies >= 2 and eff.aliveAllies >= 4)
+			local arrivalThresh = outerMultiDead
+				and math.min(24.0, math.max(10.0, avgWalkSec + waveDelay * 0.65 + siegeSec))
+				or math.max(10.0, avgWalkSec + waveDelay + siegeSec)
 			if not isStayCheck and tier >= 3 and not eff.teamHasAegis and totalTeamLeadP < -2500
 			and (eff.aliveEnemies > 2 or (avgWalkSec + waveDelay) > 24.0) then
 				return nil, nil, eff, towerNW
@@ -569,7 +572,8 @@ function M.Init(S, State, common)
 				if not enemy.alive and rev + 3.0 <= arrivalThresh then
 					local alreadyFrac = (rev < 12.0) and ((12.0 - rev) / 12.0) or 0.0
 					local lateWeight = (closeWipeConvert and rev > 14.0) and 0.35
-						or ((tier <= 2 and rev > 12.0 and totalTeamLeadP >= 0 and avgWalkSec <= 14.0) and 0.65 or 1.0)
+						or ((outerMultiDead and rev > 14.0) and 0.45
+						or ((tier <= 2 and rev > 12.0 and totalTeamLeadP >= 0 and avgWalkSec <= 14.0) and 0.65 or 1.0))
 					extraReviveEnemyNW = extraReviveEnemyNW + (enemy.nw or 0) * math.max(0.0, 1.0 - alreadyFrac) * lateWeight
 				end
 			end

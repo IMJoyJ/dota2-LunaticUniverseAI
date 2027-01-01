@@ -438,12 +438,13 @@ function M.ManageInventoryAndSelling(bot, state)
 			if dupStick >= 0 and dupStick <= 8 then M.SafeSellItem(bot, bot:GetItemInSlot(dupStick)) end
 		end
 		local totalEmptyShop = Item.GetEmptyInventoryAmount(bot) + Utils.CountBackpackEmptySpace(bot)
+		local buildingEarlyWand = (not hasWandAlready) and (currentTime < 12 * 60) and (bot:FindItemSlot('item_magic_stick') >= 0)
 		if (currentTime > 12 * 60 and (hasWandAlready or totalEmptyShop <= 3)) or totalEmptyShop <= 2 then
 			local junkToClean = (currentTime > 18 * 60 and totalEmptyShop <= 2)
 				and { 'item_branches', 'item_magic_stick', 'item_circlet', 'item_slippers', 'item_gauntlets', 'item_mantle' }
 				or { 'item_branches' }
 			for _, jName in ipairs(junkToClean) do
-				if not IsProtectedByCurrentTarget(bot, jName) then
+				if not IsProtectedByCurrentTarget(bot, jName) and not (jName == 'item_branches' and buildingEarlyWand) then
 					for _ = 1, 2 do
 						local jSlot = bot:FindItemSlot(jName)
 						if jSlot >= 0 and jSlot <= 8 then

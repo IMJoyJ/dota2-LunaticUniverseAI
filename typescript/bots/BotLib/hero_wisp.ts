@@ -530,9 +530,9 @@ function SkillsComplement() {
     if (
         abilitySpiritsIn !== null &&
         jmz.CanCastAbility(abilitySpiritsIn) &&
-        (abilitySpiritsIn as { GetToggleState?(this: unknown): boolean }).GetToggleState !== undefined
+        (abilitySpiritsIn as unknown as { GetToggleState?(this: unknown): boolean }).GetToggleState !== undefined
     ) {
-        const isInward = (abilitySpiritsIn as { GetToggleState(this: unknown): boolean }).GetToggleState() === true;
+        const isInward = (abilitySpiritsIn as unknown as { GetToggleState(this: unknown): boolean }).GetToggleState() === true;
         const closeEn = bot.GetNearbyHeroes(460, true, BotMode.None);
         const farEn = bot.GetNearbyHeroes(780, true, BotMode.None);
         const wantIn =

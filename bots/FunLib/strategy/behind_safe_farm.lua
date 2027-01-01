@@ -258,6 +258,14 @@ function M.Init(S, State, common)
 				end
 			elseif dOur >= 1800 and dOur <= 7400 then
 				score = score + 850
+			elseif dOur > 7600 and not isShadowSpot and missingAlive >= 3
+				and ctrlInfo ~= nil and (ctrlInfo.control or 0) <= 0
+				and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0)) < -3500
+				and not (S.HasHighSoloEscape ~= nil and S.HasHighSoloEscape(bot)) then
+				-- Behind in a towerless quadrant with >=3 enemies hidden in Fog: never walk 8,000-11,000u
+				-- past our dead T2 line on an immobile hero to get picked off 1v5!
+				score = score - 4500
+				isSafe = false
 			end
 		end
 
