@@ -124,14 +124,23 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 	if bot:GetLevel() >= 18
 		and DotaTime() > state.t3Check + 1.0
 	then
-		local anyT3Endangered = false
+		local anyT3Endangered, anyT4Damaged, t3ChippedCount = false, false, 0
 		for i = 2, 8, 3 do
 			local tower = GetTower( GetTeam(), i )
-			if tower == nil or not tower:IsAlive() or tower:GetHealth() / math.max(1, tower:GetMaxHealth()) < 0.45 then
+			if tower == nil or not tower:IsAlive() then
 				anyT3Endangered = true
 				break
+			else
+				local hpPct = tower:GetHealth() / math.max(1, tower:GetMaxHealth())
+				if hpPct < 0.25 then
+					anyT3Endangered = true
+					break
+				elseif hpPct < 0.45 then
+					t3ChippedCount = t3ChippedCount + 1
+				end
 			end
 		end
+		if t3ChippedCount >= 2 then anyT3Endangered = true end
 		local allT2Alive = true
 		for i = 1, 7, 3 do
 			local tower = GetTower( GetTeam(), i )
@@ -145,20 +154,25 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 			local tower = GetTower( GetTeam(), i )
 			if tower == nil or not tower:IsAlive() or tower:GetHealth() / math.max(1, tower:GetMaxHealth()) < 0.90 then
 				anyT3Endangered = true
+				anyT4Damaged = true
 				break
 			end
 		end
 		state.t3AlreadyDamaged = anyT3Endangered
+		state.t4AlreadyDamaged = anyT4Damaged
 		state.t3Check = DotaTime()
 	end
 
 	local bbPos = J.GetPosition( bot ) or 3
 	local bbWorth = state.botWorth or bot:GetNetWorth() or 0
+	local bbTarget = bot.currBuyingItemInPurchaseList
 	local bbNeeded = bot:GetLevel() >= 18
 		and bot:GetBuybackCooldown() <= 10
 		and #bot.currBuyingBasicItemList > 1
 		and not Role.IsPvNMode()
-		and ((state.t3AlreadyDamaged and (bbPos <= 3 or bbWorth >= 16000))
+		and bbTarget ~= 'item_black_king_bar'
+		and (state.t4AlreadyDamaged
+			or (state.t3AlreadyDamaged and DotaTime() >= 40 * 60 and bbWorth >= 16500 and (bbPos <= 3 or bbWorth >= 17500))
 			or (DotaTime() >= 65 * 60 and bbPos <= 3 and bbWorth >= 26000))
 
 	if bbNeeded then

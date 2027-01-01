@@ -312,20 +312,20 @@ function M.Init(S, State, common)
 			local onEnemyHalfTor = (torPitCheck ~= nil and S.GetLocationControlInfo ~= nil)
 				and (S.GetLocationControlInfo(torPitCheck).isEnemySide == true) or false
 			local aliveEnTor = S.EvaluateHighGroundPush().aliveEnemies
-			local activeClashTor, alliesOnEnHalfTor, shardsMissingTor = 0, 0, 0
+			local activeClashTor, shardsMissingTor = 0, 0
 			for _, al in pairs(State.allies) do
 				if al.alive and al.unit ~= nil and not al.unit:IsNull() then
 					if not wasLocked and (al.unit:GetActiveMode() == BOT_MODE_ATTACK or al.unit:WasRecentlyDamagedByAnyHero(3.0)) then activeClashTor = activeClashTor + 1 end
-					if al.loc ~= nil and S.GetLocationControlInfo ~= nil and S.GetLocationControlInfo(al.loc).isEnemySide then alliesOnEnHalfTor = alliesOnEnHalfTor + 1 end
 					if not al.unit:HasModifier('modifier_item_aghanims_shard') then shardsMissingTor = shardsMissingTor + 1 end
 				end
 			end
 			local farEnemyCorner = (not wasLocked) and onEnemyHalfTor and alliesNearTor < 3 and aliveEnTor >= 4
 			local lateCornerRisk = now >= (turbo and 19 * 60 or 38 * 60) and onEnemyHalfTor and aliveAlliesCnt <= 5 and aliveEnTor >= 4
-			local lateRoshPriority = now >= (turbo and 15 * 60 or 30 * 60) and J.IsRoshanAlive() and aliveEnTor >= 4 and alliesNearTor < 3
-			local powerplayPushOnEnHalf = (not wasLocked) and now >= (turbo and 15 * 60 or 30 * 60) and aliveEnTor <= 3 and alliesOnEnHalfTor >= 3 and alliesNearTor < 3
+			local lateRoshPriority = now >= (turbo and 15 * 60 or 30 * 60) and J.IsRoshanAlive() and alliesNearTor < 3
+			local powerplaySkipTor = (not wasLocked) and now >= (turbo and 15 * 60 or 30 * 60) and aliveEnTor <= 3 and alliesNearTor < 3
 			local lateLowShardValue = (not wasLocked) and now >= (turbo and 22 * 60 or 44 * 60) and shardsMissingTor <= 1 and alliesNearTor < 3
-			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or powerplayPushOnEnHalf or lateLowShardValue or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
+			local ultraLateFarCorner = (not wasLocked) and now >= (turbo and 25 * 60 or 50 * 60) and stagePitDist > 6000 and alliesNearTor < 3
+			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or powerplaySkipTor or lateLowShardValue or ultraLateFarCorner or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
 				softTorUnsafe = true
 			end
 		end

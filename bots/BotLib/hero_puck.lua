@@ -62,12 +62,16 @@ sRoleItemsBuyList['pos_2'] = {
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_double_branches",
+    "item_faerie_fire",
+    "item_circlet",
+    "item_mantle",
 
-    "item_power_treads",
+    "item_null_talisman",
     "item_magic_wand",
+    "item_power_treads",
     "item_witch_blade",
-    "item_cyclone",
     "item_blink",
+    "item_cyclone",
     "item_aghanims_shard",
     "item_devastator",--
     "item_ultimate_scepter",
@@ -448,20 +452,21 @@ function X.ConsiderIllusoryOrb()
     and J.GetMP(bot) > 0.25
     then
         local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
+        local nMinFarmCnt = (J.GetMP(bot) > 0.42 and #nEnemyHeroes == 0) and 2 or 3
 
-        if J.IsAttacking(bot)
+        if J.IsAttacking(bot) or (#nEnemyHeroes == 0 and J.GetMP(bot) > 0.45)
         then
             local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
             if nNeutralCreeps ~= nil
-            and ((#nNeutralCreeps >= 3 and nLocationAoE.count >= 3)
+            and ((#nNeutralCreeps >= nMinFarmCnt and nLocationAoE.count >= nMinFarmCnt)
                 or (#nNeutralCreeps >= 2 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep() and nLocationAoE.count >= 2))
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
 
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-            and nLocationAoE.count >= 3
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= nMinFarmCnt
+            and nLocationAoE.count >= nMinFarmCnt
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
@@ -649,11 +654,11 @@ function X.ConsiderWaningRift()
 
     if (J.IsPushing(bot) or J.IsDefending(bot))
     then
-        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), bot:GetAttackRange() + 150, nRadius, 0, 0)
-        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nMaxDistance, nRadius, 0, 0)
+        local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nMaxDistance + nRadius, true)
 
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4
-        and nLocationAoE.count >= 4
+        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        and nLocationAoE.count >= 3
         then
             return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
         end
@@ -661,22 +666,24 @@ function X.ConsiderWaningRift()
 
     if J.IsFarming(bot)
     and J.GetMP(bot) > 0.25
+    and #nEnemyHeroes == 0
     then
-        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), bot:GetAttackRange() + 150, nRadius, 0, 0)
+        local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nMaxDistance, nRadius, 0, 0)
+        local nMinFarmCnt = (J.GetMP(bot) > 0.42) and 2 or 3
 
         if J.IsAttacking(bot)
         then
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nMaxDistance + nRadius)
             if nNeutralCreeps ~= nil
-            and ((#nNeutralCreeps >= 3 and nLocationAoE.count >= 3)
+            and ((#nNeutralCreeps >= nMinFarmCnt and nLocationAoE.count >= nMinFarmCnt)
                 or (#nNeutralCreeps >= 2 and J.IsValid(nNeutralCreeps[1]) and nNeutralCreeps[1]:IsAncientCreep() and nLocationAoE.count >= 2))
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
 
-            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
-            and nLocationAoE.count >= 3
+            local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nMaxDistance + nRadius, true)
+            if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= nMinFarmCnt
+            and nLocationAoE.count >= nMinFarmCnt
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
