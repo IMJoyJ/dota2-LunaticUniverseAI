@@ -124,7 +124,7 @@ local function ShouldPreferOtherAllyForPriorityItem(itemName, dropLoc, key)
 		return false
 	end
 
-	if itemName ~= 'item_aegis' and itemName ~= 'item_rapier' then return false end
+	if itemName ~= 'item_aegis' and itemName ~= 'item_rapier' and itemName ~= 'item_refresher_shard' then return false end
 
 	local myPos = J.GetPosition(bot)
 	local myPrio = (myPos == 1 and 1) or (myPos == 2 and 2) or (myPos == 3 and 3) or (myPos + 3)
@@ -177,8 +177,13 @@ local function FreeSlotForPickup(prio)
 	for slot = 0, 5 do
 		if bot:GetItemInSlot(slot) == nil then
 			bot._pickupEmptyMainSlotUntil = DotaTime() + 3.0
+			bot._pickupSwapTries = 0
 			return true
 		end
+	end
+	local nowP = DotaTime()
+	if bot._pickupSwapLastAt == nil or (nowP - bot._pickupSwapLastAt) > 3.5 then
+		bot._pickupSwapTries = 0
 	end
 	-- Try moving cheapest main-inventory item into an empty backpack slot (6..8)
 	local freeBack = nil
@@ -217,12 +222,16 @@ local function FreeSlotForPickup(prio)
 			end
 		end
 	end
-	if freeBack ~= nil and cheapestSlot ~= nil then
+	-- Swap to empty backpack AND immediately allow same-tick Action_PickUpItem before Valve's C++ OptimizeBackpackItems
+	-- promotes it back on the next tick! If C++ already bounced a prior swap (>=1 try), fall through to drop <=1100g junk!
+	local swapBounced = (prio >= 3 and (bot._pickupSwapTries or 0) >= 1 and bot._pickupSwapLastAt ~= nil and (nowP - bot._pickupSwapLastAt) <= 2.5)
+	if freeBack ~= nil and cheapestSlot ~= nil and not swapBounced then
 		if not SellManager.CanManipulateInventoryForDrop(bot) then return false end
-		bot._pickupEmptyMainSlotUntil = DotaTime() + 3.5
+		bot._pickupEmptyMainSlotUntil = nowP + 3.5
+		bot._pickupSwapTries = (bot._pickupSwapTries or 0) + 1
+		bot._pickupSwapLastAt = nowP
 		bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
-		-- Wait 1 tick for the swap to vacate main slot 0..5 before issuing Action_PickUpItem
-		return false
+		return true
 	end
 	-- For Priority 3 (Aegis/Rapier/Refresher Shard), drop cheapest <=1100g item across slots 0..8
 	-- (preferring cheaper backpack junk over expensive main components!), and guard stun/clone order 39!

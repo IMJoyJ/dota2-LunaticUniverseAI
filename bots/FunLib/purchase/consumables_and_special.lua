@@ -435,12 +435,15 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 	end
 
 	--为自己购买魔晶
-	if not bot.hasBuyShard
-		and GetItemStockCount( "item_aghanims_shard" ) > 0
-		and botGold >= 1400
-	then
-		bot.hasBuyShard = true
-		bot:ActionImmediate_PurchaseItem( "item_aghanims_shard" )
+	if not bot.hasBuyShard then
+		if bot:HasModifier('modifier_item_aghanims_shard') then
+			bot.hasBuyShard = true
+		elseif GetItemStockCount( "item_aghanims_shard" ) > 0
+			and botGold >= 1400
+		then
+			bot.hasBuyShard = true
+			bot:ActionImmediate_PurchaseItem( "item_aghanims_shard" )
+		end
 	end
 
 	--防止非辅助购买魂泪

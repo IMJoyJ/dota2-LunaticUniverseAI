@@ -137,7 +137,7 @@ function M.Init(S, State, common)
 		local roshHp = 6000.0 + 130.0 * math.floor(m)
 		local armorMinus = 0
 		local hasDeso, hasAC, hasSolar = false, false, false
-		local hasTeamSustain, hasMeleeTankSustain, hasMekBurst = false, false, false
+		local hasTeamSustain, hasMeleeTankSustain, hasSoftHealer, hasMekBurst = false, false, false, false
 		for i = 1, #units do
 			local u = units[i]
 			if u ~= nil and not u:IsNull() then
@@ -159,10 +159,10 @@ function M.Init(S, State, common)
 				-- NEVER credit ranged solo Mask of Madness OR one-shot Mekansm (held by an outside-pit support!) as continuous tank sustain!
 				if J.HasItem(u, 'item_vladmir') or J.HasItem(u, 'item_crimson_guard')
 				or uName == 'npc_dota_hero_juggernaut' or uName == 'npc_dota_hero_abaddon'
-				or uName == 'npc_dota_hero_omniknight' or uName == 'npc_dota_hero_dazzle'
-				or uName == 'npc_dota_hero_witch_doctor' or uName == 'npc_dota_hero_warlock'
-				or uName == 'npc_dota_hero_chen' or uName == 'npc_dota_hero_wisp' then
+				or uName == 'npc_dota_hero_omniknight' or uName == 'npc_dota_hero_chen' or uName == 'npc_dota_hero_wisp' then
 					hasTeamSustain = true
+				elseif uName == 'npc_dota_hero_dazzle' or uName == 'npc_dota_hero_witch_doctor' or uName == 'npc_dota_hero_warlock' then
+					hasSoftHealer = true
 				elseif (uRangeS <= 230 and (J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_satanic')))
 				or uName == 'npc_dota_hero_ursa' or uName == 'npc_dota_hero_huskar' or uName == 'npc_dota_hero_life_stealer'
 				or uName == 'npc_dota_hero_alchemist' or uName == 'npc_dota_hero_skeleton_king' or uName == 'npc_dota_hero_troll_warlord' then
@@ -264,8 +264,8 @@ function M.Init(S, State, common)
 		local tankShare = (pitFighterCount >= 3) and 0.50 or ((pitFighterCount == 2) and 0.68 or 0.85)
 		local totalIncoming = math.max(0, (roshOutDps - totalLifestealDps * 0.65 - totalPitRegen * 0.75)) * killSec
 		local singleTankIncoming = math.max(0, (singleTargetDps - (totalPitRegen / pitFighterCount) - (hasMeleeTankSustain and totalLifestealDps * 0.55 or 0))) * killSec * tankShare
-		local sustainMult = hasTeamSustain and 1.60 or (hasMeleeTankSustain and 1.35 or ((meleePitCount == 0) and 0.85 or 1.05))
-		local tankSustainMult = hasTeamSustain and 1.70 or (hasMeleeTankSustain and 1.45 or 1.00)
+		local sustainMult = hasTeamSustain and 1.60 or (hasMeleeTankSustain and 1.35 or (hasSoftHealer and 1.22 or ((meleePitCount == 0) and 0.85 or 1.05)))
+		local tankSustainMult = hasTeamSustain and 1.70 or (hasMeleeTankSustain and 1.45 or (hasSoftHealer and 1.25 or 1.00))
 		local avgHpPct = sumHpPct / pitFighterCount
 		local avgLv = sumLevel / validCount
 

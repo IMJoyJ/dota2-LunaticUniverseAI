@@ -166,6 +166,7 @@ function M.Init(S, State, common)
 		for _, ally in pairs(State.allies) do
 			if ally.alive then
 				local hp = ally.hp or 1.0
+				if ally.unit ~= nil and not ally.unit:IsNull() and ally.unit:FindItemSlot('item_aegis') >= 0 then hp = math.min(1.0, hp + 0.45) end
 				allCount, allHP = allCount + 1, allHP + hp
 				if hp < 0.48 then allLow = allLow + 1 end
 				if hp >= 0.65 then allHealthy = allHealthy + 1 end
@@ -553,8 +554,13 @@ function M.Init(S, State, common)
 					end
 					local coreAvgHp = (cCnt > 0) and (cSum / cCnt) or 1.0
 					local effNow = S.GetEffectiveTeamNW()
-					local continueT2 = (finishedTier == 1 and coreAvgHp >= 0.62
-						and (hgEval.aliveAllies > hgEval.aliveEnemies or (effNow.teamHasAegis and hgEval.aliveAllies >= 4 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0)) >= 2500)))
+					local totalLeadC = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
+					local maxDeadRevC = 0
+					for _, eC in pairs(State.enemies) do if not eC.alive and (eC.reviveTime or 0) > maxDeadRevC then maxDeadRevC = eC.reviveTime or 0 end end
+					local t2WindowOk = (effNow.deadEnemies >= 2)
+						or (effNow.deadEnemies == 1 and maxDeadRevC >= 22.0 and totalLeadC >= -1500 and hgEval.aliveAllies >= 4)
+						or (effNow.teamHasAegis and hgEval.aliveAllies >= 4 and totalLeadC >= 2500)
+					local continueT2 = (finishedTier == 1 and coreAvgHp >= 0.65 and hgEval.aliveAllies > hgEval.aliveEnemies and t2WindowOk)
 					local continueHG = (finishedTier == 2 and CountAliveEnemyT2() <= 1 and hgEval.allowed and coreAvgHp >= 0.72
 						and hgEval.aliveAllies >= 4 and (hgEval.aliveAllies > hgEval.aliveEnemies or effNow.teamHasAegis))
 					if continueT2 or continueHG then

@@ -273,8 +273,9 @@ function M.GetDesireHelper(bot, state, deps)
         or J.HasItem(bot, 'item_vanguard')
         or J.HasItem(bot, 'item_crimson_guard')
         or J.HasItem(bot, 'item_bloodstone')
+    local bHasAegis = J.HasItem(bot, 'item_aegis')
     if not bot:IsAlive() or J.IsInLaningPhase() or botName == 'npc_dota_hero_huskar'
-        or rawBotHP >= 0.78 or hasReliableSustain
+        or rawBotHP >= 0.78 or hasReliableSustain or bHasAegis
         or bot:HasModifier('modifier_fountain_aura_buff')
     then
         state.bFountainRefillActive = false
@@ -704,7 +705,7 @@ function M.GetDesireHelper(bot, state, deps)
     local bGroupedRealFight = (not bInLaning)
         and (#nAllyHeroes >= 3 or (bTeamFight and #nAllyHeroes >= 2))
         and (nEnemyNearbyCount <= nAllyNearbyCount)
-        and (rawBotHP >= 0.34 or (rawBotHP >= 0.26 and (bot:IsMagicImmune() or bot:HasModifier('modifier_axe_berserkers_call_armor') or bot:HasModifier('modifier_aegis_reincarnation'))))
+        and (rawBotHP >= 0.34 or (rawBotHP >= 0.20 and bHasAegis) or (rawBotHP >= 0.26 and (bot:IsMagicImmune() or bot:HasModifier('modifier_axe_berserkers_call_armor') or bot:HasModifier('modifier_aegis_reincarnation'))))
     if defendingOwnBase and (ancientExposedRet or #nAllyHeroes >= 2 or nEnemyNearbyCount <= #nAllyHeroes + 1) and J.GetNumOfAliveHeroes(false) >= 2 and rawBotHP >= 0.22 then
         nDesire = math.min(nDesire, 0.30)
     elseif bGroupedRealFight then

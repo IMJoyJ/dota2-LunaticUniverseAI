@@ -628,8 +628,9 @@ function ____exports.DefendThink(bot, lane)
                         allyEngagedAtRamp = true
                     end
                 end
-                local safeHoldBase = allyEngagedAtRamp and edgeInside or jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 480)
-                if not allyEngagedAtRamp and ancLocStag ~= nil and (GetUnitToLocationDistance(focusTarget, safeHoldBase) < 920 or GetUnitToLocationDistance(focusTarget, ancLocStag) <= 2100) then
+                local severeOutnumHold = effHealthyAtHG <= 2 and effEnHG >= 4
+                local safeHoldBase = allyEngagedAtRamp and edgeInside or jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, severeOutnumHold and 820 or 480)
+                if not allyEngagedAtRamp and ancLocStag ~= nil and (GetUnitToLocationDistance(focusTarget, safeHoldBase) < (severeOutnumHold and 1150 or 920) or GetUnitToLocationDistance(focusTarget, ancLocStag) <= 2100) then
                     safeHoldBase = jmz.AdjustLocationWithOffsetTowardsFountain(ancLocStag, 900)
                 end
                 local safeHoldLoc = ComputeDefendFormationLoc(bot, safeHoldBase, teamFtn, 0.85)
@@ -639,7 +640,8 @@ function ____exports.DefendThink(bot, lane)
                     jmz.ClearCombatTarget(bot)
                     bot._hgHoldUntil = now + 0.65
                 end
-                local proactiveStaggerKite = (effHealthyAtHG <= 2 or hgSuicide or waitCoreRespawnHG) and closestEnemyDist < math.max(880, attackRange + 180)
+                local kiteTriggerDist = severeOutnumHold and math.max(1120, attackRange + 260) or math.max(880, attackRange + 180)
+                local proactiveStaggerKite = (effHealthyAtHG <= 2 or hgSuicide or waitCoreRespawnHG) and closestEnemyDist < kiteTriggerDist
                 if proactiveStaggerKite or closestEnemyDist < math.max(580, attackRange - 40) and (bot:WasRecentlyDamagedByAnyHero(2.5) or jmz.GetHP(bot) < 0.65) then
                     local kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(
                         bot:GetLocation(),

@@ -250,7 +250,7 @@ function M.SetPairedItems(bot, itemList)
 		if nNewSlot >= 0 and nOldSlot >= 0
 		and not CONSUMABLE_ITEMS[oldName]
 		and not IsProtectedByCurrentTarget(bot, oldName)
-		and (not KEEP_WHILE_SLOTS_FREE[oldName] or emptySlots <= 1)
+		and (not KEEP_WHILE_SLOTS_FREE[oldName] or emptySlots <= 1 or not M.HasEmptyMainSlot(bot))
 		then
 			M.SafeSellItem( bot, bot:GetItemInSlot( nOldSlot ) )
 		end
@@ -392,7 +392,7 @@ function M.ManageInventoryAndSelling(bot, state)
 	--出售过渡装备
 	local countEmptyBackpack = Utils.CountBackpackEmptySpace(bot)
 	if currentTime > bot.sell_time + 0.5
-		and countEmptyBackpack <= 2
+		and (countEmptyBackpack <= 2 or not M.HasEmptyMainSlot(bot) or HasRealUpgradedBoots(bot))
 		and ( GetGameMode() == GAMEMODE_TURBO or botDistanceFromFountain <= 100 or bot:DistanceFromSecretShop() <= 100 )
 	then
 		bot.sell_time = currentTime
@@ -408,11 +408,25 @@ function M.ManageInventoryAndSelling(bot, state)
 			end
 		end
 
-		-- Clean orphaned magic wand recipe past 14m if magic_stick is absent and we aren't actively building wand
+		-- Clean orphaned magic wand / early stat-band recipes past 14m/18m once no longer building the finished item
 		if currentTime > 14 * 60 and bot.currBuyingItemInPurchaseList ~= 'item_magic_wand' then
 			local rwSlot = bot:FindItemSlot('item_recipe_magic_wand')
 			if rwSlot >= 0 and rwSlot <= 8 and bot:FindItemSlot('item_magic_stick') < 0 then
 				M.SafeSellItem( bot, bot:GetItemInSlot( rwSlot ) )
+			end
+		end
+		if currentTime > 18 * 60 then
+			for _, pair in ipairs({
+				{ 'item_recipe_bracer', 'item_bracer' },
+				{ 'item_recipe_wraith_band', 'item_wraith_band' },
+				{ 'item_recipe_null_talisman', 'item_null_talisman' },
+			}) do
+				if bot.currBuyingItemInPurchaseList ~= pair[2] and not IsProtectedByCurrentTarget(bot, pair[1]) then
+					local rSlot = bot:FindItemSlot(pair[1])
+					if rSlot >= 0 and rSlot <= 8 then
+						M.SafeSellItem( bot, bot:GetItemInSlot( rSlot ) )
+					end
+				end
 			end
 		end
 

@@ -353,24 +353,58 @@ function M.Register( X, state )
 		if ancient ~= nil
 		then
 			local nEnemyCount = X.GetNumEnemyNearby( ancient )
-			local nAllyCount = J.GetNumOfAliveHeroes( false )
-			-- NEVER solo-buyback 1v5 / 2v5 into a full team when Ancient/T4s aren't directly dying!
-			-- Require either direct Ancient/T4 assault (<=1850u) OR enough alive/soon-reviving/BB-ready teammates
-			-- so our buyback actually forms a real defense instead of feeding conga-line buyback deaths!
+			-- Count only allies who can ACTUALLY join base defense right now (within 3800u of Ancient OR TP/BoT ready),
+			-- not stranded teammates 8000u away with TP on 55s cooldown!
 			local ancLoc = ancient:GetLocation()
 			local directAncientAssault = (J.Utils and J.Utils.CountEnemyHeroesNear and J.Utils.CountEnemyHeroesNear(ancLoc, 1850) or 0) >= 1
+			local nBaseReadyAllies = 0
 			local soonOrBbAllies = 0
 			for i = 1, 5 do
 				local m = GetTeamMember(i)
-				if m ~= nil and not m:IsNull() and m ~= state.bot and not m:IsAlive() then
-					if (m:GetRespawnTime() or 99) <= 10.0 or (m.HasBuyback and m:HasBuyback()) then
+				if m ~= nil and not m:IsNull() and m ~= state.bot then
+					if m:IsAlive() then
+						local dAnc = GetUnitToLocationDistance(m, ancLoc)
+						local tpM = J.GetItem2(m, 'item_tpscroll')
+						local bot1M = J.GetItem2(m, 'item_travel_boots')
+						local bot2M = J.GetItem2(m, 'item_travel_boots_2')
+						local canTpHome = (tpM ~= nil and tpM:IsFullyCastable())
+							or (bot1M ~= nil and bot1M:IsFullyCastable())
+							or (bot2M ~= nil and bot2M:IsFullyCastable())
+						if dAnc <= 3800 or canTpHome then
+							nBaseReadyAllies = nBaseReadyAllies + 1
+						end
+					elseif (m:GetRespawnTime() or 99) <= 10.0 or (m.HasBuyback and m:HasBuyback()) then
 						soonOrBbAllies = soonOrBbAllies + 1
 					end
 				end
 			end
-			local canFormRealDefense = (nAllyCount + 1 >= math.min(3, nEnemyCount))
-				or (nAllyCount + 1 + soonOrBbAllies >= math.min(4, nEnemyCount) and nAllyCount >= 1)
-			if nEnemyCount > 0 and nEnemyCount >= nAllyCount and (directAncientAssault or canFormRealDefense)
+			local anyHGBreachOrLowT3 = false
+			local ancHBB = (GetHeightLevel ~= nil) and GetHeightLevel(ancLoc) or nil
+			if ancHBB ~= nil then
+				local onPlatEn = 0
+				for _, enU in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
+					if J.IsValidHero(enU) and not J.IsSuspiciousIllusion(enU) then
+						local eLocB = enU:GetLocation()
+						if eLocB ~= nil and GetHeightLevel(eLocB) >= ancHBB and J.GetDistance(eLocB, ancLoc) <= 3250 then
+							onPlatEn = onPlatEn + 1
+						end
+					end
+				end
+				if onPlatEn >= 2 then anyHGBreachOrLowT3 = true end
+			end
+			if not anyHGBreachOrLowT3 then
+				for _, sl in ipairs({ TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }) do
+					local twB = GetTower(GetTeam(), sl)
+					if twB == nil or twB:IsNull() or not twB:IsAlive() or (twB:GetHealth() / math.max(1, twB:GetMaxHealth())) < 0.65 then
+						anyHGBreachOrLowT3 = true
+						break
+					end
+				end
+			end
+			local canFormRealDefense = (nBaseReadyAllies + 1 >= math.min(3, nEnemyCount))
+				or (nBaseReadyAllies + 1 + soonOrBbAllies >= math.min(4, nEnemyCount) and nBaseReadyAllies >= 1)
+			local worthBaseBuyback = directAncientAssault or anyHGBreachOrLowT3 or nBaseReadyAllies < 3
+			if nEnemyCount > 0 and nEnemyCount >= nBaseReadyAllies and worthBaseBuyback and (directAncientAssault or canFormRealDefense)
 			then
 				J.Role['lastbbtime'] = DotaTime()
 				state.bot:ActionImmediate_Buyback()

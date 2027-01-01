@@ -393,17 +393,22 @@ function M.Register( X, state )
 		local hgMarchThreat = Strategy.GetEnemyGroupedPushThreat and Strategy.GetEnemyGroupedPushThreat() or nil
 		local bEnemyMarchingOnHG = (hgMarchThreat ~= nil and hgMarchThreat.active and (hgMarchThreat.tier or 1) >= 3)
 		local bEnemyHasAegis = (Strategy.DoesEnemyTeamHaveAegis ~= nil and Strategy.DoesEnemyTeamHaveAegis())
-		local bEnemyGroupedT2Plus = (hgMarchThreat ~= nil and hgMarchThreat.active and (((hgMarchThreat.tier or 1) >= 2 and not hgMarchThreat.canBeatStraight) or bEnemyHasAegis or (hgMarchThreat.attackerCount or 0) >= 4))
+		local bEnemyGroupedT2Plus = (hgMarchThreat ~= nil and hgMarchThreat.active and (((hgMarchThreat.tier or 1) >= 2 and not hgMarchThreat.canBeatStraight) or bEnemyHasAegis or (hgMarchThreat.enemyCount or 0) >= 4))
 		local ourAncTp = GetAncient( team )
 		local bBaseUnderAttack = (J.Utils.CountEnemyHeroesOnHighGround( team ) >= 1)
 			or (ourAncTp ~= nil and not ourAncTp:IsNull() and J.Utils.CountEnemyHeroesNear( ourAncTp:GetLocation(), 2600 ) >= 1)
 			or Strategy.IsAssignedDefender( bot )
+		local nAliveAlliesTp = J.GetNumOfAliveHeroes( false )
+		local nAliveEnemiesTp = J.GetNumOfAliveHeroes( true )
+		local bSevereManDownTp = (not J.IsInLaningPhase()) and (nAliveAlliesTp <= 3) and (nAliveEnemiesTp >= nAliveAlliesTp + 2)
+		local hasBoTTp = J.IsItemAvailable( "item_travel_boots" ) or J.IsItemAvailable( "item_travel_boots_2" )
 
 		local bInFountainPostLane = (not J.IsInLaningPhase()) and (bot:DistanceFromFountain() < 1200)
 		if nMode == BOT_MODE_LANING and not J.IsInLaningPhase()
 			and not bEnemyMarchingOnHG
 			and not bEnemyGroupedT2Plus
 			and not bBaseUnderAttack
+			and not (bSevereManDownTp and not hasBoTTp)
 			and nEnemyCount == 0
 		then
 			local shouldTp
@@ -596,8 +601,11 @@ function M.Register( X, state )
 			-- just to arrive unable to cast spells and feed! High-Ground / Ancient (defTier >= 3) stays allowed.
 			local bTooDepletedForOuterDef = ( defTier <= 2 )
 				and ( botHP < 0.42 or ( bot:GetMaxMana() >= 200 and botMP < 0.18 and bot:GetMana() < 120 ) )
+			-- Never burn TP away from our High Ground to clear an outer T1/T2 lane while enemies are marching on HG or we are severely man-down!
+			local bBlockOuterDefForHG = ( defTier <= 2 ) and ( not hasBoTTp )
+				and ( bEnemyMarchingOnHG or bBaseUnderAttack or bSevereManDownTp or ( bEnemyHasAegis and bEnemyGroupedT2Plus ) )
 
-			local safeToChannelDefTp = ( not bTooDepletedForOuterDef )
+			local safeToChannelDefTp = ( not bTooDepletedForOuterDef ) and ( not bBlockOuterDefForHG )
 				and ( ( nEnemyCount == 0 ) or ( defTier >= 3 and J.GetEnemyCount( bot, 950 ) == 0 ) )
 			if safeToChannelDefTp and defAnchor ~= nil then
 				local distToDef = GetUnitToLocationDistance( bot, defAnchor )
@@ -649,13 +657,14 @@ function M.Register( X, state )
 
 
 		--推塔 (普通TP仅用于已启动的团队推塔战役 `inCampPush`；非战役的普通带线跨图仅限飞鞋，避免把1/2号位每80秒TP去反边路打断刷钱锚点！)
-		local hasBoTPush = J.IsItemAvailable( "item_travel_boots" ) or J.IsItemAvailable( "item_travel_boots_2" )
+		local hasBoTPush = hasBoTTp
 		local inCampPush = Strategy.ShouldJoinPushCampaign( bot )
 		if J.IsPushing( bot )
 			and ( inCampPush or hasBoTPush )
 			and not bEnemyMarchingOnHG
 			and not bEnemyGroupedT2Plus
 			and not bBaseUnderAttack
+			and not (bSevereManDownTp and not hasBoTPush)
 			and nModeDesire >= BOT_MODE_DESIRE_MODERATE
 			and nEnemyCount == 0
 		then
@@ -922,12 +931,13 @@ function M.Register( X, state )
 		end
 
 
-		--TP出去发育 (尊重 I-14 半场线 & I-15 1/2号位左右分边，且敌方成团逼近我方无二塔高地线时绝不从泉水烧TP到反边路！)
+		--TP出去发育 (尊重 I-14 半场线 & I-15 1/2号位左右分边，且敌方成团逼近我方无二塔高地线或我方严重减员时绝不从泉水烧TP到反边路！)
 		local bDownHeroesTP = Strategy.IsTeamDownHeroes and Strategy.IsTeamDownHeroes() or false
 		if nMode == BOT_MODE_FARM
 			and not bEnemyMarchingOnHG
 			and not bEnemyGroupedT2Plus
 			and not bBaseUnderAttack
+			and not (bSevereManDownTp and not hasBoTTp)
 			and not (bDownHeroesTP and J.GetPosition(bot) >= 3)
 			and bot:DistanceFromFountain() < 800
 			and not X.IsBaseTowerDestroyed()

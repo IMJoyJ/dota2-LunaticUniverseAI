@@ -83,12 +83,17 @@ local function FindLiveRoshan(roshLoc)
 	return nil
 end
 
-local function EnsureMainSlotForRoshDrop(itemName)
+local function EnsureMainSlotForRoshDrop(itemName, canPickupNow)
 	-- Require an empty main inventory slot (0..5) for all Roshan drops (Aegis / Banner / Cheese / Refresher Shard)
 	-- so bots never trigger invalid order 68 when main slots 0..5 are full and backpack 6..8 has space.
 	if HasFreeMainSlot(bot) then
 		bot._pickupEmptyMainSlotUntil = DotaTime() + 3.0
+		bot._pickupSwapTries = 0
 		return true
+	end
+	local nowR = DotaTime()
+	if bot._pickupSwapLastAt == nil or (nowR - bot._pickupSwapLastAt) > 3.5 then
+		bot._pickupSwapTries = 0
 	end
 	local freeBack = nil
 	for slot = 6, 8 do
@@ -121,11 +126,16 @@ local function EnsureMainSlotForRoshDrop(itemName)
 		end
 		if cheapestSlot ~= nil then break end
 	end
-	if freeBack ~= nil and cheapestSlot ~= nil then
+	local isPrioRosh = (itemName == 'item_aegis' or itemName == 'item_refresher_shard')
+	local swapBounced = (isPrioRosh and (bot._pickupSwapTries or 0) >= 1 and bot._pickupSwapLastAt ~= nil and (nowR - bot._pickupSwapLastAt) <= 2.5)
+	if freeBack ~= nil and cheapestSlot ~= nil and not swapBounced then
 		if not SellManager.CanManipulateInventoryForDrop(bot) then return false end
-		bot._pickupEmptyMainSlotUntil = DotaTime() + 3.5
+		bot._pickupEmptyMainSlotUntil = nowR + 3.5
+		bot._pickupSwapTries = (bot._pickupSwapTries or 0) + 1
+		bot._pickupSwapLastAt = nowR
 		bot:ActionImmediate_SwapItems(cheapestSlot, freeBack)
-		return false
+		-- When already within pickup range (<=200u), issue Action_PickUpItem on the SAME tick before C++ OptimizeBackpackItems reverts it!
+		return canPickupNow == true
 	end
 	-- All 9/9 slots full for Aegis/Refresher: drop cheapest <=1100g item across slots 0..8
 	-- (preferring cheaper backpack junk like 100g Quelling Blade over 1000g main components!),
@@ -174,9 +184,9 @@ local function ShouldBotPickUpRoshDrop(itemName, dropLoc)
 		return true
 	end
 
-	local isAegis = (itemName == 'item_aegis')
-	if not BotCanMakeMainSlot(bot, isAegis) then return false end
-	if not isAegis then
+	local isPriorityDrop = (itemName == 'item_aegis' or itemName == 'item_refresher_shard')
+	if not BotCanMakeMainSlot(bot, isPriorityDrop) then return false end
+	if not isPriorityDrop then
 		return GetUnitToLocationDistance(bot, dropLoc) <= 1000
 	end
 
@@ -406,12 +416,10 @@ function Think()
 						fRoshAggroSince = 0
 						ClearEnemyHeroTarget()
 						local dDrop = GetUnitToLocationDistance(bot, drop.location)
-						if dDrop <= 480 then
-							if not EnsureMainSlotForRoshDrop(iName) then return end
-						end
 						if dDrop > 200 then
 							bot:Action_MoveToLocation(drop.location)
 						else
+							if not EnsureMainSlotForRoshDrop(iName, true) then return end
 							bot:Action_PickUpItem(drop.item)
 						end
 						return
@@ -811,7 +819,9 @@ function Think()
 			local higherTanker = HasHigherHpRoshanTanker(rosh)
 			local myHpPct = J.GetHP(bot)
 			local myCurHp = bot:GetHealth() or 999
-			if (myHpPct < 0.28 or myCurHp < 400) and J.GetHP(rosh) > 0.05 then
+			local peelPct = isMeleeHero and 0.32 or 0.36
+			local peelAbs = isMeleeHero and 480 or 560
+			if (myHpPct < peelPct or myCurHp < peelAbs) and J.GetHP(rosh) > 0.06 then
 				if higherTanker then
 					bot:SetTarget(rosh)
 				else

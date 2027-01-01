@@ -435,10 +435,11 @@ export function DefendThink(bot: Unit, lane: Lane) {
                         allyEngagedAtRamp = true;
                     }
                 }
-                let safeHoldBase = allyEngagedAtRamp ? edgeInside : jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, 480);
+                const severeOutnumHold = effHealthyAtHG <= 2 && effEnHG >= 4;
+                let safeHoldBase = allyEngagedAtRamp ? edgeInside : jmz.AdjustLocationWithOffsetTowardsFountain(edgeInside, severeOutnumHold ? 820 : 480);
                 // If sieging enemies have ALREADY breached past T3 onto safeHoldBase or inside 2100u of Ancient,
                 // pull back to Fountain steps (900u behind Ancient) so 1v5/2v5 survivors stay alive until 5-man respawn!
-                if (!allyEngagedAtRamp && ancLocStag !== null && (GetUnitToLocationDistance(focusTarget, safeHoldBase) < 920 || GetUnitToLocationDistance(focusTarget, ancLocStag) <= 2100)) {
+                if (!allyEngagedAtRamp && ancLocStag !== null && (GetUnitToLocationDistance(focusTarget, safeHoldBase) < (severeOutnumHold ? 1150 : 920) || GetUnitToLocationDistance(focusTarget, ancLocStag) <= 2100)) {
                     safeHoldBase = jmz.AdjustLocationWithOffsetTowardsFountain(ancLocStag, 900);
                 }
                 const safeHoldLoc = ComputeDefendFormationLoc(bot, safeHoldBase, teamFtn, 0.85);
@@ -450,7 +451,8 @@ export function DefendThink(bot: Unit, lane: Lane) {
                     (bot as any)._hgHoldUntil = now + 0.65;
                 }
                 // Proactive kite BEFORE taking lethal stun/burst when enemies breach into range during 1v4/2v5/suicidal hold or core-respawn stall!
-                const proactiveStaggerKite = (effHealthyAtHG <= 2 || hgSuicide || waitCoreRespawnHG) && closestEnemyDist < math.max(880, attackRange + 180);
+                const kiteTriggerDist = severeOutnumHold ? math.max(1120, attackRange + 260) : math.max(880, attackRange + 180);
+                const proactiveStaggerKite = (effHealthyAtHG <= 2 || hgSuicide || waitCoreRespawnHG) && closestEnemyDist < kiteTriggerDist;
                 if (proactiveStaggerKite || (closestEnemyDist < math.max(580, attackRange - 40) && (bot.WasRecentlyDamagedByAnyHero(2.5) || jmz.GetHP(bot) < 0.65))) {
                     const kiteLoc = jmz.AdjustLocationWithOffsetTowardsFountain(bot.GetLocation(), 600);
                     bot.Action_MoveToLocation(add(kiteLoc, jmz.RandomForwardVector(80)));

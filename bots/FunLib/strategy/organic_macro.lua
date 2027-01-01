@@ -66,10 +66,11 @@ function M.Init(S, State, common)
 				-- so opposite lanes immediately build threat-lane pressure and respawned heroes never burn TP away!
 				local scanR = (frontTier >= 3) and 3400 or 2600
 				local corridorMax = (frontTier >= 3) and 6200 or 5000
+				local seenWin = (frontTier >= 3) and 22.0 or 11.0
 				local cnt, nwSum = 0, 0
 				for _, en in pairs(State.enemies) do
 					if en.alive and en.lastLoc ~= nil and (en.lastLoc.x ~= 0 or en.lastLoc.y ~= 0)
-					and (en.lastSeenAgo or 999) <= 11.0 then
+					and (en.lastSeenAgo or 999) <= seenWin then
 						local dCheck = J.GetDistance(en.lastLoc, checkLoc)
 						local matched = (dCheck <= scanR)
 						if not matched and dCheck <= corridorMax then
@@ -90,6 +91,41 @@ function M.Init(S, State, common)
 				if cnt > bestCnt then
 					bestLane, bestCnt, bestTier, bestAttackerNW, bestLoc = ln, cnt, frontTier, nwSum, checkLoc
 				end
+			end
+		end
+
+		local nowGrp = DotaTime()
+		if bestLane ~= nil and bestCnt >= 3 and bestTier >= 3 then
+			State.lastEnemyHGThreatAt = nowGrp
+			State.lastEnemyHGThreatLane = bestLane
+			State.lastEnemyHGThreatLoc = bestLoc
+			State.lastEnemyHGThreatCnt = bestCnt
+			State.lastEnemyHGThreatNW = bestAttackerNW
+		elseif (bestLane == nil or bestCnt < 3)
+			and State.lastEnemyHGThreatAt ~= nil
+			and (nowGrp - State.lastEnemyHGThreatAt) <= 26.0
+			and State.lastEnemyHGThreatLane ~= nil
+			and State.lastEnemyHGThreatLoc ~= nil
+		then
+			-- Fog-reset memory for enemy T3 HG sieges: if >=3 enemies were just outside our T3 <=26s ago and
+			-- momentarily stepped into river fog between creep waves, keep HG threat active until >=3 enemies
+			-- actually show far away (>5200u) or die!
+			local aliveEnMem, farShownMem = 0, 0
+			for _, en in pairs(State.enemies) do
+				if en.alive then
+					aliveEnMem = aliveEnMem + 1
+					if en.lastLoc ~= nil and (en.lastSeenAgo or 999) <= 8.0
+					and J.GetDistance(en.lastLoc, State.lastEnemyHGThreatLoc) > 5200 then
+						farShownMem = farShownMem + 1
+					end
+				end
+			end
+			if aliveEnMem >= 3 and farShownMem < 3 then
+				bestLane = State.lastEnemyHGThreatLane
+				bestCnt = math.min(aliveEnMem, math.max(3, State.lastEnemyHGThreatCnt or 3))
+				bestTier = 3
+				bestLoc = State.lastEnemyHGThreatLoc
+				bestAttackerNW = State.lastEnemyHGThreatNW or 0
 			end
 		end
 

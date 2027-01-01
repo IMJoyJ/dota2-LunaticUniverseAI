@@ -31,7 +31,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_double_branches",
     "item_faerie_fire",
 
-    "item_double_null_talisman",
+    "item_null_talisman",
     "item_power_treads",
     "item_magic_wand",
     "item_meteor_hammer",--
@@ -98,8 +98,11 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_dragon_lance",
+    "item_witch_blade",
     "item_null_talisman",
+
+    "item_dragon_lance",
+    "item_magic_wand",
 
     "item_black_king_bar",
     "item_null_talisman",
@@ -203,9 +206,8 @@ function X.SkillsComplement()
 			then
 				ArcaneOrb:ToggleAutoCast()
 			end
-		elseif bot:GetLevel() >= 7
-		and nMP > 0.25
-		and nCurMana >= nManaReserve + 100
+		elseif ((bot:GetLevel() >= 7 and nMP > 0.25) or (bot:GetLevel() >= 5 and ArcaneOrb:GetLevel() >= 2 and nMP > 0.36))
+		and nCurMana >= nManaReserve + 90
 		then
 			ArcaneOrb:ToggleAutoCast()
 		end
@@ -285,22 +287,38 @@ function X.ConsiderArcaneOrb()
     and J.GetMP(bot) > 0.45
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nAttackRange + 150, true)
+		local nRawAtk = bot:GetAttackDamage() or 50
 
 		for _, creep in pairs(nEnemyLaneCreeps)
 		do
 			if J.IsValid(creep)
-            and (J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep))
 			and J.CanKillTarget(creep, nDamage, DAMAGE_TYPE_PURE)
 			then
+				local isPriorityCreep = J.IsKeyWordUnit('ranged', creep) or J.IsKeyWordUnit('siege', creep)
 				local nCreepInRangeHero = J.GetEnemiesNearLoc(creep:GetLocation(), 600)
-
-				if nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
+				if isPriorityCreep and nCreepInRangeHero ~= nil and #nCreepInRangeHero >= 1
+				then
+					return BOT_ACTION_DESIRE_HIGH, creep
+				end
+				-- Secure melee CS too when base right-click alone cannot finish it (e.g. under attack-damage reduction aura!)
+				if J.GetMP(bot) > 0.52 and creep:GetHealth() > nRawAtk * 0.92
 				then
 					return BOT_ACTION_DESIRE_HIGH, creep
 				end
 			end
 		end
 	end
+
+    if (J.IsFarming(bot) or J.IsPushing(bot))
+    and J.GetMP(bot) > 0.40
+    and J.IsValid(botTarget)
+    and botTarget:IsCreep()
+    and not botTarget:IsMagicImmune()
+    and botTarget:GetHealth() >= 180
+    and J.IsInRange(bot, botTarget, nAttackRange + 80)
+    then
+        return BOT_ACTION_DESIRE_HIGH, botTarget
+    end
 
     if J.IsDoingRoshan(bot)
     then

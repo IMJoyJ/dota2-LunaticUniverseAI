@@ -178,9 +178,14 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 		cost = state.itemCost
 	end
 
-	--从第12分钟起存钱买魔晶
+	--从第12分钟起存钱买魔晶 (已拥有魔晶 / 上架后无库存 / 正在合成大件最后1件配件时绝不锁死+1400g!)
+	if bot:HasModifier('modifier_item_aghanims_shard') then
+		bot.hasBuyShard = true
+	end
 	if not bot.hasBuyShard
 		and DotaTime() > 12 * 60
+		and #bot.currBuyingBasicItemList > 1
+		and (DotaTime() < 15 * 60 or GetItemStockCount("item_aghanims_shard") > 0)
 	then
 		local shardCDTime = 15 * 60 - DotaTime()
 		if shardCDTime < 0
@@ -194,7 +199,11 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 	--开始购买魔晶
 	if bot.currBuyingBasicItem == "item_aghanims_shard"
 	then
-		bot.hasBuyShard = false
+		if not bot:HasModifier('modifier_item_aghanims_shard') then
+			bot.hasBuyShard = false
+		else
+			bot.hasBuyShard = true
+		end
 		solver.ClearCurrBuyingBasicItemList(bot, state)
 		return
 	end
@@ -333,8 +342,13 @@ function M.TurboModeGeneralPurchase(bot, state, solver, sellManager)
 	end
 
 
+	if bot:HasModifier('modifier_item_aghanims_shard') then
+		bot.hasBuyShard = true
+	end
 	if not bot.hasBuyShard
 		and DotaTime() > 8 * 60
+		and #bot.currBuyingBasicItemList > 1
+		and (DotaTime() < 10 * 60 or GetItemStockCount("item_aghanims_shard") > 0)
 	then
 		local shardCDTime = 10 * 60 - DotaTime()
 		if shardCDTime < 0
@@ -347,7 +361,11 @@ function M.TurboModeGeneralPurchase(bot, state, solver, sellManager)
 
 	if bot.currBuyingBasicItem == "item_aghanims_shard"
 	then
-		bot.hasBuyShard = false
+		if not bot:HasModifier('modifier_item_aghanims_shard') then
+			bot.hasBuyShard = false
+		else
+			bot.hasBuyShard = true
+		end
 		solver.ClearCurrBuyingBasicItemList(bot, state)
 		return
 	end

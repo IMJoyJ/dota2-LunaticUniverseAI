@@ -237,13 +237,26 @@ function M.Think(bot, state, deps)
 		end
 	end
 
+	local function isHeavyStackSkipped(c)
+		if c == nil or c.cattr == nil or c.cattr.location == nil or bot._skipHeavyStackUntil == nil then return false end
+		local key = string.format("%d_%d", math.floor(c.cattr.location.x / 200), math.floor(c.cattr.location.y / 200))
+		return DotaTime() < (bot._skipHeavyStackUntil[key] or -100)
+	end
+
 	local function pickNextFarmCamp(avail)
-		if Strategy.IsBehindMidGame and Strategy.IsBehindMidGame() and J.GetPosition(bot) <= 2 then
-			return Strategy.PickBestSafeNeutralCamp(bot, avail)
+		local filtered = avail
+		if avail ~= nil and bot._skipHeavyStackUntil ~= nil then
+			filtered = {}
+			for _, c in ipairs(avail) do
+				if not isHeavyStackSkipped(c) then filtered[#filtered + 1] = c end
+			end
 		end
-		local picked = Strategy.PickControlZoneNeutralCamp(bot, avail)
+		if Strategy.IsBehindMidGame and Strategy.IsBehindMidGame() and J.GetPosition(bot) <= 2 then
+			return Strategy.PickBestSafeNeutralCamp(bot, filtered)
+		end
+		local picked = Strategy.PickControlZoneNeutralCamp(bot, filtered)
 		if picked ~= nil then return picked end
-		local fb = J.Site.GetClosestNeutralSpwan(bot, avail)
+		local fb = J.Site.GetClosestNeutralSpwan(bot, filtered)
 		if fb ~= nil and fb.cattr ~= nil and fb.cattr.location ~= nil
 		and (Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt(bot, fb.cattr.location)) then
 			return fb
@@ -296,6 +309,22 @@ function M.Think(bot, state, deps)
 			and not J.IsRoshan(nc) and not J.IsTormentor(nc)
 			and (bot:GetLevel() >= 10 or not nc:IsAncientCreep()) then
 				nNeutrals[#nNeutrals + 1] = nc
+			end
+		end
+
+		-- Heavy-stack survival guard: low-level (<Lv9) squishy heroes without AoE/lifesteal sustain must skip
+		-- heavily stacked camps (>=5 creeps) for 90s instead of taking 70% damage and looping back to Fountain 3x!
+		if bot:GetLevel() < 9 and #nNeutrals >= 5 and cDist <= 750 then
+			local hasClearOrSustain = (bot:GetHealthRegen() or 0) >= 14
+				or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir')
+				or J.HasItem(bot, 'item_radiance') or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
+				or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard')
+			if not hasClearOrSustain and (bot:GetHealth() < 1250 or (J.GetHP(bot) < 0.72 and #nNeutrals >= 6)) then
+				bot._skipHeavyStackUntil = bot._skipHeavyStackUntil or {}
+				local skey = string.format("%d_%d", math.floor(targetFarmLoc.x / 200), math.floor(targetFarmLoc.y / 200))
+				bot._skipHeavyStackUntil[skey] = DotaTime() + 90.0
+				state.preferedCamp = pickNextFarmCamp(state.availableCamp)
+				return
 			end
 		end
 
