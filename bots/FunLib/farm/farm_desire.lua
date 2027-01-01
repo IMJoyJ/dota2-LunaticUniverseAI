@@ -164,14 +164,15 @@ function M.GetDesireHelper(bot, state, deps)
 		if isLosingMidFarm then
 			local midLaneCreeps = bot:GetNearbyLaneCreeps(1100, true) or {}
 			local midT1 = GetTower(GetTeam(), TOWER_MID_1)
-			local safeWaveUnderT1 = false
-			if #midLaneCreeps > 0 and midT1 ~= nil and midT1:IsAlive() then
-				if GetUnitToUnitDistance(midLaneCreeps[1], midT1) <= 1350 then
-					safeWaveUnderT1 = true
-				end
+			local midT1Loc = (midT1 ~= nil and midT1:IsAlive()) and midT1:GetLocation() or nil
+			local enMidFront = GetLaneFrontLocation(GetOpposingTeam(), LANE_MID, 0)
+			local waveApproachingMidT1 = (midT1Loc ~= nil and enMidFront ~= nil and J.GetDistance(enMidFront, midT1Loc) <= 1750)
+			local safeWaveUnderT1 = waveApproachingMidT1
+			if not safeWaveUnderT1 and #midLaneCreeps > 0 and midT1Loc ~= nil then
+				if GetUnitToLocationDistance(midLaneCreeps[1], midT1Loc) <= 1350 then safeWaveUnderT1 = true end
 			end
-			local zonedOrCleared = (#midLaneCreeps == 0)
-				or (not safeWaveUnderT1 and #J.GetEnemiesNearLoc(bot:GetLocation(), 1100) >= 1 and J.GetHP(bot) < 0.72)
+			local zonedOrCleared = (not safeWaveUnderT1) and ((#midLaneCreeps == 0)
+				or (#J.GetEnemiesNearLoc(bot:GetLocation(), 1100) >= 1 and J.GetHP(bot) < 0.72))
 			if zonedOrCleared then
 				local availMid = J.Role['availableCampTable']
 				if availMid == nil or #availMid == 0 then
@@ -185,7 +186,8 @@ function M.GetDesireHelper(bot, state, deps)
 					if camp ~= nil and camp.cattr ~= nil and camp.cattr.location ~= nil and camp.cattr.type ~= "ancient" then
 						local cLoc = camp.cattr.location
 						local dBot = GetUnitToLocationDistance(bot, cLoc)
-						if dBot < bestMidDist and J.GetDistance(cLoc, ourAncM) < J.GetDistance(cLoc, enAncM)
+						local nearMidAnchor = (midT1Loc == nil) or (J.GetDistance(cLoc, midT1Loc) <= 2600)
+						if dBot < bestMidDist and nearMidAnchor and J.GetDistance(cLoc, ourAncM) < J.GetDistance(cLoc, enAncM)
 						and #J.GetEnemiesNearLoc(cLoc, 1300) == 0 and not J.Site.IsCampDangerous(bot, camp) then
 							bestMidDist = dBot
 							bestMidCamp = camp
@@ -237,12 +239,6 @@ function M.GetDesireHelper(bot, state, deps)
 
 	if DotaTime() < 50 or (botActiveMode == BOT_MODE_RUNE and botActiveModeDesire >= 0.50) then
 		return 0.0
-	end
-
-	if safety.IsUnitAroundLocation(GetAncient(GetTeam()):GetLocation(), 3000)
-	-- and aliveAllyCount >= aliveEnemyCount
-	then
-		return BOT_MODE_DESIRE_NONE
 	end
 
 	-- Minute-boundary guaranteed camp refresh (never rely on a 1-second :01 window that gets
@@ -297,12 +293,14 @@ function M.GetDesireHelper(bot, state, deps)
 	if #nAllyHeroes_attacking > 0 then
 		local atkCenter = J.GetCenterOfUnits(nAllyHeroes_attacking)
 		local nInRangeEnemy = J.GetEnemiesNearLoc(atkCenter, 1200)
-		if (#nAllyHeroes_attacking + 1 >= #nInRangeEnemy or #nAllyHeroes_attacking >= 2) and J.GetHP(bot) >= 0.42 then
+		-- Require >=1 actual visible enemy near the attacking/roaming allies so supports in BOT_MODE_ROAM
+		-- (stacking camps, eating Tangos, or staging ganks with 0 enemies) NEVER drop farming cores to LANE(0.01)!
+		if #nInRangeEnemy > 0 and (#nAllyHeroes_attacking + 1 >= #nInRangeEnemy or #nAllyHeroes_attacking >= 2) and J.GetHP(bot) >= 0.42 then
 			local afFarm = Strategy.EvaluateAreaFight(atkCenter, 1600, bot)
 			local effAlliesJoin = math.max(afFarm.allyCount, #nAllyHeroes_attacking + 1)
 			local staggerTrap = (afFarm.enemyCount >= effAlliesJoin + 2)
 			local minJoinRatio = (effAlliesJoin >= 4) and 0.50 or ((effAlliesJoin >= 3) and 0.62 or 0.72)
-			if not staggerTrap and afFarm.ratio >= minJoinRatio then
+			if afFarm.enemyCount > 0 and not staggerTrap and afFarm.ratio >= minJoinRatio then
 				return BOT_MODE_DESIRE_NONE
 			end
 		end
@@ -412,12 +410,14 @@ function M.GetDesireHelper(bot, state, deps)
 	local ourAncFarm = GetAncient(state.team)
 	local enemiesAtAncFarm = (ourAncFarm ~= nil) and J.Utils.CountEnemyHeroesNear(ourAncFarm:GetLocation(), 1650) or 0
 	local hg3ManSkip = Strategy.IsHighGround3ManActive() and not Strategy.IsAssignedDefender(bot) and enemiesAtAncFarm == 0
+	local botFarFromAnc = (ourAncFarm ~= nil) and (GetUnitToLocationDistance(bot, ourAncFarm:GetLocation()) > 2800)
+	local minHgBlock = botFarFromAnc and 2 or 1
 	if Strategy.IsAssignedDefender(bot)
 	or Strategy.IsInGankSquad(bot)
 	or enemiesAtAncFarm >= 1
 	or (not hg3ManSkip and (
-		J.Utils.CountEnemyHeroesOnHighGround(state.team) >= 1
-		or (ourAncFarm ~= nil and J.Utils.CountEnemyHeroesNear(ourAncFarm:GetLocation(), 2600) >= 1)
+		J.Utils.CountEnemyHeroesOnHighGround(state.team) >= minHgBlock
+		or (ourAncFarm ~= nil and J.Utils.CountEnemyHeroesNear(ourAncFarm:GetLocation(), 2600) >= minHgBlock)
 	))
 	then
 		return BOT_MODE_DESIRE_NONE

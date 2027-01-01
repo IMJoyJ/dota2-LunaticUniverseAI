@@ -45,12 +45,12 @@ local nUtility = sUtility[RandomInt(1, #sUtility)]
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
     "item_double_branches",
-    "item_orb_of_frost",
+    "item_quelling_blade",
     "item_circlet",
 
     "item_wraith_band",
+    "item_boots",
     "item_magic_wand",
-    "item_orb_of_corrosion",
     "item_phase_boots",
     "item_echo_sabre",
     "item_manta",--
@@ -69,20 +69,18 @@ sRoleItemsBuyList['pos_1'] = {
 sRoleItemsBuyList['pos_2'] = {
     "item_tango",
     "item_double_branches",
-    "item_orb_of_frost",
-    "item_circlet",
+    "item_quelling_blade",
 
     "item_bottle",
+    "item_boots",
     "item_magic_wand",
-    "item_wraith_band",
-    "item_orb_of_corrosion",
     "item_phase_boots",
     "item_echo_sabre",
     "item_manta",--
-    "item_ultimate_scepter",
-    "item_blink",
     "item_harpoon",--
     "item_black_king_bar",--
+    "item_ultimate_scepter",
+    "item_blink",
     "item_ultimate_scepter_2",
     "item_assault",--
     "item_travel_boots",
@@ -678,7 +676,12 @@ function X.ConsiderAphoticShield()
     end
 
     if J.IsRetreating(bot)
+    and not bot:HasModifier('modifier_abaddon_aphotic_shield')
+    and not bot:HasModifier('modifier_abaddon_borrowed_time')
     then
+        if bot:WasRecentlyDamagedByAnyHero(2.5) and J.GetHP(bot) < 0.72 then
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
         local nInRangeEnemy = J.GetNearbyHeroes(bot,800, true, BOT_MODE_NONE)
 
@@ -712,12 +715,14 @@ function X.ConsiderAphoticShield()
     and not bot:HasModifier('modifier_abaddon_aphotic_shield')
     and not bot:HasModifier('modifier_abaddon_borrowed_time')
     then
+        if bot:WasRecentlyDamagedByAnyHero(2.0) and (J.GetHP(bot) < 0.58 or J.GetMP(bot) > 0.35) then
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
         local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
         if not bSupYieldLane and bCore and J.GetMP(bot) > 0.35
         then
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(500, true)
             if (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3 and J.IsAttacking(bot))
-            or bot:WasRecentlyDamagedByAnyHero(1.5)
             then
                 return BOT_ACTION_DESIRE_MODERATE, bot
             end

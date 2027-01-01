@@ -156,12 +156,12 @@ function M.Init(S, State, common)
 					or ((J.GetHP(u) >= 0.45) and (u.GetMaxMana == nil or (u:GetMaxMana() or 0) <= 0 or J.GetMP(u) >= 0.30))
 				if holderReadyForPit and (J.HasItem(u, 'item_mekansm') or J.HasItem(u, 'item_guardian_greaves')) then hasMekBurst = true end
 				-- Continuous team-wide sustain vs one-shot burst heals (Mekansm/Greaves = +275 flat HP/fighter, NOT +70% sustain!)
-				-- NEVER credit ranged solo Mask of Madness OR one-shot Mekansm (held by an outside-pit support!) as continuous tank sustain!
+				-- NEVER credit core right-clickers without lifesteal/Vladmir, ranged solo MoM, or one-shot Mek as continuous team sustain!
 				if J.HasItem(u, 'item_vladmir') or J.HasItem(u, 'item_crimson_guard')
-				or uName == 'npc_dota_hero_juggernaut' or uName == 'npc_dota_hero_abaddon'
-				or uName == 'npc_dota_hero_omniknight' or uName == 'npc_dota_hero_chen' or uName == 'npc_dota_hero_wisp' then
+				or (holderReadyForPit and (uName == 'npc_dota_hero_juggernaut' or uName == 'npc_dota_hero_chen' or uName == 'npc_dota_hero_wisp')) then
 					hasTeamSustain = true
-				elseif uName == 'npc_dota_hero_dazzle' or uName == 'npc_dota_hero_witch_doctor' or uName == 'npc_dota_hero_warlock' then
+				elseif uName == 'npc_dota_hero_dazzle' or uName == 'npc_dota_hero_witch_doctor' or uName == 'npc_dota_hero_warlock'
+				or (holderReadyForPit and (J.GetPosition(u) or 5) >= 4 and (uName == 'npc_dota_hero_abaddon' or uName == 'npc_dota_hero_omniknight')) then
 					hasSoftHealer = true
 				elseif (uRangeS <= 230 and (J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_satanic')))
 				or uName == 'npc_dota_hero_ursa' or uName == 'npc_dota_hero_huskar' or uName == 'npc_dota_hero_life_stealer'

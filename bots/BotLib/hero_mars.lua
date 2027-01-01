@@ -312,6 +312,22 @@ function X.ConsiderSpearOfMars()
 		end
 	end
 
+	if J.IsLaning(bot) and J.GetMP(bot) > 0.48 and #nAllyHeroes >= #nEnemyHeroes then
+		for _, enemyHero in pairs(nEnemyHeroes) do
+			if J.IsValidHero(enemyHero)
+			and J.IsInRange(bot, enemyHero, nCastRange - 80)
+			and J.CanCastOnNonMagicImmune(enemyHero)
+			and not J.IsDisabled(enemyHero)
+			and not J.IsSuspiciousIllusion(enemyHero)
+			then
+				local pinLoc = X.GetSpearToLocation(nCastRange, nRadius, nCastPoint, nSpeed, enemyHero)
+				if pinLoc ~= nil then
+					return BOT_ACTION_DESIRE_HIGH, pinLoc
+				end
+			end
+		end
+	end
+
 	if J.IsLaning(bot) and bot:GetLevel() < 6
 	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
@@ -484,6 +500,20 @@ function X.ConsiderGodsRebuke()
 		and (#nEnemyCreeps >= 3 or (#nEnemyCreeps >= 2 and nEnemyCreeps[1]:IsAncientCreep()))
 		then
 			return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyCreeps)
+		end
+	end
+
+	if J.IsLaning(bot) and J.GetMP(bot) > 0.38 then
+		for _, enemyHero in pairs(nEnemyHeroes) do
+			if J.IsValidHero(enemyHero)
+			and J.CanBeAttacked(enemyHero)
+			and J.IsInRange(bot, enemyHero, nRadius - 35)
+			and not J.IsSuspiciousIllusion(enemyHero)
+			and not enemyHero:HasModifier('modifier_abaddon_borrowed_time')
+			and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
+			then
+				return BOT_ACTION_DESIRE_HIGH, enemyHero:GetLocation()
+			end
 		end
 	end
 
