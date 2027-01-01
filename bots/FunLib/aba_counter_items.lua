@@ -704,7 +704,8 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 					or botName == "npc_dota_hero_meepo"
 					or botName == "npc_dota_hero_medusa"
 					or botName == "npc_dota_hero_spectre"
-					or botName == "npc_dota_hero_lone_druid")
+					or botName == "npc_dota_hero_lone_druid"
+					or (botName == "npc_dota_hero_elder_titan" and ListContains(list, "item_ultimate_scepter") ~= nil))
 				if not skipBkb then
 					InsertMajorItemIfAbsent(bot, list, "item_black_king_bar", 3)
 				end

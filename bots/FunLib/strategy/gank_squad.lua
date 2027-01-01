@@ -312,11 +312,12 @@ function M.Init(S, State, common)
 					local pos1OnCd = (nowB < (State.lastPos1GankEndedAt or -100) + 75.0)
 					local pos2OnCd = (planKind == "invade_jungle" and nowB < (State.lastPos2GankEndedAt or -100) + 80.0)
 						or (planKind == "hunt_hero" and dist > 2800 and nowB < (State.lastPos2GankEndedAt or -100) + 45.0)
+						or (planKind == "counter_gank" and dist > 2200 and nowB < (State.lastPos2GankEndedAt or -100) + 35.0)
 					local severeDeficitP1 = ((State.totalEnemyNW or 0) - (State.totalAllyNW or 0)) >= 5500
 					local pos1CoreReady = ((ally.nw or 0) >= 9800) or (nowB >= (turboB and 15 * 60 or 28 * 60) and (ally.nw or 0) >= 8200) or (severeDeficitP1 and nowB >= (turboB and 11 * 60 or 22 * 60) and (ally.nw or 0) >= 6200)
 					local laneCrossMapBlock = inLaneWin and planKind == "hunt_hero" and effPos <= 2 and dist > 2600
-					local allowPos1 = (not laneCrossMapBlock) and ((effPos > 2) or (effPos == 2 and not pos2OnCd)
-						or (effPos == 1 and ((planKind == "counter_gank" and dist <= 3200)
+					local allowPos1 = (not laneCrossMapBlock) and ((effPos > 2) or (effPos == 2 and not pos2OnCd and (planKind ~= "counter_gank" or dist <= 3400))
+						or (effPos == 1 and ((planKind == "counter_gank" and not pos1OnCd and dist <= 2400)
 							or (not pos1OnCd and planKind == "hunt_hero" and dist <= 2600 and ((ally.nw or 0) >= 8800 or pos1CoreReady))
 							or (not pos1OnCd and behindMid and planKind == "invade_jungle" and pos1CoreReady and dist <= (severeDeficitP1 and 9500 or 5400)))))
 					local maxDist = (planKind == "hunt_hero" or planKind == "counter_gank") and (ally.canTP and 5400 or 4600)
@@ -474,20 +475,16 @@ function M.Init(S, State, common)
 		for pid, enemy in pairs(State.enemies) do
 			if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 10.0 then
 				local eLoc = enemy.lastLoc
-				local onOurHalf = J.GetDistance(eLoc, ourAncLoc) < J.GetDistance(eLoc, enAncLoc) + 650
+				local czInfo = S.GetLocationControlInfo(eLoc)
+				local onOurHalf = (not czInfo.isEnemySide) and (J.GetDistance(eLoc, ourAncLoc) <= J.GetDistance(eLoc, enAncLoc) + 150)
 				if onOurHalf then
-					local nearOurCore = false
-					local coreDist = 99999
+					local nearOurCore, coreDist = false, 99999
 					for _, ally in pairs(State.allies) do
 						if ally.alive and ally.pos <= 2 and ally.loc ~= nil then
 							local d = J.GetDistance(ally.loc, eLoc)
-							if d <= 2500 then
-								nearOurCore = true
-								if d < coreDist then coreDist = d end
-							end
+							if d <= 2500 then nearOurCore = true; if d < coreDist then coreDist = d end end
 						end
 					end
-					local czInfo = S.GetLocationControlInfo(eLoc)
 					local inOurJungle = (not czInfo.isEnemySide) and J.GetDistance(eLoc, ourAncLoc) <= 7200
 					if nearOurCore or inOurJungle then
 						local nearUndef = false
@@ -599,7 +596,7 @@ function M.Init(S, State, common)
 						or deepBehindAbort
 						or CountOtherEnemiesNear(plan.targetPid, target.lastLoc, 2200) >= 2
 						or (S.EvaluateAreaFight(target.lastLoc, 2200).enemyCount >= 3 and #plan.squadList < 4)
-						or (plan.kind == "counter_gank" and not canDiveFort and J.GetDistance(target.lastLoc, enemyAncient:GetLocation()) + 800 < J.GetDistance(target.lastLoc, ourAncient:GetLocation()))
+						or (plan.kind == "counter_gank" and not canDiveFort and (S.GetLocationControlInfo(target.lastLoc).isEnemySide == true or J.GetDistance(target.lastLoc, enemyAncient:GetLocation()) + 200 < J.GetDistance(target.lastLoc, ourAncient:GetLocation())))
 					then
 						plan = nil
 					else
@@ -639,7 +636,7 @@ function M.Init(S, State, common)
 				for _, spid in ipairs(State.gankPlan.squadList or {}) do
 					local spA = State.allies[spid]
 					if spA ~= nil and spA.pos == 1 then State.lastPos1GankEndedAt = now
-					elseif spA ~= nil and spA.pos == 2 and (State.gankPlan.kind == "invade_jungle" or State.gankPlan.kind == "hunt_hero") then State.lastPos2GankEndedAt = now end
+					elseif spA ~= nil and spA.pos == 2 and (State.gankPlan.kind == "invade_jungle" or State.gankPlan.kind == "hunt_hero" or State.gankPlan.kind == "counter_gank") then State.lastPos2GankEndedAt = now end
 				end
 			end
 		end
@@ -985,9 +982,11 @@ function M.Init(S, State, common)
 	end
 
 	function S.IsInGankSquad(bot)
-		if bot == nil or State.gankPlan == nil then return false end
-		if DotaTime() > State.gankPlan.expiresAt then return false end
-		return State.gankPlan.squad[bot:GetPlayerID()] == true
+		if bot == nil or (bot.IsNull and bot:IsNull()) or (bot.IsAlive and not bot:IsAlive()) or J.GetHP(bot) < 0.42 then return false end
+		local plan = State.gankPlan
+		if plan == nil or DotaTime() > (plan.expiresAt or -1) then return false end
+		if plan.squadList ~= nil then plan = RefreshGankPlan(bot) end
+		return plan ~= nil and DotaTime() <= (plan.expiresAt or -1) and plan.squad ~= nil and plan.squad[bot:GetPlayerID()] == true
 	end
 end
 

@@ -152,6 +152,10 @@ function M.Init(S, State, common)
 				end
 			end
 
+			local lastRespawnedAt = (prev and prev.lastRespawnedAt) or -999
+			if prev ~= nil and prev.alive == false and alive == true then
+				lastRespawnedAt = now
+			end
 			local lastLoc = nil
 			local lastSeenAgo = 999
 			if vis ~= nil then
@@ -161,9 +165,12 @@ function M.Init(S, State, common)
 				local info = GetHeroLastSeenInfo(pid)
 				if info ~= nil and info[1] ~= nil then
 					local locCandidate = info[1].location
-					if locCandidate ~= nil and (locCandidate.x ~= 0 or locCandidate.y ~= 0) then
+					local agoCandidate = info[1].time_since_seen or 999
+					-- Discard stale pre-death corpse sightings reported right after an enemy respawns in Fog!
+					local stalePreDeath = alive and lastRespawnedAt > 0 and ((now - agoCandidate) < lastRespawnedAt - 0.5)
+					if not stalePreDeath and locCandidate ~= nil and (locCandidate.x ~= 0 or locCandidate.y ~= 0) then
 						lastLoc = locCandidate
-						lastSeenAgo = info[1].time_since_seen or 999
+						lastSeenAgo = agoCandidate
 					end
 				end
 			end
@@ -198,6 +205,7 @@ function M.Init(S, State, common)
 				hasBKB = hasBKB,
 				aegisUntil = aegisUntil,
 				lastNWTime = lastNWTime,
+				lastRespawnedAt = lastRespawnedAt,
 				lastLoc = lastLoc,
 				lastSeenAgo = lastSeenAgo,
 				level = level,

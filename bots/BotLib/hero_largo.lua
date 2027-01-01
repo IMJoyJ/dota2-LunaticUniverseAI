@@ -386,18 +386,31 @@ function X.ConsiderCatchLick()
         end
     end
 
-	if J.IsGoingOnSomeone(bot) then
+	if J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1200) then
 		if J.IsValidHero(botTarget)
 		and J.CanBeAttacked(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
         and J.CanCastOnTargetAdvanced(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
-        and not J.IsInRange(bot, botTarget, nPullDistance)
-        and J.IsChasingTarget(bot, botTarget)
-        and not J.IsDisabled(botTarget)
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
+        and ((not J.IsInRange(bot, botTarget, nPullDistance) and J.IsChasingTarget(bot, botTarget) and not J.IsDisabled(botTarget))
+            or (fManaAfter > fManaThreshold1 and not J.IsSuspiciousIllusion(botTarget)))
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
+		end
+		if J.IsInTeamFight(bot, 1200) and fManaAfter > fManaThreshold1 then
+			for _, enemyHero in pairs(nEnemyHeroes) do
+				if J.IsValidHero(enemyHero)
+				and J.CanBeAttacked(enemyHero)
+				and J.CanCastOnNonMagicImmune(enemyHero)
+				and J.CanCastOnTargetAdvanced(enemyHero)
+				and J.IsInRange(bot, enemyHero, nCastRange)
+				and not J.IsSuspiciousIllusion(enemyHero)
+				and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
+				then
+					return BOT_ACTION_DESIRE_HIGH, enemyHero
+				end
+			end
 		end
 	end
 
@@ -502,17 +515,25 @@ function X.ConsiderFrogstomp()
         end
     end
 
+    if J.IsInTeamFight(bot, 1200) then
+        local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0.3, 0)
+        if nLocationAoE.count >= 2 then
+            return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+        end
+    end
+
     if J.IsGoingOnSomeone(bot) then
 		if J.IsValidHero(botTarget)
 		and J.CanBeAttacked(botTarget)
 		and J.IsInRange(bot, botTarget, nCastRange)
 		and J.CanCastOnNonMagicImmune(botTarget)
+        and not J.IsSuspiciousIllusion(botTarget)
         and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-            if J.IsDisabled(botTarget)
-            or botTarget:GetCurrentMovementSpeed() <= 250
-            then
+            if J.IsDisabled(botTarget) or botTarget:GetCurrentMovementSpeed() <= 275 then
                 return BOT_ACTION_DESIRE_HIGH, botTarget:GetLocation()
+            else
+                return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(0.45)
             end
 		end
 	end

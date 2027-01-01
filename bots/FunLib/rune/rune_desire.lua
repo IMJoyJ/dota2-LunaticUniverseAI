@@ -1,6 +1,7 @@
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
 local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
 local Lotus = require(GetScriptDirectory()..'/FunLib/aba_lotus')
+local StackPull = require(GetScriptDirectory()..'/FunLib/aba_stack_pull')
 local RuneRules = require(GetScriptDirectory()..'/FunLib/rune/rune_rules')
 local RuneSelection = require(GetScriptDirectory()..'/FunLib/rune/rune_selection')
 local RuneWisdom = require(GetScriptDirectory()..'/FunLib/rune/rune_wisdom')
@@ -321,6 +322,14 @@ function M.GetDesire(bot, state, deps)
 						and (rune.status == RUNE_STATUS_AVAILABLE or rules.IsNearRuneRespawnWindow(rune.location))
 					local soleLimit = ownBountyQuick and 2800 or 1400
 					if soleLaner and rune.distance > soleLimit then
+						return ReturnLotusOrNone()
+					end
+					-- Safelane Pos 5 yields pre-spawn (:36..:59) own-jungle Bounty Rune to complete the :53.5 Small Camp
+					-- double-stack FIRST, then immediately grabs the freshly spawned 4:00/8:00 Bounty right at :01.5!
+					local safelaneR = (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
+					if botPos >= 4 and botAssignedLane == safelaneR and rules.IsOwnTeamJungleBounty(rune.location)
+					and (DotaTime() % 60 >= 36.0 or DotaTime() % 60 <= 1.8)
+					and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
 						return ReturnLotusOrNone()
 					end
 					-- Don't abandon a pressured/low-HP core 1v2 in lane to walk 4000u for a jungle bounty

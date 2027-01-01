@@ -841,7 +841,10 @@ function M.GetDesireHelper(bot, state, deps)
 				if state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil
 				and (isLocContestedByHigherPriorityAlly(state.preferedCamp.cattr.location, 2, 1150, 950)
 					or J.Site.IsCampDangerous(bot, state.preferedCamp)) then state.preferedCamp = nil end
-				if state.preferedCamp == nil then state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 1150, 950, 4400) end
+				if state.preferedCamp == nil then
+					state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 1150, 950, 8200)
+						or Strategy.PickBestSafeNeutralCamp(bot, state.availableCamp)
+				end
 			elseif behindMid and myPos <= 2 then
 				if state.preferedCamp ~= nil and state.preferedCamp.cattr ~= nil then
 					local pLocB = state.preferedCamp.cattr.location
@@ -931,7 +934,8 @@ function M.GetDesireHelper(bot, state, deps)
 				state.preferedCamp = nil
 			end
 			if state.preferedCamp == nil then
-				state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 1150, 950, 4000)
+				state.preferedCamp = pickUncontestedVacantCamp(state.availableCamp, 2, 1150, 950, 8200)
+					or Strategy.PickBestSafeNeutralCamp(bot, state.availableCamp)
 			end
 		elseif behindMid and myPos <= 2 then
 			if state.preferedCamp == nil then

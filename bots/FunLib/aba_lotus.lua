@@ -272,13 +272,18 @@ local function EvaluatePoolCandidate(bot)
 	local inPrestage = (nextSpawnAt - now) <= PRESTAGE_LEAD
 	local justSpawned = (curCycle >= 1) and ((now - curCycle * interval) <= 18.0)
 
-	-- Yield non-urgent leftover lotus checks to an active/imminent pull or stack so supports never
-	-- abandon a timed pull mid-flight to hike 2,500u to check an old pool!
-	if not inPrestage and not justSpawned and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
+	-- Safelane Pos 5 ALWAYS yields Lotus Pool (including prestage!) to Small Camp stack/pull (worth 10x a Lotus!);
+	-- other roles yield non-urgent leftover lotus checks to active stack/pull.
+	local safelaneTeamL = (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
+	local isSafelaneSupL = (myPos >= 4) and J.IsInLaningPhase() and (bot:GetAssignedLane() == safelaneTeamL)
+	if (isSafelaneSupL or (not inPrestage and not justSpawned))
+	and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
 		return nil, 0, "yield_stack_pull", 0
 	end
 
-	local maxRange = isLate and 1100 or (myPos >= 4 and 3000 or (myPos <= 2 and not J.IsInLaningPhase() and 1000 or 2200))
+	-- During laning phase, Pos 1/2/3 cores MUST NOT abandon lane waves (>950u) to walk into the Lotus Pool!
+	local coreLaneWaveBusy = J.IsInLaningPhase() and myPos <= 3 and (#(bot:GetNearbyLaneCreeps(1300, true) or {}) >= 1 or #(bot:GetNearbyLaneCreeps(1300, false) or {}) >= 1)
+	local maxRange = isLate and 1100 or (myPos >= 4 and 3000 or (coreLaneWaveBusy and 750 or (myPos <= 2 and not J.IsInLaningPhase() and 1000 or (J.IsInLaningPhase() and 1050 or 2200))))
 	if not J.IsInLaningPhase() and (Strategy.IsTeamDownHeroes() or Strategy.IsTeamBehind()) then
 		maxRange = math.min(maxRange, 1300)
 	end

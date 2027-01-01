@@ -523,6 +523,7 @@ function M.GetTargetLocation(bot, state, deps, botLoc, fountain, distFountain, v
 		local maxHP = math.max(1, bot:GetMaxHealth() or 1)
 		local hpAfter5s = botHP + ((bot:GetHealthRegen() or 0) * 5.0 / maxHP)
 		local bInLaning = J.IsInLaningPhase()
+		local hasStashLaneRegen = (bot:FindItemSlot('item_flask') >= 0 or bot:FindItemSlot('item_tango') >= 0)
 		local hasLaneSustain = bInLaning and (
 			bot:HasModifier('modifier_tango_heal')
 			or bot:HasModifier('modifier_flask_healing')
@@ -530,10 +531,11 @@ function M.GetTargetLocation(bot, state, deps, botLoc, fountain, distFountain, v
 			or J.HasItem(bot, 'item_flask')
 			or J.HasItem(bot, 'item_tango')
 			or J.HasItem(bot, 'item_bottle')
+			or hasStashLaneRegen
 			or (bot:GetCourierValue() or 0) >= 80
-			or (botHP >= 0.17 and (bot:GetGold() or 0) >= 110 and GetItemStockCount('item_flask') >= 1)
+			or (botHP >= 0.14 and (bot:GetGold() or 0) >= 110 and GetItemStockCount('item_flask') >= 1)
 		)
-		local needsFountainRefill = (botHP < 0.18)
+		local needsFountainRefill = (botHP < (hasLaneSustain and 0.10 or 0.18))
 			or (botHP < 0.25 and not hasLaneSustain)
 			or (not bInLaning and botHP < 0.36)
 			or (bInLaning and botHP < 0.34 and not hasLaneSustain and hpAfter5s < 0.38)

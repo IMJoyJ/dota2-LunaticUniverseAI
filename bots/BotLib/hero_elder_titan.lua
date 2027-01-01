@@ -62,12 +62,12 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_phase_boots",
 	"item_echo_sabre",
 	"item_ultimate_scepter",
-	"item_black_king_bar",
 	"item_harpoon",
 	"item_greater_crit",
+	"item_assault",
+	"item_satanic",
 	"item_ultimate_scepter_2",
 	"item_abyssal_blade",
-	"item_assault",
 	"item_travel_boots",
 	"item_travel_boots_2",
 	"item_aghanims_shard",
@@ -571,8 +571,9 @@ ConsiderAstralSpirit = function()
 		end
 	end
 
-	-- Farming: trust Desire-layer authorization for all 5 roles (2+ neutral creeps or 3+ lane creeps)
-	if J.IsFarming(bot) and fMana > 0.40 then
+	-- Farming: trust Desire-layer authorization for all 5 roles (Pos 1/2 uses Spirit aggressively at >25% MP for huge right-click DPS!)
+	local farmSpiritMp = J.IsCore(bot) and 0.25 or 0.40
+	if J.IsFarming(bot) and fMana > farmSpiritMp then
 		local locationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, 0, 0)
 		if locationAoE.count >= 3 then
 			return BOT_ACTION_DESIRE_MODERATE, locationAoE.targetloc
@@ -877,12 +878,16 @@ ConsiderEchoStomp = function(evaluator)
 		end
 	end
 
-	-- 4. Fight / Engage / Push / Defend: stomp 1+ enemy around spirit or hero (especially for Earth Splitter setup)
+	-- 4. Fight / Engage / Push / Defend: stomp 1+ enemy around spirit or hero (especially for Earth Splitter setup);
+	--    Carry Pos 1/2 ET already buffed by Astral Spirit in melee range skips 1-target melee Stomp unless setting up Splitter!
 	if J.IsInTeamFight(bot, 1200) or J.IsGoingOnSomeone(bot) or J.IsPushing(bot) or J.IsDefending(bot)
 	then
 		local bSplitterReady = J.CanCastAbility(EarthSplitter)
+		local bSkipMeleeSingleStomp = (not bIsRemote) and (not bSplitterReady) and J.IsCore(bot)
+			and bot:HasModifier('modifier_elder_titan_ancestral_spirit_buff') and nStompableEnemies < 2
 
-		if J.IsValidHero(botTarget)
+		if not bSkipMeleeSingleStomp
+		and J.IsValidHero(botTarget)
 		and not J.IsSuspiciousIllusion(botTarget)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		then
@@ -894,17 +899,19 @@ ConsiderEchoStomp = function(evaluator)
 			end
 		end
 
-		for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
-			if J.IsValidHero(npcEnemy)
-			and not J.IsSuspiciousIllusion(npcEnemy)
-			and J.CanCastOnNonMagicImmune(npcEnemy)
-			and (bIsRemote or bSplitterReady or J.IsCore(npcEnemy))
-			then
-				local dist = J.Utils.GetLocationToLocationDistance(vEvalLoc, npcEnemy:GetLocation())
-				if dist <= nEffectiveRadius
-				or (dist <= nRadius and (J.IsDisabled(npcEnemy) or IsInChronoOrBlackHole(npcEnemy)))
+		if not bSkipMeleeSingleStomp then
+			for _, npcEnemy in pairs(nInEchoRangeEnemyHeroes) do
+				if J.IsValidHero(npcEnemy)
+				and not J.IsSuspiciousIllusion(npcEnemy)
+				and J.CanCastOnNonMagicImmune(npcEnemy)
+				and (bIsRemote or bSplitterReady or J.IsCore(npcEnemy))
 				then
-					return BOT_ACTION_DESIRE_HIGH
+					local dist = J.Utils.GetLocationToLocationDistance(vEvalLoc, npcEnemy:GetLocation())
+					if dist <= nEffectiveRadius
+					or (dist <= nRadius and (J.IsDisabled(npcEnemy) or IsInChronoOrBlackHole(npcEnemy)))
+					then
+						return BOT_ACTION_DESIRE_HIGH
+					end
 				end
 			end
 		end

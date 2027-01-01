@@ -8,6 +8,7 @@ local bot = GetBot()
 local J = require(GetScriptDirectory()..'/FunLib/jmz_func')
 local W = require(GetScriptDirectory() ..'/FunLib/aba_ward_utility')
 local Strategy = require(GetScriptDirectory()..'/FunLib/aba_strategy')
+local StackPull = require(GetScriptDirectory()..'/FunLib/aba_stack_pull')
 local Customize = require(GetScriptDirectory()..'/Customize/general')
 Customize.ThinkLess = Customize.Enable and Customize.ThinkLess or 1
 
@@ -61,6 +62,9 @@ function GetDesire()
 		return (hDewardTarget:GetUnitName() == 'npc_dota_observer_wards') and 0.94 or 0.88
 	end
 	if J.GetPosition(bot) <= 3 then return BOT_MODE_DESIRE_NONE end
+	if DotaTime() >= 60 and J.IsInLaningPhase() and StackPull.ShouldYieldToStackPull(bot) then
+		return BOT_MODE_DESIRE_NONE
+	end
 	local res = GetDesireHelper()
 	if res <= 0 then return BOT_MODE_DESIRE_NONE end
 	return RemapValClamped(J.GetHP(bot), 0.22, 0.72, BOT_MODE_DESIRE_NONE, res)

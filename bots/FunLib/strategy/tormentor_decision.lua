@@ -324,8 +324,9 @@ function M.Init(S, State, common)
 			local lateRoshPriority = now >= (turbo and 15 * 60 or 30 * 60) and J.IsRoshanAlive() and alliesNearTor < 3
 			local powerplaySkipTor = (not wasLocked) and now >= (turbo and 15 * 60 or 30 * 60) and aliveEnTor <= 3 and alliesNearTor < 3
 			local lateLowShardValue = (not wasLocked) and now >= (turbo and 22 * 60 or 44 * 60) and shardsMissingTor <= 1 and alliesNearTor < 3
-			local ultraLateFarCorner = (not wasLocked) and now >= (turbo and 25 * 60 or 50 * 60) and stagePitDist > 6000 and alliesNearTor < 3
-			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or powerplaySkipTor or lateLowShardValue or ultraLateFarCorner or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
+			local ultraLateFarCorner = (not wasLocked) and now >= (turbo and 20 * 60 or 40 * 60) and stagePitDist > 5500 and alliesNearTor < 3
+			local behindFarCorner = (not wasLocked) and now >= (turbo and 15 * 60 or 30 * 60) and (S.IsTeamBehind and S.IsTeamBehind()) and stagePitDist > 4500 and aliveEnTor >= 4 and alliesNearTor < 3
+			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or powerplaySkipTor or lateLowShardValue or ultraLateFarCorner or behindFarCorner or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
 				softTorUnsafe = true
 			end
 		end

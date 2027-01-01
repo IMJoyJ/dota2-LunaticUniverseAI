@@ -582,6 +582,9 @@ function M.GetDesireHelper(bot, state, deps)
         -- recall only when truly out of sustain; otherwise stay at safe 1200u XP range behind T1 and ferry regen!
         local hasBottleCharges = J.Item.GetItemCharges(bot, 'item_bottle') > 0
         local hasCourierRegen = (bot.GetCourierValue and (bot:GetCourierValue() or 0) > 0) or false
+        local hasStashRegen = (bot:FindItemSlot('item_tango') >= 0 or bot:FindItemSlot('item_flask') >= 0)
+        local nearOwnTower = bot:HasModifier('modifier_tower_aura_bonus')
+            or (#(bot:GetNearbyTowers(900, false) or {}) >= 1)
         local hasActiveOrReadyHeal = bot:HasModifier('modifier_tango_heal')
             or bot:HasModifier('modifier_flask_healing')
             or bot:HasModifier('modifier_bottle_regeneration')
@@ -589,6 +592,7 @@ function M.GetDesireHelper(bot, state, deps)
             or J.HasItem(bot, 'item_tango')
             or hasBottleCharges
             or hasCourierRegen
+            or hasStashRegen
         local hasCloseDiveEnemy = false
         for _, eh in pairs(nEnemyHeroes) do
             if J.IsValidHero(eh) and not J.IsSuspiciousIllusion(eh) and GetUnitToUnitDistance(bot, eh) <= 920 then
@@ -596,7 +600,7 @@ function M.GetDesireHelper(bot, state, deps)
                 break
             end
         end
-        local safeTowerSoak = bot:HasModifier('modifier_tower_aura_bonus')
+        local safeTowerSoak = nearOwnTower
             and not hasCloseDiveEnemy and not bot:WasRecentlyDamagedByAnyHero(2.5)
             and (rawBotHP >= 0.28 or (hasActiveOrReadyHeal and rawBotHP >= 0.22))
         local critHpCutoff = (hasActiveOrReadyHeal and not hasCloseDiveEnemy) and 0.18 or 0.24
@@ -613,7 +617,7 @@ function M.GetDesireHelper(bot, state, deps)
         -- Already safely behind our allied T1 with no close diving enemy (<=920u) & active/available REAL lane sustain ->
         -- stay in lane behind tower to Salve/Tango and soak XP instead of walking all the way to Fountain!
         -- (Enemies farming creeps 1100-1550u away in lane MUST NOT force a tower-safe healing laner to hike home!)
-        if bot:HasModifier('modifier_tower_aura_bonus')
+        if nearOwnTower
             and not hasCloseDiveEnemy
             and not bot:WasRecentlyDamagedByAnyHero(2.5)
             and rawBotHP >= 0.24

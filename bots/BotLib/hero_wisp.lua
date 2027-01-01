@@ -82,9 +82,9 @@ local coreSideBuild = {
     "item_bracer",
     "item_magic_wand",
     "item_power_treads",
-    "item_sange",
     "item_ultimate_scepter",
     "item_black_king_bar",
+    "item_sange",
     "item_heart",
     "item_sange_and_yasha",
     "item_aghanims_shard",
@@ -105,9 +105,9 @@ local coreMidBuild = {
     "item_bracer",
     "item_magic_wand",
     "item_power_treads",
-    "item_sange",
     "item_ultimate_scepter",
     "item_black_king_bar",
+    "item_sange",
     "item_heart",
     "item_sange_and_yasha",
     "item_aghanims_shard",
@@ -506,6 +506,50 @@ local function SkillsComplement()
     if spiritsDesire > 0 then
         bot:Action_UseAbility(abilitySpirits)
         return
+    end
+    local abilitySpiritsIn = bot:GetAbilityByName("wisp_spirits_in")
+    if abilitySpiritsIn ~= nil and jmz.CanCastAbility(abilitySpiritsIn) and abilitySpiritsIn.GetToggleState ~= nil then
+        local isInward = abilitySpiritsIn:GetToggleState() == true
+        local closeEn = bot:GetNearbyHeroes(460, true, BotMode.None)
+        local farEn = bot:GetNearbyHeroes(780, true, BotMode.None)
+        local ____temp_6 = closeEn ~= nil and #closeEn > 0
+        if not ____temp_6 then
+            local ____temp_5 = (farEn == nil or #farEn == 0) and (jmz.IsFarming(bot) or jmz.IsPushing(bot))
+            if ____temp_5 then
+                local ____opt_0 = bot:GetNearbyNeutralCreeps(460)
+                local ____temp_4 = (____opt_0 and #____opt_0 or 0) > 0
+                if not ____temp_4 then
+                    local ____opt_2 = bot:GetNearbyLaneCreeps(460, true)
+                    ____temp_4 = (____opt_2 and #____opt_2 or 0) > 0
+                end
+                ____temp_5 = ____temp_4
+            end
+            ____temp_6 = ____temp_5
+        end
+        local wantIn = ____temp_6
+        local ____temp_14 = not wantIn
+        if ____temp_14 then
+            local ____temp_13 = farEn ~= nil and #farEn > 0
+            if not ____temp_13 then
+                local ____temp_12 = jmz.IsFarming(bot) or jmz.IsPushing(bot)
+                if ____temp_12 then
+                    local ____opt_7 = bot:GetNearbyNeutralCreeps(760)
+                    local ____temp_11 = (____opt_7 and #____opt_7 or 0) > 0
+                    if not ____temp_11 then
+                        local ____opt_9 = bot:GetNearbyLaneCreeps(760, true)
+                        ____temp_11 = (____opt_9 and #____opt_9 or 0) > 0
+                    end
+                    ____temp_12 = ____temp_11
+                end
+                ____temp_13 = ____temp_12
+            end
+            ____temp_14 = ____temp_13
+        end
+        local wantOut = ____temp_14
+        if wantIn and not isInward or wantOut and isInward then
+            bot:Action_UseAbility(abilitySpiritsIn)
+            return
+        end
     end
     local relocateDesire, relocateTarget = considerRelocate()
     if relocateDesire > BotActionDesire.None and relocateTarget ~= nil then

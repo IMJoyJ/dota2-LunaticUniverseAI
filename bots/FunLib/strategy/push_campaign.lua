@@ -183,9 +183,10 @@ function M.Init(S, State, common)
 		if squadCount == 0 then return false end
 		if aliveEnemiesNear >= 2 and squadAvgHP < 0.42 and squadCount <= aliveEnemiesNear + 1 then return true end
 		if tier >= 3 and aliveEnemiesNear >= 3 and squadCount <= aliveEnemiesNear and squadHealthy <= 1 and squadAvgHP < 0.60 then return true end
-		if not (squadHealthy <= 1 and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))) then return false end
-		-- Outnumbering contesting enemies by >=2 -> keep pushing; finish exposed low-HP Barracks or Aegis push!
-		if not enemyThreatImminent and squadCount >= aliveEnemiesNear + 2 then return false end
+		local behindSplitTrap = tier >= 2 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0) < -1500)
+			and nearCount >= 1 and nearCount <= 3 and (aliveEnemies + imminentTotal) >= nearCount + 1
+		if not behindSplitTrap and not (squadHealthy <= 1 and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))) then return false end
+		if not behindSplitTrap and not enemyThreatImminent and squadCount >= aliveEnemiesNear + 2 then return false end
 		local objBuilding = GetLaneObjectiveBuilding(lane, tier)
 		local isExposedRax = (tier >= 3 and objBuilding ~= nil and not objBuilding:IsNull() and string.find(objBuilding:GetUnitName() or "", "rax") ~= nil)
 		local effDis = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW() or nil
@@ -194,7 +195,7 @@ function M.Init(S, State, common)
 			local finishThresh = isExposedRax and 0.45 or 0.28
 			if (objBuilding:GetHealth() / objBuilding:GetMaxHealth()) < finishThresh and aliveHVNear == 0 and minHVRevive > 2.5 then return false end
 		end
-		return enemyThreatImminent or (enemyThreatAliveNear and squadAvgHP < 0.45)
+		return enemyThreatImminent or (enemyThreatAliveNear and (behindSplitTrap or squadAvgHP < 0.45))
 	end
 
 	function S.ShouldDisbandLowHPPush(bot) return DotaTime() < (State.lowHPDisbandUntil or -100) end

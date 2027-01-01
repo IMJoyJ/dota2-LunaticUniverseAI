@@ -57,9 +57,9 @@ const coreSideBuild = [
     "item_bracer",
     "item_magic_wand",
     "item_power_treads",
-    "item_sange",
     "item_ultimate_scepter",
     "item_black_king_bar",
+    "item_sange",
     "item_heart",
     "item_sange_and_yasha",
     "item_aghanims_shard",
@@ -81,9 +81,9 @@ const coreMidBuild = [
     "item_bracer",
     "item_magic_wand",
     "item_power_treads",
-    "item_sange",
     "item_ultimate_scepter",
     "item_black_king_bar",
+    "item_sange",
     "item_heart",
     "item_sange_and_yasha",
     "item_aghanims_shard",
@@ -524,6 +524,31 @@ function SkillsComplement() {
     if (spiritsDesire > 0) {
         bot.Action_UseAbility(abilitySpirits);
         return;
+    }
+    // Pull Spirits in when fighting/farming close targets (<460u), expand out for ranged targets (>520u)
+    const abilitySpiritsIn = bot.GetAbilityByName("wisp_spirits_in");
+    if (
+        abilitySpiritsIn !== null &&
+        jmz.CanCastAbility(abilitySpiritsIn) &&
+        (abilitySpiritsIn as { GetToggleState?(this: unknown): boolean }).GetToggleState !== undefined
+    ) {
+        const isInward = (abilitySpiritsIn as { GetToggleState(this: unknown): boolean }).GetToggleState() === true;
+        const closeEn = bot.GetNearbyHeroes(460, true, BotMode.None);
+        const farEn = bot.GetNearbyHeroes(780, true, BotMode.None);
+        const wantIn =
+            (closeEn !== null && closeEn.length > 0) ||
+            ((farEn === null || farEn.length === 0) &&
+                (jmz.IsFarming(bot) || jmz.IsPushing(bot)) &&
+                ((bot.GetNearbyNeutralCreeps(460)?.length || 0) > 0 || (bot.GetNearbyLaneCreeps(460, true)?.length || 0) > 0));
+        const wantOut =
+            !wantIn &&
+            ((farEn !== null && farEn.length > 0) ||
+                ((jmz.IsFarming(bot) || jmz.IsPushing(bot)) &&
+                    ((bot.GetNearbyNeutralCreeps(760)?.length || 0) > 0 || (bot.GetNearbyLaneCreeps(760, true)?.length || 0) > 0)));
+        if ((wantIn && !isInward) || (wantOut && isInward)) {
+            bot.Action_UseAbility(abilitySpiritsIn);
+            return;
+        }
     }
     const [relocateDesire, relocateTarget] = considerRelocate();
     if (relocateDesire > BotActionDesire.None && relocateTarget !== null) {
