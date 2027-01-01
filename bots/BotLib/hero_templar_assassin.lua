@@ -86,6 +86,7 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_boots",
 	"item_arcane_boots",
 	"item_mekansm",
 	"item_glimmer_cape",--
@@ -367,6 +368,14 @@ function X.ConsiderQ()
 		and ( bot:WasRecentlyDamagedByAnyHero( 4.0 )
 			or bot:WasRecentlyDamagedByCreep( 2.0 )
 			or bot:WasRecentlyDamagedByTower( 2.0 ) )
+	then
+		return BOT_ACTION_DESIRE_MODERATE
+	end
+
+	-- Block heavy neutral damage and boost last-hit damage while pulling/clearing a stacked camp (3+ neutrals)
+	if nMP > 0.35 and not bot:HasModifier( 'modifier_templar_assassin_refraction_absorb' )
+		and bot:WasRecentlyDamagedByCreep( 1.0 )
+		and #( bot:GetNearbyNeutralCreeps( 700 ) or {} ) >= 3
 	then
 		return BOT_ACTION_DESIRE_MODERATE
 	end

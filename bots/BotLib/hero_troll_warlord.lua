@@ -290,40 +290,28 @@ function X.ConsiderBerserkersRage(hSwitchStance)
 			end
 		end
 
-		local enemyRange = 0
-
-		for _, enemyHero in pairs(nEnemyHeroes)
-		do
-			if J.IsValidHero(enemyHero)
-            and not J.IsSuspiciousIllusion(enemyHero)
-            and enemyHero:GetAttackRange() > enemyRange
-            then
-                enemyRange = enemyHero:GetAttackRange()
-            end
+		-- In lane, NEVER voluntarily switch into 150u melee stance whenever enemy heroes are within 1200u:
+		-- staying RANGED (500u) lets Troll safely CS and punish melee offlaners (Centaur/ES/Axe) without eating melee stuns/burst!
+		-- Only switch to Melee in lane when 0 enemy heroes are nearby for free uncontested CS/armor/MS.
+		if nEnemyHeroes ~= nil and #nEnemyHeroes >= 1
+		then
+			if hSwitchStance:GetToggleState() == true
+			then
+				return BOT_ACTION_DESIRE_HIGH
+			else
+				return BOT_ACTION_DESIRE_NONE
+			end
 		end
 
-		if enemyRange < 324
-        then
-            if hSwitchStance:GetToggleState() == false
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                return BOT_ACTION_DESIRE_NONE
-            end
-        end
-
-		if enemyRange > 324
-        then
-            if hSwitchStance:GetToggleState() == true
-            then
-                return BOT_ACTION_DESIRE_HIGH
-            else
-                return BOT_ACTION_DESIRE_NONE
-            end
+		if hSwitchStance:GetToggleState() == false
+		then
+			return BOT_ACTION_DESIRE_HIGH
+		else
+			return BOT_ACTION_DESIRE_NONE
 		end
 	end
 
-    if hSwitchStance:GetToggleState() == false
+    if (nEnemyHeroes == nil or #nEnemyHeroes == 0) and hSwitchStance:GetToggleState() == false
     then
         return BOT_ACTION_DESIRE_HIGH
     end
@@ -857,10 +845,11 @@ function X.ConsiderBattleTrance()
         if J.IsRoshan(botTarget)
         and J.IsInRange(bot, botTarget, 500)
         and J.IsAttacking(bot)
-        and nInRangeAlly ~= nil and #nInRangeAlly >= 2
-        and J.IsAttacking(nInRangeAlly[1])
-        and J.IsAttacking(nInRangeAlly[2])
-        and DotaTime() < 35 * 60
+        and ((nInRangeAlly ~= nil and #nInRangeAlly >= 2
+                and J.IsAttacking(nInRangeAlly[1])
+                and J.IsAttacking(nInRangeAlly[2])
+                and DotaTime() < 35 * 60)
+            or (J.GetHP(bot) < 0.42 and J.GetHP(botTarget) < 0.35))
         then
             return BOT_ACTION_DESIRE_HIGH
         end
@@ -879,10 +868,12 @@ function X.ConsiderBattleTrance()
 
     if J.IsRetreating(bot) then
         local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 500)
+        local nInRangeAlly = J.GetAlliesNearLoc(bot:GetLocation(), 950)
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.GetHP(bot) < 0.3
         and J.IsValidHero(nInRangeEnemy[1])
         and nInRangeEnemy[1]:IsFacingLocation(bot:GetLocation(), 35)
+        and (#nInRangeAlly >= #nInRangeEnemy or (#nInRangeEnemy == 1 and J.GetHP(nInRangeEnemy[1]) < 0.50))
         then
             return BOT_ACTION_DESIRE_HIGH
         end

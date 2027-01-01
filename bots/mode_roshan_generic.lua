@@ -475,7 +475,8 @@ function Think()
 	-- 1.8. Pit-Exterior Anti-Ambush Highground Observer Ward:
 	--      Plant strictly ON TOP of the enemy approach highground plateau (verified via GetHeightLevel
 	--      so it NEVER lands 200u SW on low-ground stairs!) using the closest main-slot-ready support!
-	if not dec.isSolo and (dec.phase == "gather" or dec.phase == "attack") and distToPit <= 3200 then
+	if not dec.isSolo and (dec.phase == "gather" or dec.phase == "attack") and distToPit <= 3200
+		and DotaTime() >= (bot._roshWardFailUntil or -100) then
 		local isTopPitW = roshLoc.x < 0
 		local myTeamW = GetTeam()
 		-- Calibrated 7.42 ramp-top highground plateaus outside Top-Left & Bot-Right river pits
@@ -555,13 +556,24 @@ function Think()
 						bot:ActionImmediate_SwapItems(wardSlot, 5)
 						return
 					elseif wardItem:IsFullyCastable() then
+						local nowW = DotaTime()
 						if GetUnitToLocationDistance(bot, wardSpot) <= 520 then
-							if wardItem:GetName() == 'item_ward_dispenser' and not wardItem:GetToggleState() then
-								bot:Action_UseAbility(wardItem)
-							else
-								bot:Action_UseAbilityOnLocation(wardItem, wardSpot)
+							if bot._roshWardTryAt == nil or (nowW - bot._roshWardTryAt) > 15.0 then
+								bot._roshWardTryAt = nowW
 							end
-							return
+							local trySec = nowW - bot._roshWardTryAt
+							if trySec >= 6.0 then
+								bot._roshWardFailUntil = nowW + 45.0
+								bot._roshWardTryAt = nil
+							else
+								local plantLoc = (trySec >= 3.0) and bot:GetLocation() or wardSpot
+								if wardItem:GetName() == 'item_ward_dispenser' and not wardItem:GetToggleState() then
+									bot:Action_UseAbility(wardItem)
+								else
+									bot:Action_UseAbilityOnLocation(wardItem, plantLoc)
+								end
+								return
+							end
 						else
 							bot:Action_MoveToLocation(wardSpot)
 							return
@@ -823,9 +835,11 @@ function Think()
 			local myHpPct = J.GetHP(bot)
 			local myCurHp = bot:GetHealth() or 999
 			local shortMelee = ((bot:GetAttackRange() or 150) <= 230)
-			local peelPct = shortMelee and 0.32 or 0.36
-			local peelAbs = shortMelee and 480 or 560
-			if (myHpPct < peelPct or myCurHp < peelAbs) and J.GetHP(rosh) > 0.06 then
+			local roshHpFrac = J.GetHP(rosh)
+			local finishWindow = (roshHpFrac <= 0.14 and #(J.GetEnemiesNearLoc(rLoc, 1600) or {}) == 0)
+			local peelPct = finishWindow and 0.18 or (shortMelee and 0.32 or 0.36)
+			local peelAbs = finishWindow and 260 or (shortMelee and 480 or 560)
+			if (myHpPct < peelPct or myCurHp < peelAbs) and roshHpFrac > 0.06 then
 				if higherTanker then
 					bot:SetTarget(rosh)
 				else

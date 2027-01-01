@@ -470,7 +470,7 @@ local function IsCreepPositionUnsafe(bot, creep, isImmediate, s, nEnemyTowers, t
 	if threat.outnumbered and not ownTwSafe and threat.dangerousEnemy ~= nil
 	and IsDeepInEnemyHalf(creep:GetLocation(), bot:GetAssignedLane())
 	and (hpPctU < 0.78 or absHpU <= 680 or (threat.lethalRatio or 0) >= 0.55)
-	and GetUnitToLocationDistance(threat.dangerousEnemy, standPos) <= math.max(520, SafeNumber(threat.dangerousEnemy:GetAttackRange(), 150) + 120) then return true end
+	and GetUnitToLocationDistance(threat.dangerousEnemy, standPos) <= math.max(650, SafeNumber(threat.dangerousEnemy:GetAttackRange(), 150) + 160) then return true end
 	local hardUnsafeHp = (hpPctU < 0.34 or absHpU <= 285) or ((hpPctU < 0.43 or absHpU <= 330) and (threat.outnumbered or bot:WasRecentlyDamagedByAnyHero(2.5) or (threat.enemyLvlLead or 0) >= 2))
 	if threat.dangerousEnemy ~= nil and (hardUnsafeHp or (not isImmediate and hpPctU < 0.42)) then
 		local safeTowerCS = ownTwSafe and hpPctU >= 0.34 and GetUnitToUnitDistance(creep, threat.dangerousEnemy) > 420

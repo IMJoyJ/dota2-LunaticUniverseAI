@@ -574,7 +574,7 @@ local function EvaluateJungleStack(bot, bs)
 	local safelane = (team == TEAM_RADIANT) and LANE_BOT or LANE_TOP
 	local safeSmallName = SAFELANE_SMALL_CAMP_NAME[team]
 	local isSafelaneSup = (not bCore) and inLaning and (bot:GetAssignedLane() == safelane)
-	local safeSmallPriorityOnly = isSafelaneSup and safeSmallName ~= nil and SharedCampEmptyMin[safeSmallName] ~= curMin
+	local safeSmallPriorityOnly = isSafelaneSup and safeSmallName ~= nil
 	for i = 1, #CAMPS_742 do
 		local camp = CAMPS_742[i]
 		if not (inLaning and NO_LANING_STACK_CAMPS[camp.name])
@@ -833,21 +833,23 @@ function SP.Think(bot)
 				if lowD == nil or hp < (lowD:GetHealth() or 9999) then lowD = lc end
 			end
 		end
-		-- Always secure an immediate killable neutral last-hit FIRST; otherwise shed aggro onto allied creeps!
+		-- Always secure an immediate killable neutral last-hit FIRST; otherwise shed aggro past ranged-neutral reach!
 		if killN ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(killN, true); return true end
 		if #allyPull > 0 and takingAggro then
 			if lowD ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(lowD, true)
-			else bot:Action_MoveToLocation(PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 620, 480)) end
+			else bot:Action_MoveToLocation(PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 740, 620)) end
 			return true
 		end
 		local finishBeforeRespawn = (sec >= 50.0 and #neuts <= 2 and sumNeutHp <= 480 and lowN ~= nil and (#allyPull > 0 or J.GetHP(bot) >= 0.58 or sumNeutHp <= 240))
 		local canSoloFinish = (#allyPull == 0 and (J.GetHP(bot) >= 0.58 or (#neuts <= 2 and sumNeutHp <= 300 and J.GetHP(bot) >= 0.44)))
-		local whittleNeutrals = (#allyPull > 0 and lowN ~= nil and sumNeutHp > sumAllyHp * 1.05 and (isRanged or J.GetHP(bot) >= 0.55))
+		local whittleNeutrals = (#allyPull > 0 and lowN ~= nil and sumNeutHp > sumAllyHp * 1.05 and (isRanged or (J.GetHP(bot) >= 0.55 and #neuts <= 3)))
 		local target = (finishBeforeRespawn and lowN or nil) or killD or (whittleNeutrals and lowN or nil)
 			or ((#allyPull > 0 and lowD ~= nil) and lowD or nil) or (canSoloFinish and lowN or nil)
 		if target ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(target, true)
 		else
-			local holdPt = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, Clamp(atkRangeT - 25, 300, 520), 260)
+			local holdMax = (not isRanged and #neuts >= 4) and 580 or Clamp(atkRangeT - 25, 300, 520)
+			local holdMin = (not isRanged and #neuts >= 4) and 480 or 260
+			local holdPt = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, holdMax, holdMin)
 			if GetUnitToLocationDistance(bot, holdPt) > 90 then bot:Action_MoveToLocation(holdPt) else bot:Action_ClearActions(false) end
 		end
 		return true

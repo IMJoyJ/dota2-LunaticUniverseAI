@@ -752,6 +752,9 @@ local function MakeUnit(spec)
 	if spec.hasHealingSalve and u._isHero then
 		u._items[3] = MakeItem({ name = "item_flask" })
 	end
+	if spec.hasObserverWard and u._isHero then
+		u._items[4] = MakeItem({ name = "item_ward_observer", charges = 1 })
+	end
 	if spec.hasTP ~= false and u._isHero and u._items[15] == nil then
 		u._items[15] = MakeItem({ name = "item_tpscroll", cd = spec.tpCd or 0, charges = spec.tpCharges or 1 })
 	end

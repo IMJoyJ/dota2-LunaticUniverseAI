@@ -52,7 +52,28 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_ultimate_scepter_2",
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_bottle",
+	"item_magic_wand",
+	"item_power_treads",
+	"item_armlet",
+	"item_echo_sabre",
+	"item_blink",
+	"item_orchid",
+	"item_black_king_bar",--
+	"item_aghanims_shard",
+	"item_harpoon",--
+	"item_bloodthorn",--
+	"item_overwhelming_blink",--
+	"item_travel_boots",
+	"item_skadi",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
+	"item_ultimate_scepter_2",
+}
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tank_outfit",
