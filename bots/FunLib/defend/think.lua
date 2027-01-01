@@ -435,18 +435,20 @@ function ____exports.DefendThink(bot, lane)
         local ancientExposedBase = not (IsValidBuildingTarget(t4aBase) or IsValidBuildingTarget(t4bBase)) or jmz.GetHP(ancient) < 0.85
         local enemiesNear2600 = jmz.GetEnemiesNearLoc(ancientLoc, 2600) or enemiesNear
         if not ancientExposedBase and #enemiesNear2600 >= 3 then
-            local alliesNearAnc = jmz.GetAlliesNearLoc(ancientLoc, 2400) or ({})
+            local alliesNearAnc = jmz.GetAlliesNearLoc(ancientLoc, 2200) or ({})
+            local baseFtn = jmz.GetTeamFountain()
             local healthyNearAnc = 0
             local baseAllyHit = false
             for ____, al in ipairs(alliesNearAnc) do
-                if jmz.IsValidHero(al) and jmz.GetHP(al) >= 0.42 then
+                local inFtn = baseFtn ~= nil and GetUnitToLocationDistance(al, baseFtn) <= 950 and jmz.GetHP(al) < 0.72
+                if jmz.IsValidHero(al) and jmz.GetHP(al) >= 0.42 and not inFtn then
                     healthyNearAnc = healthyNearAnc + 1
                 end
                 if jmz.IsValidHero(al) and al:WasRecentlyDamagedByAnyHero(3) then
                     baseAllyHit = true
                 end
             end
-            local tpReinforceBase = baseAllyHit and Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(ancientLoc, 2400) or 0
+            local tpReinforceBase = Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(ancientLoc, 2200, baseAllyHit) or 0
             local effHealthyNearAnc = healthyNearAnc + tpReinforceBase
             local deadCoreSoonAnc = 0
             do
@@ -568,37 +570,26 @@ function ____exports.DefendThink(bot, lane)
             local hgFight = Strategy.EvaluateAreaFight(hub, 1800, bot)
             local baseFightHG = ancLocStag ~= nil and Strategy.EvaluateAreaFight(ancLocStag, 2600, bot) or hgFight
             local hgSuicide = hgFight.suicide or baseFightHG.suicide
-            local alliesAtHG = jmz.GetAlliesNearLoc(hub, 1650) or ({})
-            local alliesNearBaseHG = ancLocStag ~= nil and (jmz.GetAlliesNearLoc(ancLocStag, 2400) or ({})) or ({})
-            local seenHGAllies = {}
+            local alliesAtHG = (buildingTier >= 4 or ancientExposedHG or enemiesAtAncientNow > 0) and ancLocStag ~= nil and (jmz.GetAlliesNearLoc(ancLocStag, 2200) or ({})) or (jmz.GetAlliesNearLoc(hub, 1550) or ({}))
             local healthyAtHG = 0
             local hgDefenderAttacked = false
-            local function scanHGAlly(al)
-                if not jmz.IsValidHero(al) then
-                    return
-                end
-                local alPid = al:GetPlayerID()
-                if seenHGAllies[alPid] then
-                    return
-                end
-                seenHGAllies[alPid] = true
-                if jmz.GetHP(al) >= 0.42 then
-                    healthyAtHG = healthyAtHG + 1
-                end
-                if al:WasRecentlyDamagedByAnyHero(3) then
-                    hgDefenderAttacked = true
-                end
-            end
             for ____, al in ipairs(alliesAtHG) do
-                scanHGAlly(al)
-            end
-            for ____, al in ipairs(alliesNearBaseHG) do
-                scanHGAlly(al)
+                if jmz.IsValidHero(al) then
+                    local inFtnDeep = teamFtn ~= nil and GetUnitToLocationDistance(al, teamFtn) <= 950 and GetUnitToLocationDistance(al, hub) > 1250
+                    local retreatingHG = al.GetActiveMode and al:GetActiveMode() == BotMode.Retreat and jmz.GetHP(al) < 0.7
+                    if jmz.GetHP(al) >= 0.42 and not inFtnDeep and not retreatingHG then
+                        healthyAtHG = healthyAtHG + 1
+                    end
+                    if al:WasRecentlyDamagedByAnyHero(3) then
+                        hgDefenderAttacked = true
+                    end
+                end
             end
             if hgDefenderAttacked and Strategy.CallHumanToActiveFight then
                 Strategy.CallHumanToActiveFight(bot, lane, hub, buildingTier)
             end
-            local tpReinforceHG = hgDefenderAttacked and Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(hub, 1650) or 0
+            local focusOnHGPlateauPre = ancHStag == nil or GetHeightLevel(focusTarget:GetLocation()) >= ancHStag
+            local tpReinforceHG = Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(hub, 1550, hgDefenderAttacked and focusOnHGPlateauPre) or 0
             local effHealthyAtHG = healthyAtHG + tpReinforceHG
             local targetDistToHub = GetUnitToLocationDistance(focusTarget, hub)
             local aliveAlliesNow = jmz.GetNumOfAliveHeroes(false)

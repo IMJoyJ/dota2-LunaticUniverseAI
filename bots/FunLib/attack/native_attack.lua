@@ -446,20 +446,21 @@ local function ScoreTarget(bot, target, state, ctx)
 		elseif not nearAnc and not freeFinish then
 			local onOwnHG = (ctx.allyAncient ~= nil and J.GetDistance(ctx.botLocation, ctx.allyAncient:GetLocation()) <= 3000)
 			if onOwnHG and not ancExp then
-				local ancL = ctx.allyAncient:GetLocation()
-				local hgBaseAf, hgHit = Strategy.EvaluateAreaFight(ancL, 2600, bot), false
+				local ancL, ftnL = ctx.allyAncient:GetLocation(), J.GetTeamFountain()
+				local hgBaseAf, hgLocal, hgHit = Strategy.EvaluateAreaFight(ctx.botLocation, 1800, bot), 0, false
 				for _, al in ipairs(ctx.alliesWithin2000) do
-					if J.GetDistance(al:GetLocation(), ancL) <= 2600 and al:WasRecentlyDamagedByAnyHero(3.0) then hgHit = true; break end
+					local dAl, inFtn = SafeDist(al, bot), (ftnL ~= nil and J.GetDistance(al:GetLocation(), ftnL) <= 950 and SafeDist(al, bot) > 1250)
+					if dAl <= 1550 and J.GetHP(al) >= 0.42 and not inFtn and not (SafeActiveMode(al) == BOT_MODE_RETREAT and J.GetHP(al) < 0.70) then hgLocal = hgLocal + 1 end
+					if dAl <= 1550 and al:WasRecentlyDamagedByAnyHero(3.0) then hgHit = true end
 				end
-				local tpIn = (hgHit and Strategy.CountTPReadyAlliesOutside) and Strategy.CountTPReadyAlliesOutside(ancL, 2600) or 0
-				local hgReady = hgBaseAf.allyCount + tpIn
 				local ancH = (GetHeightLevel ~= nil) and GetHeightLevel(ancL) or nil
-				local botOnPlat = (ancH == nil or GetHeightLevel(ctx.botLocation) >= ancH)
-				local tgtLowGround = (ancH ~= nil and targetLoc ~= nil and GetHeightLevel(targetLoc) < ancH)
+				local botOnPlat, tgtLowGround = (ancH == nil or GetHeightLevel(ctx.botLocation) >= ancH), (ancH ~= nil and targetLoc ~= nil and GetHeightLevel(targetLoc) < ancH)
+				local tpIn = (Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(ctx.botLocation, 1550, hgHit and not tgtLowGround)) or 0
+				local hgReady = hgLocal + tpIn
 				if botOnPlat and tgtLowGround and SafeDist(bot, target) > math.max(120, ctx.botRawRange - 55)
 				and ((bot._hgHoldUntil or 0) > ctx.now or (hgBaseAf.enemyCount >= 2 and hgReady < hgBaseAf.enemyCount + 2)) then return 0.0 end
 				if hgBaseAf.enemyCount >= 4 and SafeDist(bot, target) > 420
-				and (hgReady <= 2 or (hgReady <= 3 and hgReady <= hgBaseAf.enemyCount - 2 and hgBaseAf.suicide)) then return 0.0 end
+				and (hgReady <= 2 or (hgReady <= 3 and (hgReady <= hgBaseAf.enemyCount - 2 or J.GetNumOfAliveHeroes(false) > hgReady or hgBaseAf.suicide))) then return 0.0 end
 			end
 			if not onOwnHG and Strategy.IsLocationNearUndefendableTower ~= nil and Strategy.IsLocationNearUndefendableTower(targetLoc, 2100) and (af.enemyCount >= 3 or (Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis())) then return 0.0 end
 			local hopelessTrap = (af.allyCount <= 2 and af.enemyCount >= af.allyCount + 2 and (af.suicide or af.ratio < 0.80))

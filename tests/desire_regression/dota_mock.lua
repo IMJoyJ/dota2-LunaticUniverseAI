@@ -1097,6 +1097,15 @@ function BuildWorld(cfg)
 	for i, s in ipairs(defaultAllies) do
 		s.team = myTeam
 		s.pid = s.pid or (i - 1)
+		if s.hasHighEscape then
+			s.name = "npc_dota_hero_antimage"
+			s.abilities = s.abilities or {}
+			s.abilities[#s.abilities + 1] = { name = "antimage_blink", level = 4, cd = 0, mana = 45, castRange = 1075 }
+		end
+		if s.hasDispelItem then
+			s.items = s.items or {}
+			s.items[0] = { name = "item_manta", cd = 0 }
+		end
 		if s.name == nil then s.name = "npc_dota_hero_generic_a" .. tostring(i) end
 		local h = MakeUnit(s)
 		WORLD.heroes[#WORLD.heroes + 1] = h
@@ -1121,7 +1130,8 @@ function BuildWorld(cfg)
 	end
 	for _, ns in ipairs(cfg.neutralCreeps or {}) do
 		ns.isHero = false; ns.isCreep = true; ns.team = TEAM_NEUTRAL; ns.maxHp = ns.maxHp or 700; ns.atkDmg = ns.atkDmg or 35
-		if ns.name == nil then ns.name = "npc_dota_neutral_generic" end
+		if ns.isHealerNeutral then ns.name = "npc_dota_neutral_forest_troll_high_priest"
+		elseif ns.name == nil then ns.name = "npc_dota_neutral_generic" end
 		WORLD.neutralCreeps[#WORLD.neutralCreeps + 1] = MakeUnit(ns)
 	end
 

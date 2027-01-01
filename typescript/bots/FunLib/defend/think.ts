@@ -226,17 +226,16 @@ export function DefendThink(bot: Unit, lane: Lane) {
         const ancientExposedBase = !(IsValidBuildingTarget(t4aBase) || IsValidBuildingTarget(t4bBase)) || jmz.GetHP(ancient) < 0.85;
         const enemiesNear2600 = jmz.GetEnemiesNearLoc(ancientLoc, 2600) || enemiesNear;
         if (!ancientExposedBase && enemiesNear2600.length >= 3) {
-            const alliesNearAnc = jmz.GetAlliesNearLoc(ancientLoc, 2400) || [];
+            const alliesNearAnc = jmz.GetAlliesNearLoc(ancientLoc, 2200) || [];
+            const baseFtn = jmz.GetTeamFountain();
             let healthyNearAnc = 0;
             let baseAllyHit = false;
             for (const al of alliesNearAnc) {
-                if (jmz.IsValidHero(al) && jmz.GetHP(al) >= 0.42) healthyNearAnc++;
+                const inFtn = baseFtn !== null && GetUnitToLocationDistance(al, baseFtn) <= 950 && jmz.GetHP(al) < 0.72;
+                if (jmz.IsValidHero(al) && jmz.GetHP(al) >= 0.42 && !inFtn) healthyNearAnc++;
                 if (jmz.IsValidHero(al) && al.WasRecentlyDamagedByAnyHero(3.0)) baseAllyHit = true;
             }
-            const tpReinforceBase =
-                baseAllyHit && (Strategy as any).CountTPReadyAlliesOutside
-                    ? ((Strategy as any).CountTPReadyAlliesOutside(ancientLoc, 2400) as number)
-                    : 0;
+            const tpReinforceBase = (Strategy as any).CountTPReadyAlliesOutside ? ((Strategy as any).CountTPReadyAlliesOutside(ancientLoc, 2200, baseAllyHit) as number) : 0;
             const effHealthyNearAnc = healthyNearAnc + tpReinforceBase;
             let deadCoreSoonAnc = 0;
             for (let i = 1; i <= 5; i++) {
@@ -347,28 +346,24 @@ export function DefendThink(bot: Unit, lane: Lane) {
             const hgFight = Strategy.EvaluateAreaFight(hub, 1800, bot);
             const baseFightHG = ancLocStag !== null ? Strategy.EvaluateAreaFight(ancLocStag, 2600, bot) : hgFight;
             const hgSuicide = hgFight.suicide || baseFightHG.suicide;
-            const alliesAtHG = jmz.GetAlliesNearLoc(hub, 1650) || [];
-            const alliesNearBaseHG = ancLocStag !== null ? (jmz.GetAlliesNearLoc(ancLocStag, 2400) || []) : [];
-            const seenHGAllies: Record<number, boolean> = {};
+            const alliesAtHG = (buildingTier >= 4 || ancientExposedHG || enemiesAtAncientNow > 0) && ancLocStag !== null
+                ? (jmz.GetAlliesNearLoc(ancLocStag, 2200) || [])
+                : (jmz.GetAlliesNearLoc(hub, 1550) || []);
             let healthyAtHG = 0;
             let hgDefenderAttacked = false;
-            const scanHGAlly = (al: Unit) => {
-                if (!jmz.IsValidHero(al)) return;
-                const alPid = al.GetPlayerID();
-                if (seenHGAllies[alPid]) return;
-                seenHGAllies[alPid] = true;
-                if (jmz.GetHP(al) >= 0.42) healthyAtHG++;
-                if (al.WasRecentlyDamagedByAnyHero(3.0)) hgDefenderAttacked = true;
-            };
-            for (const al of alliesAtHG) scanHGAlly(al);
-            for (const al of alliesNearBaseHG) scanHGAlly(al);
+            for (const al of alliesAtHG) {
+                if (jmz.IsValidHero(al)) {
+                    const inFtnDeep = teamFtn !== null && GetUnitToLocationDistance(al, teamFtn) <= 950 && GetUnitToLocationDistance(al, hub) > 1250;
+                    const retreatingHG = al.GetActiveMode && al.GetActiveMode() === BotMode.Retreat && jmz.GetHP(al) < 0.70;
+                    if (jmz.GetHP(al) >= 0.42 && !inFtnDeep && !retreatingHG) healthyAtHG++;
+                    if (al.WasRecentlyDamagedByAnyHero(3.0)) hgDefenderAttacked = true;
+                }
+            }
             if (hgDefenderAttacked && (Strategy as any).CallHumanToActiveFight) {
                 (Strategy as any).CallHumanToActiveFight(bot, lane, hub, buildingTier);
             }
-            const tpReinforceHG =
-                hgDefenderAttacked && (Strategy as any).CountTPReadyAlliesOutside
-                    ? ((Strategy as any).CountTPReadyAlliesOutside(hub, 1650) as number)
-                    : 0;
+            const focusOnHGPlateauPre = ancHStag === null || GetHeightLevel(focusTarget.GetLocation()) >= ancHStag;
+            const tpReinforceHG = (Strategy as any).CountTPReadyAlliesOutside ? ((Strategy as any).CountTPReadyAlliesOutside(hub, 1550, hgDefenderAttacked && focusOnHGPlateauPre) as number) : 0;
             const effHealthyAtHG = healthyAtHG + tpReinforceHG;
             const targetDistToHub = GetUnitToLocationDistance(focusTarget, hub);
             const aliveAlliesNow = jmz.GetNumOfAliveHeroes(false);

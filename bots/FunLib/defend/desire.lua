@@ -641,25 +641,40 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     ) or ({})
     local effEnemyCountHub = math.max(#lEnemies, #baseEnemies2600)
     local enemiesOnTower = isT2OrHG and jmz.GetEnemiesNearLoc(hub, buildingTier >= 3 and 1020 or 1400) or ({})
-    local alliesAtTower = isT2OrHG and (buildingTier >= 3 and ancient ~= nil and jmz.GetAlliesNearLoc(
+    local defFtnLoc = jmz.GetTeamFountain()
+    local useAncRadiusForAllies = buildingTier >= 4 or ancientExposedDesire or enemiesAtAncient > 0
+    local alliesAtTower = isT2OrHG and (useAncRadiusForAllies and ancient ~= nil and jmz.GetAlliesNearLoc(
         ancient:GetLocation(),
-        2400
-    ) or jmz.GetAlliesNearLoc(hub, 1650)) or ({})
+        2200
+    ) or jmz.GetAlliesNearLoc(hub, buildingTier >= 3 and 1550 or 1650)) or ({})
     local healthyAlliesAtTower = 0
     local hgAllyAttacked = false
     for ____, al in ipairs(alliesAtTower) do
-        if jmz.IsValidHero(al) and jmz.GetHP(al) >= 0.42 then
+        local inFountainDeep = defFtnLoc ~= nil and GetUnitToLocationDistance(al, defFtnLoc) <= 950 and GetUnitToLocationDistance(al, hub) > 1250
+        local retreatingOut = al.GetActiveMode and al:GetActiveMode() == BotMode.Retreat and jmz.GetHP(al) < 0.7
+        if jmz.IsValidHero(al) and jmz.GetHP(al) >= 0.42 and not inFountainDeep and not retreatingOut then
             healthyAlliesAtTower = healthyAlliesAtTower + 1
         end
         if buildingTier >= 3 and jmz.IsValidHero(al) and al:WasRecentlyDamagedByAnyHero(3) then
             hgAllyAttacked = true
         end
     end
-    local tpReinforceAtTower = buildingTier >= 3 and hgAllyAttacked and Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(
-        ancient ~= nil and ancient:GetLocation() or hub,
-        2400
+    local ancHeightDes = ancient ~= nil and GetHeightLevel and GetHeightLevel(ancient:GetLocation()) or nil
+    local enemiesPhysicallyOnHG = 0
+    if buildingTier == 3 then
+        for ____, en in ipairs(enemiesOnTower) do
+            if jmz.IsValidHero(en) and (ancHeightDes == nil or GetHeightLevel(en:GetLocation()) >= ancHeightDes) then
+                enemiesPhysicallyOnHG = enemiesPhysicallyOnHG + 1
+            end
+        end
+    end
+    local tpReinforceAtTower = buildingTier >= 3 and Strategy.CountTPReadyAlliesOutside and Strategy.CountTPReadyAlliesOutside(
+        useAncRadiusForAllies and ancient ~= nil and ancient:GetLocation() or hub,
+        1550,
+        hgAllyAttacked and (buildingTier >= 4 or enemiesPhysicallyOnHG >= 1)
     ) or 0
     local effHealthyAtTower = healthyAlliesAtTower + tpReinforceAtTower
+    local aliveAlliesDes = jmz.GetNumOfAliveHeroes(false)
     local deadCoreSoonDes = 0
     if buildingTier >= 3 then
         do
@@ -678,25 +693,16 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         end
     end
     local baseFightDes = buildingTier >= 3 and ancient ~= nil and Strategy.EvaluateAreaFight(
-        ancient:GetLocation(),
-        2600,
+        useAncRadiusForAllies and ancient:GetLocation() or hub,
+        1800,
         bot
     ) or nil
     local needTowerDefenders = effEnemyCountHub >= 4 and 4 or math.min(
         3,
         math.max(2, effEnemyCountHub)
     )
-    local severelyStaggeredHG = buildingTier >= 3 and not ancientExposedDesire and (effHealthyAtTower <= 2 and effEnemyCountHub >= effHealthyAtTower + 2 or effHealthyAtTower <= 3 and effEnemyCountHub >= 4 and (baseFightDes ~= nil and baseFightDes.suicide or effEnemyCountHub >= effHealthyAtTower + 2 and deadCoreSoonDes >= 1 and (baseFightDes == nil or baseFightDes.ratio < 0.95)))
+    local severelyStaggeredHG = buildingTier >= 3 and not ancientExposedDesire and (effHealthyAtTower <= 2 and effEnemyCountHub >= effHealthyAtTower + 2 or effHealthyAtTower <= 3 and effEnemyCountHub >= 4 and (effEnemyCountHub >= effHealthyAtTower + 2 or aliveAlliesDes > effHealthyAtTower or baseFightDes ~= nil and baseFightDes.suicide or deadCoreSoonDes >= 1 and (baseFightDes == nil or baseFightDes.ratio < 0.98)))
     local enemyAegisDes = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
-    local ancHeightDes = ancient ~= nil and GetHeightLevel and GetHeightLevel(ancient:GetLocation()) or nil
-    local enemiesPhysicallyOnHG = 0
-    if buildingTier == 3 then
-        for ____, en in ipairs(enemiesOnTower) do
-            if jmz.IsValidHero(en) and (ancHeightDes == nil or GetHeightLevel(en:GetLocation()) >= ancHeightDes) then
-                enemiesPhysicallyOnHG = enemiesPhysicallyOnHG + 1
-            end
-        end
-    end
     local holdRampUntilEnemyClimbsHG = buildingTier == 3 and not ancientExposedDesire and enemiesPhysicallyOnHG == 0 and (effEnemyCountHub >= 2 or enemyAegisDes or Strategy.IsTeamBehind())
     local towerReadyToBrawl = not severelyStaggeredHG and not holdRampUntilEnemyClimbsHG and (#enemiesOnTower >= 1 or #baseEnemies2600 >= 1) and (effHealthyAtTower >= needTowerDefenders or effHealthyAtTower >= effEnemyCountHub)
     local keepDefendTowerControl = isT2OrHG and not ancientExposedDesire and not towerReadyToBrawl and (effEnemyCountHub >= (buildingTier >= 3 and 2 or 3) or effHealthyAtTower < effEnemyCountHub)

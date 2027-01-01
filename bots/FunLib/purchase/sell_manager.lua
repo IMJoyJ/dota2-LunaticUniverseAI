@@ -348,10 +348,12 @@ function M.ManageInventoryAndSelling(bot, state)
 				local emergencyList = {
 					'item_branches', 'item_magic_stick', 'item_quelling_blade', 'item_orb_of_venom', 'item_blight_stone',
 					'item_circlet', 'item_slippers', 'item_gauntlets', 'item_mantle',
-					'item_bracer', 'item_null_talisman', 'item_wraith_band', 'item_magic_wand',
+					'item_bracer', 'item_null_talisman', 'item_wraith_band', 'item_magic_wand', 'item_bottle',
 				}
+				local canSellLateBottle = (state.botName ~= 'npc_dota_hero_wisp') and currentTime >= 22 * 60 and botWorth >= 12000
 				for _, eName in ipairs(emergencyList) do
 					if not IsProtectedByCurrentTarget(bot, eName)
+					and (eName ~= 'item_bottle' or canSellLateBottle)
 					and (eName ~= 'item_magic_stick' or bot:FindItemSlot('item_magic_wand') >= 0) then
 						local eSlot = bot:FindItemSlot(eName)
 						if eSlot >= 0 and eSlot <= 8 then
@@ -415,17 +417,17 @@ function M.ManageInventoryAndSelling(bot, state)
 				M.SafeSellItem( bot, bot:GetItemInSlot( rwSlot ) )
 			end
 		end
-		if currentTime > 18 * 60 then
-			for _, pair in ipairs({
-				{ 'item_recipe_bracer', 'item_bracer' },
-				{ 'item_recipe_wraith_band', 'item_wraith_band' },
-				{ 'item_recipe_null_talisman', 'item_null_talisman' },
-			}) do
-				if bot.currBuyingItemInPurchaseList ~= pair[2] and not IsProtectedByCurrentTarget(bot, pair[1]) then
-					local rSlot = bot:FindItemSlot(pair[1])
-					if rSlot >= 0 and rSlot <= 8 then
-						M.SafeSellItem( bot, bot:GetItemInSlot( rSlot ) )
-					end
+		for _, pair in ipairs({
+			{ 'item_recipe_bracer', 'item_bracer' },
+			{ 'item_recipe_wraith_band', 'item_wraith_band' },
+			{ 'item_recipe_null_talisman', 'item_null_talisman' },
+		}) do
+			local alreadyOwnedStat = bot:FindItemSlot(pair[2]) >= 0
+			if (alreadyOwnedStat or currentTime > 14 * 60)
+			and bot.currBuyingItemInPurchaseList ~= pair[2] and not IsProtectedByCurrentTarget(bot, pair[1]) then
+				local rSlot = bot:FindItemSlot(pair[1])
+				if rSlot >= 0 and rSlot <= 8 then
+					M.SafeSellItem( bot, bot:GetItemInSlot( rSlot ) )
 				end
 			end
 		end

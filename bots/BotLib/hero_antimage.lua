@@ -2,6 +2,7 @@ local X = {}
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -35,10 +36,10 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_power_treads",
 	"item_bfury",--
 	"item_manta",--
-	"item_skadi",--
-	"item_butterfly",--
 	"item_basher",
 	"item_abyssal_blade",--
+	"item_butterfly",--
+	"item_skadi",--
 	"item_ultimate_scepter_2",
 	"item_moon_shard",
 	"item_black_king_bar",--
@@ -255,6 +256,7 @@ function X.ConsiderBlink()
 	end
 
 	if J.IsGoingOnSomeone(bot)
+	and (bot._hgHoldUntil or 0) <= DotaTime()
 	then
 		if J.IsValidTarget(botTarget)
 		and J.CanCastOnMagicImmune(botTarget)
@@ -264,11 +266,13 @@ function X.ConsiderBlink()
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
 		and not botTarget:HasModifier('modifier_necrolyte_reapers_scythe')
 		then
-			local nInRangeAlly = J.GetNearbyHeroes(botTarget, 1200, true, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(botTarget, 1200, false, BOT_MODE_NONE)
+			local nInRangeAlly = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+			local nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
+			local safePostLaneBlink = (J.GetHP(bot) >= 0.50 or J.GetHP(botTarget) < 0.30)
+				and (#nInRangeAlly >= #nInRangeEnemy or J.GetHP(botTarget) < 0.25)
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-			and #nInRangeAlly >= #nInRangeEnemy
+			and #nInRangeAlly >= #nInRangeEnemy and safePostLaneBlink
 			then
 				local targetLoc = botTarget:GetExtrapolatedLocation(nCastPoint + 0.53)
 
@@ -425,6 +429,28 @@ function X.ConsiderBlink()
 	-- 		end
 	-- 	end
 	-- end
+
+	if J.IsFarming(bot)
+	and not J.IsInLaningPhase()
+	and J.GetMP(bot) > 0.35
+	and J.GetHP(bot) > 0.45
+	and bot:GetActiveModeDesire() >= 0.50
+	then
+		local farmLoc = bot.farmLocation
+		if farmLoc ~= nil and GetUnitToLocationDistance(bot, farmLoc) > 520
+		and #J.GetEnemiesNearLoc(bot:GetLocation(), 1600) == 0
+		and #J.GetEnemiesNearLoc(farmLoc, 1600) == 0
+		and #(bot:GetNearbyTowers(1100, true) or {}) == 0
+		then
+			local stepDist = math.min(nCastRange, GetUnitToLocationDistance(bot, farmLoc) - 90)
+			local blinkPt = J.Site.GetXUnitsTowardsLocation(bot, farmLoc, stepDist)
+			if blinkPt ~= nil and IsLocationPassable(blinkPt)
+			and (Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt(bot, blinkPt))
+			then
+				return BOT_ACTION_DESIRE_HIGH, blinkPt
+			end
+		end
+	end
 
 	if J.IsDoingRoshan(bot)
     then
@@ -697,6 +723,7 @@ function X.ConsiderBlinkVoid()
 	or not J.CanCastAbility(ManaVoid)
 	or bot:IsRooted()
 	or bot:HasModifier('modifier_bloodseeker_rupture')
+	or (bot._hgHoldUntil or 0) > DotaTime()
 	then
 		return BOT_ACTION_DESIRE_NONE, 0, nil
 	end
@@ -727,12 +754,12 @@ function X.ConsiderBlinkVoid()
 		and not enemyHero:HasModifier('modifier_necrolyte_reapers_scythe')
 		and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
 		then
-			local nInRangeAlly = J.GetNearbyHeroes(enemyHero, 1600, true, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(enemyHero, 1600, false, BOT_MODE_NONE)
+			local nInRangeAlly = J.GetAlliesNearLoc(enemyHero:GetLocation(), 1400)
+			local nInRangeEnemy = J.GetEnemiesNearLoc(enemyHero:GetLocation(), 1400)
 			local nDamage = nDamagaPerHealth * (enemyHero:GetMaxMana() - enemyHero:GetMana())
 
 			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-			and #nInRangeAlly >= #nInRangeEnemy
+			and (#nInRangeAlly >= #nInRangeEnemy or (#nInRangeEnemy <= 1 and J.GetHP(bot) >= 0.45))
 			then
 				if J.CanKillTarget(enemyHero, nDamage, DAMAGE_TYPE_MAGICAL)
 				then

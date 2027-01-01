@@ -163,6 +163,12 @@ X['sSellList'] = {
     "item_blink",
     "item_bottle",
 
+    "item_harpoon",
+    "item_bottle",
+
+    "item_black_king_bar",
+    "item_bottle",
+
     "item_vladmir",
     "item_null_talisman",
 

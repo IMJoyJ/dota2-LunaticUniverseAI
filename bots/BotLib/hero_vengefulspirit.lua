@@ -58,6 +58,7 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_blood_grenade",
 
 	"item_magic_wand",
+	"item_boots",
 	"item_tranquil_boots",
 	"item_force_staff",
 	"item_glimmer_cape",--

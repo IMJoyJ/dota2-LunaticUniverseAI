@@ -355,7 +355,29 @@ function M.Init(S, State, common)
 				end
 			end
 		end
-		if S.HasHighSoloEscape(bot) then return true end
+		if S.HasHighSoloEscape(bot) then
+			local safeDepthEsc = (aliveEnemiesCZ < 3) or (enAncCZ == nil) or (J.GetDistance(loc, enAncCZ:GetLocation()) >= 4400)
+			local enemyNearEsc = false
+			for _, enemy in pairs(State.enemies) do
+				if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0)
+				and (enemy.lastSeenAgo or 999) <= 10.0 and J.GetDistance(enemy.lastLoc, loc) < 2200 then
+					enemyNearEsc = true; break
+				end
+			end
+			if not enemyNearEsc then
+				for _, tp in ipairs(GetIncomingTeleports() or {}) do
+					if tp ~= nil and tp.playerid ~= nil and GetTeamForPlayer(tp.playerid) == GetOpposingTeam()
+					and tp.location ~= nil and J.GetDistance(tp.location, loc) < 2200 then
+						enemyNearEsc = true; break
+					end
+				end
+			end
+			local hasDispelOrDef = J.HasItem(bot, "item_manta") or J.HasItem(bot, "item_black_king_bar")
+				or J.HasItem(bot, "item_sphere") or J.HasItem(bot, "item_cyclone") or J.HasItem(bot, "item_wind_waker")
+			local behindDarkFogBlock = isBehindCarry and aliveEnemiesCZ >= 3 and (info.aliveMissing or 0) >= 3
+				and not hasDispelOrDef and ((bot.GetNetWorth and bot:GetNetWorth()) or 0) < 11500
+			if safeDepthEsc and not enemyNearEsc and not behindDarkFogBlock then return true end
+		end
 		if S.HasRelocateIoShadow(bot) and (enAncCZ == nil or J.GetDistance(loc, enAncCZ:GetLocation()) >= 3300) then
 			return true
 		end

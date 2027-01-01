@@ -583,7 +583,10 @@ function X.ConsiderR()
 			local bSupportDuelSafe = J.IsCore( bot )
 				or ( J.GetHP( bot ) >= 0.45 and ( J.GetHP( botTarget ) <= 0.45 or allyDamage >= botTarget:GetHealth() * 0.72 ) )
 			
-			if bSupportDuelSafe and totallyDamage > botTarget:GetHealth() + botTarget:GetHealthRegen() * nDuration
+			local nDuelAllies = #J.GetAlliesNearLoc( botTarget:GetLocation(), 1200 )
+			local nDuelEnemies = #J.GetEnemiesNearLoc( botTarget:GetLocation(), 1200 )
+			local bNotSuicideOutnum = ( nDuelEnemies < nDuelAllies + 2 ) or ( J.GetHP( botTarget ) < 0.22 and J.GetHP( bot ) >= 0.55 )
+			if bSupportDuelSafe and bNotSuicideOutnum and totallyDamage > botTarget:GetHealth() + botTarget:GetHealthRegen() * nDuration
 			then						
 				hCastTarget = botTarget
 				sCastMotive = 'R-激进的决斗:'..J.Chat.GetNormName( hCastTarget ).." 攻击:"..attackDamage.."队友:"..allyDamage
@@ -612,37 +615,36 @@ function X.ConsiderR()
 			return BOT_ACTION_DESIRE_ABSOLUTE, hCastTarget, sCastMotive		
 		end
 		
-		--保守的决斗
+		--保守的决斗 (never 1v5 / retreat-suicide into +2 enemy outnumber!)
 		if J.IsValidHero( npcEnemy )
 			and npcEnemy:CanBeSeen()
 			and not npcEnemy:IsInvulnerable()
 			and not J.IsSuspiciousIllusion( npcEnemy )
 			and not J.HasForbiddenModifier( npcEnemy )
 		then
-		
-			local attackDamage = npcEnemy:GetActualIncomingDamage( nDamage, DAMAGE_TYPE_PHYSICAL )
-			
-			--纠正估算错误
-			if attackDamage > nDamage then attackDamage = nDamage * 0.5 end
-			
-			local allyDamage = X.GetAllyToTargetDamage( npcEnemy, nDuration ) 
-			local totallyDamage = attackDamage * 0.6 + allyDamage * 0.9
-			local bSupportSafe2 = J.IsCore( bot )
-				or ( J.GetHP( bot ) >= 0.45 and ( J.GetHP( npcEnemy ) <= 0.42 or allyDamage >= npcEnemy:GetHealth() * 0.75 ) )
-			
-			if bSupportSafe2 and totallyDamage > npcEnemy:GetHealth()
-			then
-				local ememyPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 3.0, DAMAGE_TYPE_PHYSICAL )
-				local botPower = bot:GetEstimatedDamageToTarget( true, npcEnemy, 3.0, DAMAGE_TYPE_PHYSICAL )
-			
-				if bot:GetHealth() * 1.1 / ememyPower > npcEnemy:GetHealth() / botPower
-				then			
-					hCastTarget = npcEnemy
-					sCastMotive = 'R-保守的决斗:'..J.Chat.GetNormName( hCastTarget ).." 攻击:"..attackDamage.."队友:"..allyDamage
-					return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive	
+			local nDuelAllies2 = #J.GetAlliesNearLoc( npcEnemy:GetLocation(), 1200 )
+			local nDuelEnemies2 = #J.GetEnemiesNearLoc( npcEnemy:GetLocation(), 1200 )
+			local bDuelNumbersOk = ( nDuelEnemies2 < nDuelAllies2 + 2 )
+				and ( not J.IsRetreating( bot ) or nDuelAllies2 >= nDuelEnemies2 )
+			if bDuelNumbersOk then
+				local attackDamage = npcEnemy:GetActualIncomingDamage( nDamage, DAMAGE_TYPE_PHYSICAL )
+				if attackDamage > nDamage then attackDamage = nDamage * 0.5 end
+				local allyDamage = X.GetAllyToTargetDamage( npcEnemy, nDuration ) 
+				local totallyDamage = attackDamage * 0.6 + allyDamage * 0.9
+				local bSupportSafe2 = J.IsCore( bot )
+					or ( J.GetHP( bot ) >= 0.45 and ( J.GetHP( npcEnemy ) <= 0.42 or allyDamage >= npcEnemy:GetHealth() * 0.75 ) )
+				if bSupportSafe2 and totallyDamage > npcEnemy:GetHealth()
+				then
+					local ememyPower = npcEnemy:GetEstimatedDamageToTarget( true, bot, 3.0, DAMAGE_TYPE_PHYSICAL )
+					local botPower = bot:GetEstimatedDamageToTarget( true, npcEnemy, 3.0, DAMAGE_TYPE_PHYSICAL )
+					if bot:GetHealth() * 1.1 / ememyPower > npcEnemy:GetHealth() / botPower
+					then			
+						hCastTarget = npcEnemy
+						sCastMotive = 'R-保守的决斗:'..J.Chat.GetNormName( hCastTarget ).." 攻击:"..attackDamage.."队友:"..allyDamage
+						return BOT_ACTION_DESIRE_HIGH, hCastTarget, sCastMotive	
+					end
 				end
 			end
-		
 		end
 		
 	end

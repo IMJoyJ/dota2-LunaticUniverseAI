@@ -720,24 +720,27 @@ function M.Init(S, State, common)
 			and DotaTime() <= (State.hg3ManDefense.untilTime or -1)
 	end
 
-	-- Count alive healthy teammates outside `minDist` of `loc` who have TP ready or are already TPing home.
-	-- When defenders on High Ground get attacked, treat outside TP-ready teammates as present and counter-attack immediately!
-	function S.CountTPReadyAlliesOutside(loc, minDist)
+	-- Count alive healthy teammates outside `minDist` of `loc` who are ACTIVELY teleporting in to `loc` (<=2400u),
+	-- OR (only when `includeReadyTP == true`, i.e. an HG defender was just hit on HG plateau!) have TP off cooldown
+	-- outside Fountain so defenders counter-attack on Tick 1 while split-pushing cores TP home (R12C).
+	function S.CountTPReadyAlliesOutside(loc, minDist, includeReadyTP)
 		if loc == nil then return 0 end
 		S.UpdateTracker()
 		local myTeam = GetTeam()
 		local rMin = minDist or 1650
+		local ftnLoc = J.GetTeamFountain()
 		local incoming = {}
 		for _, tp in ipairs(GetIncomingTeleports() or {}) do
 			if tp ~= nil and tp.playerid ~= nil and GetTeamForPlayer(tp.playerid) == myTeam
-			and tp.location ~= nil and J.GetDistance(tp.location, loc) <= 3200 then
+			and tp.location ~= nil and J.GetDistance(tp.location, loc) <= 2400 then
 				incoming[tp.playerid] = true
 			end
 		end
 		local cnt = 0
 		for pid, al in pairs(State.allies) do
 			if al.alive and al.loc ~= nil and (al.hp or 1.0) >= 0.45 and J.GetDistance(al.loc, loc) > rMin then
-				if al.canTP or incoming[pid] then
+				local inOwnFtn = (ftnLoc ~= nil and J.GetDistance(al.loc, ftnLoc) <= 1050)
+				if incoming[pid] or (includeReadyTP == true and al.canTP and not inOwnFtn) then
 					cnt = cnt + 1
 				end
 			end

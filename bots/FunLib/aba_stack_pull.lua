@@ -905,68 +905,51 @@ function SP.Think(bot)
 
 	local pullDest = (bs.task == "pull") and ResolvePullOutDest(bot, camp, bs) or nil
 	local waveETA = (bs.task == "pull") and GetApproachingAlliedWaveETA(bot:GetAssignedLane(), pullDest) or nil
-	local walkInSec = math.max(0, math.min(distToCamp, 520) - atkRangeT) / msT
-	local leadTime = baseLead + walkInSec
-	local maxNeutRange = 150
-	for _, nc in ipairs(neutrals) do local nr = (nc.GetAttackRange and nc:GetAttackRange()) or 150; if nr > maxNeutRange then maxNeutRange = nr end end
-	local rangedNeutShift = (bs.task == "stack" and camp.stackStart >= 54.5 and maxNeutRange >= 300 and maxNeutRange > atkRangeT) and Clamp((maxNeutRange - atkRangeT) / msT + 0.40, 0.85, 1.45) or 0
-	local effStackStart = camp.stackStart - rangedNeutShift
-	local pullChaseSec = (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
-	local triggerSec = (bs.task == "stack") and (effStackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime)
-	local stagingLoc = PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy)
-
-	local aggroReach = math.max(580, (bot:GetAttackRange() or 150) + 150)
+	local maxNeutRange, hasHealerNeut = 150, false
+	for _, nc in ipairs(neutrals) do
+		local nr = (nc.GetAttackRange and nc:GetAttackRange()) or 150
+		if nr > maxNeutRange then maxNeutRange = nr end
+		if string.find(nc:GetUnitName() or "", "high_priest", 1, true) then hasHealerNeut = true end
+	end
+	local todNow = (GetTimeOfDay ~= nil) and GetTimeOfDay() or 0.5
+	local bodyPullStack = (bs.task == "stack" and hasHealerNeut and todNow >= 0.25 and todNow < 0.75)
+	local effReach = bodyPullStack and 180 or atkRangeT
+	local leadTime = baseLead + math.max(0, math.min(distToCamp, 520) - effReach) / msT
+	local rangedNeutShift = (bs.task == "stack" and camp.stackStart >= 54.5 and maxNeutRange >= 300 and (maxNeutRange > effReach or hasHealerNeut))
+		and Clamp(math.max(0, maxNeutRange - effReach) / msT + (hasHealerNeut and (bodyPullStack and 0.45 or 0.85) or 0.40), hasHealerNeut and 1.15 or 0.85, hasHealerNeut and 1.65 or 1.45) or 0
+	local effStackStart, pullChaseSec = camp.stackStart - rangedNeutShift, (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
+	local triggerSec, stagingLoc, aggroReach = (bs.task == "stack") and (effStackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime), PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy), math.max(580, atkRangeT + 150)
 	if bs.phase == "approach" then
 		local readyTime
 		if bs.task == "pull" then
 			local winSpan = WrapMod60(bs.pullEndSec - bs.pullStartSec) + leadTime + 3.0
-			if waveETA ~= nil and WrapMod60(sec - (bs.pullStartSec - 2.2)) <= winSpan + 2.2 then
-				readyTime = (waveETA <= pullChaseSec and waveETA >= 0.8)
-			else
-				readyTime = WrapMod60(sec - triggerSec) <= winSpan
-			end
-		else
-			readyTime = (sec >= triggerSec)
-		end
+			readyTime = (waveETA ~= nil and WrapMod60(sec - (bs.pullStartSec - 2.2)) <= winSpan + 2.2) and (waveETA <= pullChaseSec and waveETA >= 0.8) or (WrapMod60(sec - triggerSec) <= winSpan)
+		else readyTime = (sec >= triggerSec) end
 		if readyTime and (distToCamp <= aggroReach or (#neutrals > 0 and GetUnitToUnitDistance(bot, neutrals[1]) <= aggroReach)) then
 			bs.phase = "aggro"
 		else
-			local moveGoal = stagingLoc
-			local imminent = (bs.task == "pull") and (WrapMod60(triggerSec - sec) <= 1.2 or readyTime) or (sec >= triggerSec - 1.2)
-			if imminent and distToCamp > aggroReach and GetUnitToLocationDistance(bot, stagingLoc) > distToCamp + 120 then
-				moveGoal = (#neutrals > 0) and neutrals[1]:GetLocation() or camp.loc
-			end
+			local moveGoal, imminent = stagingLoc, (bs.task == "pull") and (WrapMod60(triggerSec - sec) <= 1.2 or readyTime) or (sec >= triggerSec - 1.2)
+			if imminent and distToCamp > aggroReach and GetUnitToLocationDistance(bot, stagingLoc) > distToCamp + 120 then moveGoal = (#neutrals > 0) and neutrals[1]:GetLocation() or camp.loc end
 			local earlyAggro = bot:WasRecentlyDamagedByCreep(0.6)
-			if not earlyAggro then
-				for _, nc in ipairs(neutrals) do if nc:GetAttackTarget() == bot then earlyAggro = true; break end end
-			end
-			if earlyAggro then
-				bot:Action_MoveToLocation(PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 680, 520))
-			elseif GetUnitToLocationDistance(bot, moveGoal) > 65 then
-				bot:Action_MoveToLocation(moveGoal)
-			else
-				bot:Action_ClearActions(false)
-			end
+			if not earlyAggro then for _, nc in ipairs(neutrals) do if nc:GetAttackTarget() == bot then earlyAggro = true; break end end end
+			if earlyAggro then bot:Action_MoveToLocation(PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 680, 520))
+			elseif GetUnitToLocationDistance(bot, moveGoal) > 65 then bot:Action_MoveToLocation(moveGoal)
+			else bot:Action_ClearActions(false) end
 			return true
 		end
 	end
 
-	-- Aggro phase: draw neutral aggro once, then immediately sprint along pull direction!
+	-- Aggro phase: draw neutral aggro once (body-pull daytime healer-troll camps without attacking!), then sprint along pull ray!
 	if bs.phase == "aggro" then
 		local aggroed = bot:WasRecentlyDamagedByCreep(1.0)
 		if not aggroed then
 			for _, nc in ipairs(neutrals) do
-				if nc:GetAttackTarget() == bot or (bs.aggroIssuedAt > 0 and (now - bs.aggroIssuedAt) >= 0.35 and GetUnitToLocationDistance(nc, camp.loc) > 190) then
-					aggroed = true; break
-				end
+				if nc:GetAttackTarget() == bot or (bs.aggroIssuedAt > 0 and (now - bs.aggroIssuedAt) >= 0.35 and GetUnitToLocationDistance(nc, camp.loc) > 190) then aggroed = true; break end
 			end
 		end
 		local lastAtkT = (bot.GetLastAttackTime and bot:GetLastAttackTime()) or -100
-		local shotLaunched = (bs.aggroIssuedAt > 0) and (
-			(bs.aggroIssuedGameTime ~= nil and bs.aggroIssuedGameTime > 0 and lastAtkT >= bs.aggroIssuedGameTime + 0.02)
-			or ((now - bs.aggroIssuedAt) >= (isRanged and 1.05 or 0.85))
-		)
-		local confirmedAggro = (bs.aggroIssuedAt > 0 and (shotLaunched or (aggroed and (now - bs.aggroIssuedAt) >= 0.20))) or (bot:IsDisarmed() and aggroed) or (not isRanged and aggroed and ((bs.task ~= "stack") or (sec >= effStackStart - 0.20)))
+		local shotLaunched = (bs.aggroIssuedAt > 0) and ((bs.aggroIssuedGameTime ~= nil and bs.aggroIssuedGameTime > 0 and lastAtkT >= bs.aggroIssuedGameTime + 0.02) or ((now - bs.aggroIssuedAt) >= (isRanged and 1.05 or 0.85)))
+		local confirmedAggro = (bs.aggroIssuedAt > 0 and (shotLaunched or (aggroed and (now - bs.aggroIssuedAt) >= 0.20))) or ((bot:IsDisarmed() or not isRanged or bodyPullStack) and aggroed)
 		if confirmedAggro and ((bs.task ~= "stack") or (sec >= effStackStart - 0.20)) then
 			bs.phase, bs.pullOutAt = "pull_out", now
 			bot:Action_MoveToLocation(ResolvePullOutDest(bot, camp, bs))
@@ -979,17 +962,15 @@ function SP.Think(bot)
 			local target, bestD = neutrals[1], GetUnitToUnitDistance(bot, neutrals[1])
 			for i = 2, #neutrals do
 				local d = GetUnitToUnitDistance(bot, neutrals[i])
-				if d < bestD then bestD, target = d, neutrals[i] end
+				if hasHealerNeut and not bodyPullStack then
+					if (neutrals[i]:GetHealth() or 0) > (target:GetHealth() or 0) then bestD, target = d, neutrals[i] end
+				elseif d < bestD then bestD, target = d, neutrals[i] end
 			end
-			if not bot:IsDisarmed() and bestD <= math.max(175, (bot:GetAttackRange() or 150) + 15) then
+			if (not bodyPullStack) and (not bot:IsDisarmed()) and bestD <= math.max(175, atkRangeT + 15) then
 				if bs.aggroIssuedAt < 0 then bs.aggroIssuedAt, bs.aggroIssuedGameTime = now, GameTime() end
 				bot:Action_AttackUnit(target, true)
-			else
-				bot:Action_MoveToLocation(target:GetLocation())
-			end
-		else
-			bot:Action_MoveToLocation(camp.loc)
-		end
+			else bot:Action_MoveToLocation(target:GetLocation()) end
+		else bot:Action_MoveToLocation(camp.loc) end
 		return true
 	end
 

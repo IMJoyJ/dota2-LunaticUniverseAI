@@ -600,20 +600,41 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const baseEnemies2600 = buildingTier >= 3 && ancient !== null ? jmz.GetEnemiesNearLoc(ancient.GetLocation(), 2600) : [];
     const effEnemyCountHub = math.max(lEnemies.length, baseEnemies2600.length);
     const enemiesOnTower = isT2OrHG ? jmz.GetEnemiesNearLoc(hub, buildingTier >= 3 ? 1020 : 1400) : [];
+    const defFtnLoc = jmz.GetTeamFountain();
+    const useAncRadiusForAllies = buildingTier >= 4 || ancientExposedDesire || enemiesAtAncient > 0;
     const alliesAtTower = isT2OrHG
-        ? (buildingTier >= 3 && ancient !== null ? jmz.GetAlliesNearLoc(ancient.GetLocation(), 2400) : jmz.GetAlliesNearLoc(hub, 1650))
+        ? (useAncRadiusForAllies && ancient !== null ? jmz.GetAlliesNearLoc(ancient.GetLocation(), 2200) : jmz.GetAlliesNearLoc(hub, buildingTier >= 3 ? 1550 : 1650))
         : [];
     let healthyAlliesAtTower = 0;
     let hgAllyAttacked = false;
     for (const al of alliesAtTower) {
-        if (jmz.IsValidHero(al) && jmz.GetHP(al) >= 0.42) healthyAlliesAtTower++;
+        const inFountainDeep =
+            defFtnLoc !== null &&
+            GetUnitToLocationDistance(al, defFtnLoc) <= 950 &&
+            GetUnitToLocationDistance(al, hub) > 1250;
+        const retreatingOut = al.GetActiveMode && al.GetActiveMode() === BotMode.Retreat && jmz.GetHP(al) < 0.70;
+        if (jmz.IsValidHero(al) && jmz.GetHP(al) >= 0.42 && !inFountainDeep && !retreatingOut) healthyAlliesAtTower++;
         if (buildingTier >= 3 && jmz.IsValidHero(al) && al.WasRecentlyDamagedByAnyHero(3.0)) hgAllyAttacked = true;
     }
+    const ancHeightDes = ancient !== null && GetHeightLevel ? GetHeightLevel(ancient.GetLocation()) : null;
+    let enemiesPhysicallyOnHG = 0;
+    if (buildingTier === 3) {
+        for (const en of enemiesOnTower) {
+            if (jmz.IsValidHero(en) && (ancHeightDes === null || GetHeightLevel(en.GetLocation()) >= ancHeightDes)) {
+                enemiesPhysicallyOnHG++;
+            }
+        }
+    }
     const tpReinforceAtTower =
-        buildingTier >= 3 && hgAllyAttacked && (Strategy as any).CountTPReadyAlliesOutside
-            ? ((Strategy as any).CountTPReadyAlliesOutside(ancient !== null ? ancient.GetLocation() : hub, 2400) as number)
+        buildingTier >= 3 && (Strategy as any).CountTPReadyAlliesOutside
+            ? ((Strategy as any).CountTPReadyAlliesOutside(
+                  useAncRadiusForAllies && ancient !== null ? ancient.GetLocation() : hub,
+                  1550,
+                  hgAllyAttacked && (buildingTier >= 4 || enemiesPhysicallyOnHG >= 1)
+              ) as number)
             : 0;
     const effHealthyAtTower = healthyAlliesAtTower + tpReinforceAtTower;
+    const aliveAlliesDes = jmz.GetNumOfAliveHeroes(false);
     let deadCoreSoonDes = 0;
     if (buildingTier >= 3) {
         for (let i = 1; i <= 5; i++) {
@@ -625,7 +646,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
             }
         }
     }
-    const baseFightDes = buildingTier >= 3 && ancient !== null ? Strategy.EvaluateAreaFight(ancient.GetLocation(), 2600, bot) : null;
+    const baseFightDes = buildingTier >= 3 && ancient !== null ? Strategy.EvaluateAreaFight(useAncRadiusForAllies ? ancient.GetLocation() : hub, 1800, bot) : null;
     const needTowerDefenders = effEnemyCountHub >= 4 ? 4 : math.min(3, math.max(2, effEnemyCountHub));
     const severelyStaggeredHG =
         buildingTier >= 3 &&
@@ -633,18 +654,11 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
         ((effHealthyAtTower <= 2 && effEnemyCountHub >= effHealthyAtTower + 2) ||
             (effHealthyAtTower <= 3 &&
                 effEnemyCountHub >= 4 &&
-                ((baseFightDes !== null && baseFightDes.suicide) ||
-                    (effEnemyCountHub >= effHealthyAtTower + 2 && deadCoreSoonDes >= 1 && (baseFightDes === null || baseFightDes.ratio < 0.95)))));
+                (effEnemyCountHub >= effHealthyAtTower + 2 ||
+                    aliveAlliesDes > effHealthyAtTower ||
+                    (baseFightDes !== null && baseFightDes.suicide) ||
+                    (deadCoreSoonDes >= 1 && (baseFightDes === null || baseFightDes.ratio < 0.98)))));
     const enemyAegisDes = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
-    const ancHeightDes = ancient !== null && GetHeightLevel ? GetHeightLevel(ancient.GetLocation()) : null;
-    let enemiesPhysicallyOnHG = 0;
-    if (buildingTier === 3) {
-        for (const en of enemiesOnTower) {
-            if (jmz.IsValidHero(en) && (ancHeightDes === null || GetHeightLevel(en.GetLocation()) >= ancHeightDes)) {
-                enemiesPhysicallyOnHG++;
-            }
-        }
-    }
     const holdRampUntilEnemyClimbsHG =
         buildingTier === 3 &&
         !ancientExposedDesire &&
