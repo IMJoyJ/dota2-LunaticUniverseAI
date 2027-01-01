@@ -49,8 +49,8 @@ sRoleItemsBuyList['pos_3'] = {
     "item_phase_boots",
     "item_echo_sabre",
     "item_blink",
-    "item_aghanims_shard",
     "item_black_king_bar",--
+    "item_aghanims_shard",
     "item_harpoon",--
     "item_basher",
     nUtility,--

@@ -48,11 +48,11 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_phylactery",
 	"item_aghanims_shard",
 	"item_kaya_and_sange",--
-	"item_travel_boots",
-	"item_black_king_bar",--
 	"item_ultimate_scepter",
-	"item_caduceus",--
+	"item_black_king_bar",--
 	"item_octarine_core",--
+	"item_refresher",--
+	"item_travel_boots",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--
@@ -84,11 +84,11 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_phylactery",
 	"item_aghanims_shard",
 	"item_kaya_and_sange",--
-	"item_travel_boots",
-	"item_black_king_bar",--
 	"item_ultimate_scepter",
-	"item_caduceus",--
+	"item_black_king_bar",--
 	"item_octarine_core",--
+	"item_refresher",--
+	"item_travel_boots",
 	"item_moon_shard",
 	"item_ultimate_scepter_2",
 	"item_sheepstick",--

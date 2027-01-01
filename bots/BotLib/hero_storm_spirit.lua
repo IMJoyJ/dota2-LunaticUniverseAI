@@ -4,6 +4,7 @@ local X = {}
 local bot = GetBot()
 
 local J = require( GetScriptDirectory()..'/FunLib/jmz_func' )
+local Strategy = require( GetScriptDirectory()..'/FunLib/aba_strategy' )
 local Minion = dofile( GetScriptDirectory()..'/FunLib/aba_minion' )
 local sTalentList = J.Skill.GetTalentList( bot )
 local sAbilityList = J.Skill.GetAbilityList( bot )
@@ -45,18 +46,16 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_null_talisman",
 	"item_magic_wand",
 	"item_power_treads",
-	"item_falcon_blade",
-	"item_witch_blade",
+	"item_orchid",
 	"item_kaya_and_sange",--
 	"item_black_king_bar",--
-	"item_devastator",--
-	"item_orchid",
-	"item_aghanims_shard",
 	"item_bloodthorn",--
+	"item_shivas_guard",--
+	"item_aghanims_shard",
 	"item_sheepstick",--
+	"item_ultimate_scepter_2",
 	"item_travel_boots",
 	"item_moon_shard",
-	"item_ultimate_scepter_2",
 	"item_travel_boots_2",--
 }
 
@@ -369,25 +368,44 @@ function X.ConsiderStaticRemnant()
 		end
 	end
 
-	local nEnemyCreeps = bot:GetNearbyCreeps(math.min(nCastRange, 1600), true)
+	local creepSearchRange = math.max(nCastRange, nAttackRange + 150)
+	local nEnemyCreeps = bot:GetNearbyCreeps(math.min(creepSearchRange, 1600), true)
 	if  J.IsFarming(bot)
 	and nAbilityLevel >= 2
 	and nManaAfter > 0.25
 	and J.IsAttacking(bot)
+	and nEnemyCreeps ~= nil and #nEnemyCreeps > 0
 	then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) and J.IsInRange(bot, nEnemyCreeps[1], nCastRange) then
-			local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
-			if nLocationAoE.count >= 2 or (nLocationAoE.count == 1 and nEnemyCreeps[1]:IsAncientCreep()) then
-				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) then
+			if bPointTargeted and J.IsInRange(bot, nEnemyCreeps[1], nCastRange) then
+				local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
+				if nLocationAoE.count >= 2 or (nLocationAoE.count == 1 and nEnemyCreeps[1]:IsAncientCreep()) then
+					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+				end
+			elseif not bPointTargeted then
+				local closeCreeps = bot:GetNearbyCreeps(nRadius + 110, true)
+				local hasCloseAOE = (closeCreeps ~= nil and (#closeCreeps >= 2 or (#closeCreeps == 1 and J.IsValid(closeCreeps[1]) and (closeCreeps[1]:IsAncientCreep() or (closeCreeps[1]:GetHealth() or 0) >= 450))))
+				local wantOverloadProc = (not bot:HasModifier('modifier_storm_spirit_overload') and nManaAfter > 0.35 and (#nEnemyCreeps >= 2 or nEnemyCreeps[1]:IsAncientCreep()))
+				if hasCloseAOE or wantOverloadProc then
+					return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+				end
 			end
 		end
 	end
 
-	if (J.IsPushing(bot) or J.IsDefending(bot)) and nManaAfter > 0.25 then
-		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) and J.IsInRange(bot, nEnemyCreeps[1], nCastRange) then
-			local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
-			if nLocationAoE.count >= 3 then
-				return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+	if (J.IsPushing(bot) or J.IsDefending(bot)) and nManaAfter > 0.25 and nEnemyCreeps ~= nil and #nEnemyCreeps > 0 then
+		if J.CanBeAttacked(nEnemyCreeps[1]) and not J.IsRunning(nEnemyCreeps[1]) then
+			if bPointTargeted and J.IsInRange(bot, nEnemyCreeps[1], nCastRange) then
+				local nLocationAoE = bot:FindAoELocation(true, false, nEnemyCreeps[1]:GetLocation(), 0, nRadius, 0, 0)
+				if nLocationAoE.count >= 3 then
+					return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
+				end
+			elseif not bPointTargeted then
+				local closeCreeps = bot:GetNearbyCreeps(nRadius + 110, true)
+				if (closeCreeps ~= nil and #closeCreeps >= 2)
+				or (not bot:HasModifier('modifier_storm_spirit_overload') and nManaAfter > 0.40 and #nEnemyCreeps >= 3) then
+					return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+				end
 			end
 		end
 	end
@@ -681,19 +699,22 @@ function X.ConsiderBallLightning()
 
 	if  J.IsGoingOnSomeone(bot)
 	and nMana > 0.15
+	and (bot._hgHoldUntil or 0) <= DotaTime()
 	then
 		if J.IsValidTarget(botTarget)
 		and J.IsInRange(bot, botTarget, 1400)
 		and J.CanCastOnNonMagicImmune(botTarget)
 		and J.CanBeAttacked(botTarget)
-		and not J.IsDisabled(botTarget)
 		and not botTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
-		and J.WeAreStronger(bot, 1400)
 		then
-			local distance = GetUnitToUnitDistance(bot, botTarget)
-			if distance > botAttackRange or not bot:HasModifier('modifier_storm_spirit_overload') then
-				local nDelay = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint
-				return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, nDelay)
+			local nAlliesTgt = J.GetAlliesNearLoc(botTarget:GetLocation(), 1200)
+			local nEnemiesTgt = J.GetEnemiesNearLoc(botTarget:GetLocation(), 1200)
+			if #nAlliesTgt >= #nEnemiesTgt or J.GetHP(botTarget) < 0.38 or J.WeAreStronger(bot, 1400) then
+				local distance = GetUnitToUnitDistance(bot, botTarget)
+				if distance > botAttackRange or not bot:HasModifier('modifier_storm_spirit_overload') then
+					local nDelay = (GetUnitToUnitDistance(bot, botTarget) / nSpeed) + nCastPoint
+					return BOT_ACTION_DESIRE_HIGH, J.GetCorrectLoc(botTarget, nDelay)
+				end
 			end
 		end
 	end
@@ -715,20 +736,36 @@ function X.ConsiderBallLightning()
 		end
 	end
 
-	-- if  J.IsFarming(bot)
-	-- and J.IsAttacking(bot)
-	-- and nMana > 0.7
-	-- then
-	-- 	local nCreeps = bot:GetNearbyCreeps(900, true)
-
-	-- 	if J.CanBeAttacked(nCreeps[1])
-	-- 	and not J.IsRunning(nCreeps[1])
-	-- 	and (#nCreeps >= 2 or #nCreeps == 1 and nCreeps[1]:IsAncientCreep())
-	-- 	and GetUnitToLocationDistance(bot, J.GetCenterOfUnits(nCreeps)) > 300
-	-- 	then
-	-- 		return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nCreeps)
-	-- 	end
-	-- end
+	if J.IsFarming(bot)
+	and not J.IsInLaningPhase()
+	and J.GetHP(bot) > 0.50
+	and #J.GetEnemiesNearLoc(bot:GetLocation(), 1500) == 0
+	and #(bot:GetNearbyTowers(1100, true) or {}) == 0
+	then
+		if J.IsAttacking(bot) and nMana > 0.45 then
+			local nCreeps = bot:GetNearbyCreeps(750, true)
+			if nCreeps ~= nil and #nCreeps > 0 and J.CanBeAttacked(nCreeps[1]) and not J.IsRunning(nCreeps[1])
+			and (#nCreeps >= 2 or (#nCreeps == 1 and nCreeps[1]:IsAncientCreep())) then
+				local cLoc = J.GetCenterOfUnits(nCreeps)
+				local dC = GetUnitToLocationDistance(bot, cLoc)
+				if (not IsStaticRemnantPointTargeted() and dC > 240 and dC <= 620)
+				or (nMana > 0.58 and not bot:HasModifier('modifier_storm_spirit_overload') and dC <= 550) then
+					local zipLoc = (dC > 220) and cLoc or J.Site.GetXUnitsTowardsLocation(bot, cLoc, 140)
+					if zipLoc ~= nil and IsLocationPassable(zipLoc) then
+						return BOT_ACTION_DESIRE_HIGH, zipLoc
+					end
+				end
+			end
+		elseif nMana > 0.65 and bot.farmLocation ~= nil then
+			local dFarm = GetUnitToLocationDistance(bot, bot.farmLocation)
+			if dFarm > 550 and dFarm <= 1350
+			and #J.GetEnemiesNearLoc(bot.farmLocation, 1600) == 0
+			and IsLocationPassable(bot.farmLocation)
+			and (Strategy.CanSoloCrossHalfCourt == nil or Strategy.CanSoloCrossHalfCourt(bot, bot.farmLocation)) then
+				return BOT_ACTION_DESIRE_HIGH, bot.farmLocation
+			end
+		end
+	end
 
 	return BOT_ACTION_DESIRE_NONE, 0
 end
