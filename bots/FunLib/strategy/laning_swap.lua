@@ -440,13 +440,14 @@ function M.Init(S, State, common)
 
 	-- Laning-phase sidelane CC support Mid gank:
 	-- When Mid is losing OR enemy Mid pushes onto our side of river (4:00+ / Turbo 2:30+),
-	-- dispatch the nearest healthy sidelane Pos 4/5 with stun/root/strong slow to 2v1 Mid!
+	-- dispatch our offlane roaming Pos 4 with stun/root/strong slow to 2v1 Mid — NEVER pull Safelane
+	-- Pos 5 away from protecting Pos 1 and executing the 2-minute Small Camp double-stack/pull cadence!
 	function S.GetLaningMidHelpOrder(bot)
 		if bot == nil or bot:IsNull() or not bot:IsAlive() then return nil end
 		local now = DotaTime()
 		local startSec = common.IsTurbo() and 150 or 240
 		if now < startSec or not J.IsInLaningPhase() then return nil end
-		if J.GetPosition(bot) < 4 or (bot:GetLevel() or 1) < 3 then return nil end
+		if J.GetPosition(bot) ~= 4 or (bot:GetLevel() or 1) < 3 then return nil end
 		if J.GetHP(bot) < 0.55 or J.GetMP(bot) < 0.38 then return nil end
 
 		local pid = bot:GetPlayerID()

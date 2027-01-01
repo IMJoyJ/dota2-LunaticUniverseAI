@@ -523,6 +523,13 @@ function M.GetDesire(bot, state, deps)
 				local isMidLaner = (bot == midAlly or botAssignedLane == LANE_MID or botPos == 2)
 				local cycleKey = math.floor(DotaTime() / 120)
 				local powerRuneTakenThisCycle = (DotaTime() >= 355) and (bot._lastPowerRuneCycle == cycleKey)
+				-- During laning, non-Mid / non-Bottle sidelane heroes (especially Safelane Pos 5 after grabbing own Bounty)
+				-- MUST NOT hike 2500-3400u into Mid river to steal Mid's Water/Power Rune and abandon their lane/stack cadence!
+				local sidelaneRiverBlocked = (not postLaning and not isMidLaner and not bBottle and not isDenySnatch)
+					and ((DotaTime() < 350 and rune.distance > 1200) or (botPos == 5 and rune.distance > 1200) or rune.distance > 1800)
+				if sidelaneRiverBlocked then
+					return ReturnLotusOrNone()
+				end
 				if rune.status == RUNE_STATUS_AVAILABLE then
 					-- When actively deny-snatching a rune from an enemy who beats our Mid, do NOT yield to IsEnemyPickRune!
 					if not isDenySnatch and selection.IsEnemyPickRune(bot, state, rune.location) then return BOT_MODE_DESIRE_NONE end

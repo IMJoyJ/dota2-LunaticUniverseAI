@@ -382,20 +382,24 @@ function X.ConsiderQ()
 	
 	
 	
-	--逃跑时移除状态
+	--逃跑时移除状态 (preserve Pounce mana unless rooted/heavily slowed or we have mana for both Q + W!)
 	if J.IsRetreating( bot )
 	then
-		for _, npcEnemy in pairs( nInBonusEnemyList )
-		do
-			if J.IsValid( npcEnemy )
-				and J.CanCastOnMagicImmune( npcEnemy )
-				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 3.0 ) 
-						or bot:GetCurrentMovementSpeed() < 200 
-						or bot:IsRooted() )
-			then
-				hCastTarget = npcEnemy
-				sCastMotive = 'Q-撤退'..J.Chat.GetNormName( hCastTarget )
-				return BOT_ACTION_DESIRE_HIGH, sCastMotive
+		local bNeedDispelNow = ( bot:GetCurrentMovementSpeed() < 220 or bot:IsRooted() )
+		local bHasManaForBoth = ( not J.CanCastAbility( abilityW ) ) or ( ( bot:GetMana() - nManaCost ) >= abilityW:GetManaCost() )
+		if bNeedDispelNow or bHasManaForBoth then
+			for _, npcEnemy in pairs( nInBonusEnemyList )
+			do
+				if J.IsValid( npcEnemy )
+					and J.CanCastOnMagicImmune( npcEnemy )
+					and ( bot:WasRecentlyDamagedByHero( npcEnemy, 3.0 ) 
+							or bot:GetCurrentMovementSpeed() < 200 
+							or bot:IsRooted() )
+				then
+					hCastTarget = npcEnemy
+					sCastMotive = 'Q-撤退'..J.Chat.GetNormName( hCastTarget )
+					return BOT_ACTION_DESIRE_HIGH, sCastMotive
+				end
 			end
 		end
 	end
@@ -409,6 +413,8 @@ function X.ConsiderQ()
 	if J.IsLaning( bot )
 		and not bSupYieldLane
 		and nMP > 0.45
+		and nHP > 0.50
+		and ( not J.CanCastAbility( abilityW ) or ( bot:GetMana() - nManaCost ) >= abilityW:GetManaCost() )
 	then
 		local nQDamage = abilityQ:GetSpecialValueInt( 'total_damage' )
 		if nQDamage == nil or nQDamage <= 0 then nQDamage = 75 * nSkillLV end
@@ -511,10 +517,10 @@ function X.ConsiderW()
 	
 	
 	
-	--残血逃跑 (widen facing cone to 45 deg toward escape loc so diagonal sidelane retreats actually Pounce out!)
-	if J.IsRetreating( bot )
-		and J.IsRunning( bot )
-		and ( nSkillLV >= 2 or nHP < 0.7 )
+	--残血逃跑 (widen facing cone to 65 deg toward fountain/escape loc and never block pounce when melee enemy is <=100u behind us!)
+	local bEmergencyPounce = ( nHP < 0.38 and bot:WasRecentlyDamagedByAnyHero( 1.5 ) and bot:DistanceFromFountain() > 600 )
+	if ( J.IsRetreating( bot ) and J.IsRunning( bot ) and ( nSkillLV >= 2 or nHP < 0.7 ) )
+		or bEmergencyPounce
 	then
 		for _, npcEnemy in pairs( nInBonusEnemyList )
 		do
@@ -522,9 +528,10 @@ function X.ConsiderW()
 				and ( bot:WasRecentlyDamagedByHero( npcEnemy, 5.0 ) or #nInBonusEnemyList >= 2 or nHP < 0.40 )
 			then
 				local neastEnemyHero = nInBonusEnemyList[1]
-				if ( bot:IsFacingLocation( GetAncient(GetTeam()):GetLocation(), 45 )
-					or bot:IsFacingLocation( J.GetEscapeLoc(), 45 ) )
-					and not J.IsInRange( bot, neastEnemyHero, 100 )
+				if ( bot:IsFacingLocation( GetAncient(GetTeam()):GetLocation(), 65 )
+					or bot:IsFacingLocation( J.GetTeamFountain(), 65 )
+					or bot:IsFacingLocation( J.GetEscapeLoc(), 65 ) )
+					and ( neastEnemyHero == nil or not bot:IsFacingLocation( neastEnemyHero:GetLocation(), 55 ) )
 				then
 					hCastTarget = npcEnemy
 					sCastMotive = 'W-逃离:'..J.Chat.GetNormName( hCastTarget )
@@ -695,9 +702,9 @@ function X.ConsiderR()
 	
 	
 	--残血逃跑躲技能
-	if J.IsRetreating( bot )
-		and nHP < 0.6 and bot:WasRecentlyDamagedByAnyHero( 5.0 ) 
-		and ( X.IsEnemyCastAbility() or nHP < 0.5 or J.IsStunProjectileIncoming( bot, 800 ) )
+	if ( ( J.IsRetreating( bot ) and nHP < 0.6 and bot:WasRecentlyDamagedByAnyHero( 5.0 )
+			and ( X.IsEnemyCastAbility() or nHP < 0.5 or J.IsStunProjectileIncoming( bot, 800 ) ) )
+		or ( nHP < 0.36 and bot:WasRecentlyDamagedByAnyHero( 1.5 ) ) )
 		and #nInBonusEnemyList >= 1
 	then		
 		hCastTarget = bot

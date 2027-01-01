@@ -16,9 +16,10 @@ local tTalentTreeList = {--pos4,5
 
 local tAllAbilityBuildList = {
 						{3,1,2,3,3,6,3,2,2,2,6,1,1,1,6},--pos4,5
+						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--pos2 (Mid: max Ice Shards for 1800u ranged CS secure + harass)
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
+local nAbilityBuildList = (sRole == 'pos_2') and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
 
@@ -81,7 +82,27 @@ sRoleItemsBuyList['pos_1'] = {
 	"item_travel_boots_2",--
 }
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
+sRoleItemsBuyList['pos_2'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_quelling_blade",
+	"item_bottle",
+	"item_magic_wand",
+	"item_phase_boots",
+	"item_echo_sabre",
+	"item_blink",
+	"item_desolator",--
+	"item_black_king_bar",--
+	"item_harpoon",--
+	"item_ultimate_scepter",
+	"item_ultimate_scepter_2",
+	"item_assault",--
+	"item_travel_boots",
+	"item_aghanims_shard",
+	"item_overwhelming_blink",--
+	"item_moon_shard",
+	"item_travel_boots_2",--
+}
 
 sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_1']
 
@@ -356,6 +377,22 @@ function X.ConsiderIceShards()
                 if #nEnemyLaneCreeps >= 3 and ((bCore and J.GetMP(bot) > 0.42) or (not J.IsInLaningPhase() and J.GetMP(bot) > 0.55))
                 then
                     return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nEnemyLaneCreeps)
+                end
+
+                if sRole == 'pos_2' and IceShards:GetLevel() >= 2 and J.GetMP(bot) > 0.50 then
+                    for _, enemyHero in pairs(nEnemyHeroes) do
+                        if J.IsValidHero(enemyHero) and J.CanCastOnNonMagicImmune(enemyHero) and not J.IsSuspiciousIllusion(enemyHero)
+                        and J.IsInRange(bot, enemyHero, 1100) then
+                            local nearCr = 0
+                            for _, creep in pairs(nEnemyLaneCreeps) do
+                                if J.IsValid(creep) and GetUnitToUnitDistance(creep, enemyHero) <= nRadius + 90 then nearCr = nearCr + 1 end
+                            end
+                            if nearCr >= 1 then
+                                local eta = (GetUnitToUnitDistance(bot, enemyHero) / nSpeed) + nCastPoint
+                                return BOT_ACTION_DESIRE_HIGH, enemyHero:GetExtrapolatedLocation(eta)
+                            end
+                        end
+                    end
                 end
             end
         end

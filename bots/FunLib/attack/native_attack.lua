@@ -583,7 +583,7 @@ local function ScoreTarget(bot, target, state, ctx)
 			if al ~= bot and J.GetHP(al) < 0.72 and al:WasRecentlyDamagedByHero(target, 2.5) and SafeDist(al, target) <= 950 then allyAttacked = true; break end
 		end
 	end
-	if ctx.botHP >= 0.30 and (#ctx.alliesWithin2000 >= #ctx.enemyHeroes or tHp < 0.45) and ((dist <= ctx.botRawRange + 400 and (target:GetAttackTarget() == bot or bot:WasRecentlyDamagedByHero(target, 2.5) or (IsPushTowerMode(ctx.activeMode) and target:IsChanneling()))) or allyAttacked) then
+	if ctx.botHP >= 0.30 and (#ctx.alliesWithin2000 >= #ctx.enemyHeroes or tHp < 0.45) and ((dist <= ctx.botRawRange + 400 and (target:GetAttackTarget() == bot or (bot:WasRecentlyDamagedByHero(target, 2.5) and not (ctx.bLaning and ((target.GetAttackRange and target:GetAttackRange()) or 150) > ctx.botRawRange + 150 and dist > ctx.botRawRange + 120)) or (IsPushTowerMode(ctx.activeMode) and target:IsChanneling()))) or allyAttacked) then
 		mult = mult + (IsPushTowerMode(ctx.activeMode) and 0.85 or (allyAttacked and 0.70 or 0.45))
 	end
 	if targetStunned then mult = mult + 0.75 end
@@ -855,9 +855,9 @@ function M.GetDesire(bot, state)
 			if #ctx.enemyHeroes >= 2 and laneAllies < #ctx.enemyHeroes and tHp > 0.25 then desire = math.min(desire, 0.55)
 			elseif not ctx.bCore then
 				if tHp > 0.42 and (not hardCC) and not (laneAllies > #ctx.enemyHeroes and ctx.botHP >= 0.55) and not (coreAllIn and tHp < 0.55) then desire = math.min(desire, 0.58) end
-			elseif tHp > 0.48 and not bot:WasRecentlyDamagedByHero(bestTarget, 2.0) then
-				local farOrEqual = SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 or #ctx.enemyHeroes >= laneAllies
-				if (not hardCC) and (farOrEqual or tHp > 0.56) then desire = math.min(desire, 0.78) end
+			elseif tHp > 0.44 then
+				local outrangedPoke = ((bestTarget.GetAttackRange and bestTarget:GetAttackRange()) or 150) > ctx.botRawRange + 150 and SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 and laneAllies <= #ctx.enemyHeroes
+				if (not hardCC) and (outrangedPoke or (not bot:WasRecentlyDamagedByHero(bestTarget, 2.0) and (SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 or #ctx.enemyHeroes >= laneAllies or tHp > 0.56))) then desire = math.min(desire, 0.72) end
 			end
 		end
 		if ctx.activeMode == BOT_MODE_ATTACK and (bot:IsUsingAbility() or bot:IsChanneling() or J.GetHP(bestTarget) < 0.30) then desire = math.max(desire, 0.75) end

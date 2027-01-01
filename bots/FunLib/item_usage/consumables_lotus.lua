@@ -404,12 +404,13 @@ function M.Register( X, state )
 		local sCastMotive = nil
 
 
-		--share tango (only Pos 3/4/5 share tangos; Pos 1/2 cores never buy tangos to donate!)
+		--share tango (only healthy Pos 4/5 supports with >=2 charges share tangos; Pos 1/2/3 cores never donate their own tangos!)
 		local tCharge = hItem:GetCurrentCharges()
-		if	J.GetPosition(bot) >= 3
+		if	J.GetPosition(bot) >= 4
+				and J.GetHP(bot) >= 0.72
 				and bot:GetLevel() <= 12
 				and ( #hNearbyEnemyHeroList == 0 or nMode == BOT_MODE_LANING )
-				and tCharge >= 1
+				and tCharge >= 2
 				and DotaTime() > 10
 				and DotaTime() > J.Role['fLastGiveTangoTime'] + 40.0
 			then
@@ -452,7 +453,7 @@ function M.Register( X, state )
 		local botTarget = state.botTarget
 		local nMode = state.nMode
 
-		if bot:DistanceFromFountain() < 1800 or bot:HasModifier( "modifier_tango_heal" ) then return 0 end
+		if bot:DistanceFromFountain() < 1800 or bot:HasModifier( "modifier_tango_heal" ) or (DotaTime() - (bot._lastTangoOrderTime or -100)) < 2.2 then return 0 end
 
 		local nCastRange = 300 + aetherRange
 		local sCastType = 'tree'

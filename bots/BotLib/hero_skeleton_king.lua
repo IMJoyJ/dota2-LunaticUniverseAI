@@ -110,6 +110,7 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_boots",
 	"item_arcane_boots",
 	"item_glimmer_cape",--
 	"item_force_staff",--
@@ -301,18 +302,24 @@ function X.ConsiderQ()
 		end
 	end
 
-	--对线期间对敌方英雄使用
+	--对线期间对敌方英雄使用 (guard low-HP / enemy-tower / outnumbered lane pokes)
 	if bot:GetActiveMode() == BOT_MODE_LANING or nLV <= 5
 	then
-		for _, npcEnemy in pairs( nEnemysHerosInBonus )
-		do
-			if J.IsValid( npcEnemy )
-				and J.CanCastOnNonMagicImmune( npcEnemy )
-				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not J.IsDisabled( npcEnemy )
-				and J.GetAttackEnemysAllyCreepCount( npcEnemy, 1400 ) >= 4
-			then
-				return BOT_ACTION_DESIRE_HIGH, npcEnemy
+		local nEnemyTowers = bot:GetNearbyTowers( 780, true ) or {}
+		local nEnemy1100 = J.GetNearbyHeroes( bot, 1100, true, BOT_MODE_NONE ) or {}
+		local nMinLaneHP = ( #nEnemy1100 > #allyList ) and 0.65 or 0.48
+		if #nEnemyTowers == 0 and nHP >= nMinLaneHP then
+			for _, npcEnemy in pairs( nEnemysHerosInBonus )
+			do
+				if J.IsValid( npcEnemy )
+					and J.CanCastOnNonMagicImmune( npcEnemy )
+					and J.CanCastOnTargetAdvanced( npcEnemy )
+					and not J.IsDisabled( npcEnemy )
+					and GetUnitToUnitDistance( bot, npcEnemy ) <= nCastRange + 80
+					and J.GetAttackEnemysAllyCreepCount( npcEnemy, 1400 ) >= 4
+				then
+					return BOT_ACTION_DESIRE_HIGH, npcEnemy
+				end
 			end
 		end
 	end
@@ -437,7 +444,8 @@ function X.ConsiderQ()
 
 	--通用消耗敌人或受到伤害时保护自己
 	if ( #nEnemysHerosInView > 0 or bot:WasRecentlyDamagedByAnyHero( 3.0 ) )
-		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or #allyList >= 2 )
+		and ( bot:GetActiveMode() ~= BOT_MODE_RETREAT or ( #allyList >= 2 and nHP >= 0.45 ) )
+		and #( bot:GetNearbyTowers( 780, true ) or {} ) == 0
 		and #nEnemysHerosInRange >= 1
 		and nLV >= 7
 	then

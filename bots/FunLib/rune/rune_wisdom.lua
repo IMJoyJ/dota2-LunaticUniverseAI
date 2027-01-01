@@ -62,13 +62,15 @@ function M.GetWisdomAlly(vLocation)
 	local okS, Strat = pcall(require, GetScriptDirectory() .. '/FunLib/aba_strategy')
 	local target = nil
 	local targetScore = math.huge
+	local isEarlyWisdom = DotaTime() < (J.IsModeTurbo() and (6.5 * 60) or (10.5 * 60))
 	for i = 1, 5 do
 		local member = GetTeamMember(i)
 		if J.IsValidHero(member) and not J.IsDoingTormentor(member)
 		and not (okS and Strat ~= nil and Strat.ShouldJoinPushCampaign ~= nil and Strat.ShouldJoinPushCampaign(member)) then
 			local pos = J.GetPosition(member)
-			-- Prioritize Pos 4/5 supports (and low-level heroes); never pull Pos 1/2 across the map when a support can go!
-			local posPenalty = (pos <= 2 and 3800) or (pos == 3 and 1600) or 0
+			-- Prioritize Pos 4/5 supports; during 7:00 laning Wisdom Shrine (sits next to our Offlane!),
+			-- strongly prefer Pos 4 over Safelane Pos 5 so Pos 5 NEVER hikes across the map abandoning Pos 1 & pulls!
+			local posPenalty = (pos <= 2 and 3800) or (pos == 3 and 1600) or ((isEarlyWisdom and pos == 5) and 4500 or 0)
 			local memberScore = GetUnitToLocationDistance(member, vLocation) + posPenalty
 			if memberScore < targetScore then
 				target = member

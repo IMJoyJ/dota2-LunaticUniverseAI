@@ -24,7 +24,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-							{2,3,1,1,1,6,1,2,2,2,3,6,3,3,6},--pos1,2
+							{1,3,1,2,1,6,1,2,2,2,3,6,3,3,6},--pos1,2,3 (Lv1 Refraction for CS + survivability)
 							{2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--support (pos4/5: Meld minus-armor + Psionic Trap vision)
 }
 
@@ -353,8 +353,14 @@ function X.ConsiderQ()
 	local nManaCost = abilityQ:GetManaCost()
 
 	local tableNearbyEnemyHeroes = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE )
-	if nHP < 0.8
+	if nHP < 0.80 and not bot:HasModifier( 'modifier_templar_assassin_refraction_absorb' )
 	then
+		if nHP < 0.62 and bot:WasRecentlyDamagedByAnyHero( 1.5 ) then
+			return BOT_ACTION_DESIRE_MODERATE
+		end
+		if nHP < 0.38 and ( bot:WasRecentlyDamagedByAnyHero( 3.0 ) or #tableNearbyEnemyHeroes >= 1 ) then
+			return BOT_ACTION_DESIRE_HIGH
+		end
 		for _, npcEnemy in pairs( tableNearbyEnemyHeroes )
 		do
 			if bot:WasRecentlyDamagedByHero( npcEnemy, 1.0 )

@@ -647,6 +647,7 @@ function GetTreeLocation(treeId)
 end
 function CDOTA_Bot_Script:GetIncomingTrackingProjectiles() return {} end
 function CDOTA_Bot_Script:Action_MoveToLocation(loc) self._actions[#self._actions + 1] = { kind = "move", loc = loc } end
+function CDOTA_Bot_Script:Action_MoveToUnit(u) self._actions[#self._actions + 1] = { kind = "move_unit", unit = u } end
 function CDOTA_Bot_Script:Action_MoveDirectly(loc) self._actions[#self._actions + 1] = { kind = "move_direct", loc = loc } end
 function CDOTA_Bot_Script:Action_AttackUnit(tgt, once) self._actions[#self._actions + 1] = { kind = "attack", target = tgt, once = once } end
 function CDOTA_Bot_Script:Action_AttackMove(loc) self._actions[#self._actions + 1] = { kind = "attack_move", loc = loc } end
@@ -767,6 +768,9 @@ local function MakeUnit(spec)
 	end
 	if spec.hasObserverWard and u._isHero then
 		u._items[4] = MakeItem({ name = "item_ward_observer", charges = 1 })
+	end
+	if spec.inAlliedTowerAura then
+		u._modifiers["modifier_tower_aura_bonus"] = { time = 5.0, stacks = 1 }
 	end
 	if spec.hasTP ~= false and u._isHero and u._items[15] == nil then
 		u._items[15] = MakeItem({ name = "item_tpscroll", cd = spec.tpCd or 0, charges = spec.tpCharges or 1 })
@@ -1314,6 +1318,20 @@ function BuildWorld(cfg)
 			CL.Register(X, st)
 			local hItem = MakeItem({ name = "item_tango", charges = 2 })
 			return X.ConsiderItemDesire["item_tango_single"](hItem)
+		end,
+		evalTreeShare = function(bot, charges)
+			local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+			local CL = require(GetScriptDirectory() .. '/FunLib/item_usage/consumables_lotus')
+			J.Role['fLastGiveTangoTime'] = -100
+			local st = {
+				bot = bot, aetherRange = 0,
+				hNearbyEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE),
+				botTarget = bot:GetTarget(), nMode = bot:GetActiveMode(),
+			}
+			local X = { ConsiderItemDesire = {} }
+			CL.Register(X, st)
+			local hItem = MakeItem({ name = "item_tango", charges = charges or 3 })
+			return X.ConsiderItemDesire["item_tango"](hItem)
 		end,
 		evalLotusConsumable = function(bot)
 			local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
