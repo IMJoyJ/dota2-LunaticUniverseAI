@@ -161,7 +161,6 @@ function M.Init(S, State, common)
 		end
 		local enemyThreatImminent = (imminentHV >= 1 and (aliveEnemies + imminentTotal) >= 2)
 		local enemyThreatAliveNear = (aliveHVNear >= 1 and aliveEnemiesNear >= 2) or (aliveEnemiesNear >= 2)
-		if not enemyThreatImminent and not enemyThreatAliveNear then return false end
 		local nearCount, nearHP, nearLow, nearHealthy, allCount, allHP, allLow, allHealthy = 0, 0, 0, 0, 0, 0, 0, 0
 		for _, ally in pairs(State.allies) do
 			if ally.alive then
@@ -181,21 +180,23 @@ function M.Init(S, State, common)
 		local squadAvgHP = (nearCount >= 2) and (nearHP / nearCount) or (allCount > 0 and (allHP / allCount) or 1.0)
 		local squadLow, squadHealthy = (nearCount >= 2) and nearLow or allLow, (nearCount >= 2) and nearHealthy or allHealthy
 		if squadCount == 0 then return false end
+		local effDis = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW() or nil
+		local splitTrap = tier >= 2 and nearCount >= 1 and nearCount <= 3 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0) < 4500)
+			and not (effDis ~= nil and effDis.teamHasAegis) and (aliveEnemies + imminentTotal) >= math.max(4, nearCount + 1)
+			and (aliveEnemies >= math.max(4, nearCount + 1) or enemyThreatImminent or enemyThreatAliveNear)
+		if not enemyThreatImminent and not enemyThreatAliveNear and not splitTrap then return false end
 		if aliveEnemiesNear >= 2 and squadAvgHP < 0.42 and squadCount <= aliveEnemiesNear + 1 then return true end
 		if tier >= 3 and aliveEnemiesNear >= 3 and squadCount <= aliveEnemiesNear and squadHealthy <= 1 and squadAvgHP < 0.60 then return true end
-		local behindSplitTrap = tier >= 2 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0) < -1500)
-			and nearCount >= 1 and nearCount <= 3 and (aliveEnemies + imminentTotal) >= nearCount + 1
-		if not behindSplitTrap and not (squadHealthy <= 1 and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))) then return false end
-		if not behindSplitTrap and not enemyThreatImminent and squadCount >= aliveEnemiesNear + 2 then return false end
+		if not splitTrap and not (squadHealthy <= 1 and ((squadAvgHP < 0.52) or (squadAvgHP < 0.58 and squadLow >= math.max(2, math.ceil(squadCount * 0.6))))) then return false end
+		if not splitTrap and not enemyThreatImminent and squadCount >= aliveEnemiesNear + 2 then return false end
 		local objBuilding = GetLaneObjectiveBuilding(lane, tier)
 		local isExposedRax = (tier >= 3 and objBuilding ~= nil and not objBuilding:IsNull() and string.find(objBuilding:GetUnitName() or "", "rax") ~= nil)
-		local effDis = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW() or nil
 		if isExposedRax and effDis ~= nil and effDis.teamHasAegis and squadCount >= 4 and squadCount >= aliveEnemiesNear + 2 and squadAvgHP >= 0.45 then return false end
 		if objBuilding ~= nil and objBuilding:CanBeSeen() and objBuilding:GetMaxHealth() > 0 then
 			local finishThresh = isExposedRax and 0.45 or 0.28
 			if (objBuilding:GetHealth() / objBuilding:GetMaxHealth()) < finishThresh and aliveHVNear == 0 and minHVRevive > 2.5 then return false end
 		end
-		return enemyThreatImminent or (enemyThreatAliveNear and (behindSplitTrap or squadAvgHP < 0.45))
+		return splitTrap or enemyThreatImminent or (enemyThreatAliveNear and squadAvgHP < 0.45)
 	end
 
 	function S.ShouldDisbandLowHPPush(bot) return DotaTime() < (State.lowHPDisbandUntil or -100) end

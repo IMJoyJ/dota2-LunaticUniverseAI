@@ -59,7 +59,7 @@ sRoleItemsBuyList['pos_2'] = {
     "item_magic_wand",
     "item_boots",
     "item_phase_boots",
-    "item_radiance",--
+    "item_veil_of_discord",--
     "item_blink",
     "item_black_king_bar",--
     "item_shivas_guard",--

@@ -181,7 +181,7 @@ local function EvalLocationDanger(bot, loc, enemyTowers, enemyHeroes, survivabil
 	local lowAbsHp = (bot:GetHealth() or 600) <= 340
 	local ownTw = (nAllyTowers ~= nil) and nAllyTowers[1] or nil
 	local locUnderOwnTw = J.IsValidBuilding(ownTw) and GetUnitToLocationDistance(ownTw, loc) <= 850
-	local healthySoloCore = threat.outnumbered and IsCoreRole(bot) and botHp >= 0.62 and not lowAbsHp and not hasRegen and threat.posture ~= 'critical' and not bot:WasRecentlyDamagedByAnyHero(2.5)
+	local healthySoloCore = threat.outnumbered and IsCoreRole(bot) and botHp >= 0.48 and not lowAbsHp and not hasRegen and threat.posture ~= 'critical' and not bot:WasRecentlyDamagedByAnyHero(2.5)
 	local highRisk = hasRegen or (threat.outnumbered and not healthySoloCore) or botHp < 0.44 or lowAbsHp
 	local pokeCaution = (botHp < 0.72) or bot:WasRecentlyDamagedByAnyHero(3.5)
 	local botLv = SafeNumber(bot:GetLevel(), 1)
@@ -259,10 +259,10 @@ local function ComputeLaneAnchor(bot, lane, s, nAllyCreeps, nEnemyCreeps, nAllyH
 	local enemyCreepHp, creepsTargetingBot = SumCreepHpNear(nEnemyCreeps, frontLoc, 700, bot)
 	standback = standback + RemapValClamped(allyCreepHp - enemyCreepHp, 200.0, -800.0, -50.0, 100.0)
 
-	-- 4. (c) Outnumbered / creep-soak penalty (moderate +175 for healthy 62%+ solo core so support pull/rune never freezes CS!)
+	-- 4. (c) Outnumbered / creep-soak penalty (moderate +175 for 48%+ solo core so support pull/rune never freezes CS!)
 	local surv, botHp, inOwnTw = ComputeBotSurvivability(bot), J.GetHP(bot), IsUnitNearOwnTower(bot, nAllyTowers)
 	if threat.outnumbered and not inOwnTw then
-		standback = standback + ((IsCoreRole(bot) and botHp >= 0.62 and threat.posture ~= 'critical' and not bot:WasRecentlyDamagedByAnyHero(2.5)) and 175.0 or 420.0)
+		standback = standback + ((IsCoreRole(bot) and botHp >= 0.48 and (bot:GetHealth() or 600) > 340 and threat.posture ~= 'critical' and not bot:WasRecentlyDamagedByAnyHero(2.5)) and 175.0 or 420.0)
 	elseif creepsTargetingBot > GetAllowedCreepAggroCount(bot, surv) or threat.outnumbered then
 		standback = standback + (inOwnTw and 90.0 or 200.0)
 	end
@@ -643,13 +643,15 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 end
 
 -- Preserved 7.42 Features & Laning_v4 Sub-Behaviors
--- Eat Tango proactively (>=140 missing HP or <78% HP) even under DoT ticks, picking safest tree
+-- Eat Tango only after meaningful harass (<68% HP & >=220 missing HP, or <58% HP on fragile heroes) so base regen covers light chips instead of burning 15 Tangos by 1:40!
 local function ConsiderLaningTango(bot)
-	if bot:HasModifier('modifier_tango_heal') then return BOT_ACTION_DESIRE_NONE, nil, -1 end
+	if bot:HasModifier('modifier_tango_heal') or bot:HasModifier('modifier_flask_healing') then return BOT_ACTION_DESIRE_NONE, nil, -1 end
 	local slot = J.FindItemSlotNotInNonbackpack(bot, 'item_tango')
 	if slot < 0 then slot = J.FindItemSlotNotInNonbackpack(bot, 'item_tango_single') end
 	local curHp, maxHp = GetBotHealthPair(bot)
-	if slot < 0 or not ((maxHp - curHp) >= 140 or J.GetHP(bot) < 0.78) or J.GetHP(bot) <= 0.10 then
+	local hpPct = J.GetHP(bot)
+	local needTango = (hpPct < 0.58) or (hpPct < 0.68 and (maxHp - curHp) >= 220)
+	if slot < 0 or not needTango or hpPct <= 0.10 then
 		return BOT_ACTION_DESIRE_NONE, nil, -1
 	end
 	local trees, nearEnemyList = bot:GetNearbyTrees(950) or {}, J.GetNearbyHeroes(bot, 1000, true, BOT_MODE_NONE) or {}

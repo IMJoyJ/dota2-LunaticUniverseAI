@@ -440,6 +440,7 @@ function M.Register( X, state )
 		local hCourStash = GetCourier ~= nil and GetCourier(0) or nil
 		local bCourierAlive = (hCourStash ~= nil and not hCourStash:IsNull() and GetCourierState ~= nil and GetCourierState(hCourStash) ~= COURIER_STATE_DEAD)
 		if (not bCourierAlive or botHP < 0.35)
+		and not J.HasItem(bot, 'item_aegis')
 		and X.IsInvFull(bot) and X.GetNumStashItem(bot) >= 1
 		and (X.IsThereRecipeInStash(bot) or (bot:GetStashValue() >= 1000 and bot:GetGold() > 1100))
 		and not J.IsDoingRoshan(bot) and not J.IsDoingTormentor(bot)
@@ -809,20 +810,25 @@ function M.Register( X, state )
 		then
 
 			local bLaningTowerSafe = J.IsInLaningPhase()
-				and #(bot:GetNearbyTowers(750, false) or {}) > 0
+				and #(bot:GetNearbyTowers(1600, false) or {}) > 0
 				and J.GetEnemyCount(bot, 700) == 0
 			local bHasLaneRecover = ((bot.GetCourierValue and (bot:GetCourierValue() or 0) > 0) or false)
-				or (J.GetPosition(bot) == 2 and DotaTime() < 8 * 60 and (bot:GetGold() or 0) >= 110)
-				or (J.Item.GetItemCharges(bot, 'item_magic_wand') >= 6)
-				or (J.Item.GetItemCharges(bot, 'item_magic_stick') >= 6)
+				or (DotaTime() < 9 * 60 and (bot:GetGold() or 0) >= 90)
+				or (J.Item.GetItemCharges(bot, 'item_magic_wand') >= 3)
+				or (J.Item.GetItemCharges(bot, 'item_magic_stick') >= 3)
 				or (J.Item.GetItemCharges(bot, 'item_bottle') > 0)
 				or J.HasItem(bot, 'item_tango')
+				or (bot:FindItemSlot('item_tango') >= 0)
+				or (bot:FindItemSlot('item_flask') >= 0)
 
-			--第一种情况:无敌人无大药回家恢复 (never burn laning TP behind own tower while courier/wand/tango can sustain;
+			--第一种情况:无敌人无大药回家恢复 (never burn laning TP HOME to Fountain while safe behind/near own tower
+			-- or able to sustain with courier/wand/tango/salve-gold — burning TP home puts TP on 80s CD and forces a 70s walk back!
 			-- post-laning when critically battered <34% HP far across the map >6200u with 0 enemies, TP cleanly to Fountain instead of walking 9000u into an ambush!)
+			local bHasAegisTp = J.HasItem(bot, 'item_aegis')
 			local bPostLaneFarCritical = (not J.IsInLaningPhase()) and botHP < 0.34 and bot:DistanceFromFountain() > 6200
 			if (bPostLaneFarCritical or (botHP < 0.19 and ( bot:WasRecentlyDamagedByAnyHero( 8.0 ) or botHP < 0.12 )))
-				and not ( bLaningTowerSafe and botHP >= 0.15 and bHasLaneRecover )
+				and not bHasAegisTp
+				and not ( J.IsInLaningPhase() and ( bLaningTowerSafe or bHasLaneRecover or botHP >= 0.12 ) )
 				and botName ~= 'npc_dota_hero_huskar'
 				and ( botName ~= 'npc_dota_hero_slark' or bot:GetLevel() <= 5 )
 				and nEnemyCount == 0
@@ -855,9 +861,10 @@ function M.Register( X, state )
 
 			--第二种情况:有多个敌人但可以卡视野TP (in laning phase NEVER burn TP to Fountain behind own tower at 32%-62% HP!)
 			local nAttackAllyList = J.GetNearbyHeroes(bot, 1500, false, BOT_MODE_ATTACK )
-			local maxJukeTpHp = J.IsInLaningPhase() and 0.24 or ( 0.15 + 0.24 * nEnemyCount )
+			local maxJukeTpHp = J.IsInLaningPhase() and 0.18 or ( 0.15 + 0.24 * nEnemyCount )
 			if botHP < maxJukeTpHp
-				and not ( J.IsInLaningPhase() and ( bLaningTowerSafe or ( botHP >= 0.18 and bHasLaneRecover ) ) )
+				and not bHasAegisTp
+				and not ( J.IsInLaningPhase() and ( bLaningTowerSafe or ( botHP >= 0.14 and bHasLaneRecover ) ) )
 				and #nAttackAllyList == 0
 				and bot:WasRecentlyDamagedByAnyHero( 6.0 )
 				and X.CanJuke()
@@ -892,6 +899,7 @@ function M.Register( X, state )
 
 			--第三种情况:只有一个敌人直接T回家
 			if ( botHP < 0.34 or botHP + botMP < 0.43 )
+				and not bHasAegisTp
 				and #nAttackAllyList == 0
 				and bot:GetLevel() >= 9
 				and X.CanJuke()
@@ -1240,6 +1248,7 @@ function M.Register( X, state )
 
 		--回复状态
 		if ( botHP + botMP < 0.3 or botHP < 0.2 )
+			and not J.HasItem(bot, 'item_aegis')
 			and bot:GetLevel() >= 6
 			and botName ~= 'npc_dota_hero_huskar'
 			and botName ~= 'npc_dota_hero_slark'

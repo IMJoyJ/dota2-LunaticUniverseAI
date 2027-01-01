@@ -342,8 +342,11 @@ function M.Init(S, State, common)
 			return "none"
 		end
 		if not eligibleForHard and not humanTriggered and activeDefenders >= 2 then
-			local torAlreadyEngaged = (State.tormentorStage == "attack") and (alliesNearTor >= 3)
-				and (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive())
+			local grpOuter = S.GetEnemyGroupedPushThreat and S.GetEnemyGroupedPushThreat() or nil
+			local groupedOuterPush = (grpOuter ~= nil and grpOuter.active == true)
+			local gatheredOwnCorner = (not onEnemyHalfNow) and (alliesNearTor >= 4) and (not groupedOuterPush)
+			local torAlreadyEngaged = gatheredOwnCorner or ((State.tormentorStage == "attack") and (alliesNearTor >= 3)
+				and (State.tormentorUnit ~= nil and J.IsValid(State.tormentorUnit) and State.tormentorUnit:IsAlive()))
 			if not torAlreadyEngaged then
 				if wasLocked then State.tormentorDropCooldownUntil = now + (turbo and 25.0 or 45.0) end
 				State.tormentorLockActive = false
@@ -637,28 +640,19 @@ function M.Init(S, State, common)
 			end
 		end
 
-		-- Subsequent Tormentors allow Tower Defense ("soft" lock)
+		-- Subsequent Tormentors allow Tower Defense ("soft" lock), EXCEPT once >=4 allies are ALREADY gathered at our
+		-- own-half Tormentor with zero HG/Ancient threat and no grouped enemy push (finish the 10s kill instead of wasting 60s!).
 		if lockLevel == "soft" and bot ~= nil and not bot:IsNull() then
 			local myTeam = GetTeam()
 			local ourAnc = GetAncient(myTeam)
-			if S.IsAssignedDefender(bot)
-			or J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
-			or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1) then
-				return {
-					active = false,
-					lockLevel = "soft",
-					phase = "yield_defend",
-					tormentorLoc = pitLoc,
-					stagingLoc = stagingLoc,
-					waitingLoc = waitLoc,
-					desire = 0,
-					canAttack = false,
-					needHeal = false,
-					criticalLow = false,
-					respawnedTP = false,
-					holdOutside = false,
-					alliesReady = 0,
-				}
+			local hgOrAncThreat = J.Utils.CountEnemyHeroesOnHighGround(myTeam) >= 1
+				or (ourAnc ~= nil and J.Utils.CountEnemyHeroesNear(ourAnc:GetLocation(), 2400) >= 1)
+			local onEnHalfSoft = (pitLoc ~= nil and S.GetLocationControlInfo ~= nil) and (S.GetLocationControlInfo(pitLoc).isEnemySide == true) or false
+			local grpSoft = S.GetEnemyGroupedPushThreat and S.GetEnemyGroupedPushThreat() or nil
+			local finishOwnCorner = (not onEnHalfSoft) and (not hgOrAncThreat) and not (grpSoft ~= nil and grpSoft.active == true)
+				and (pitLoc ~= nil and #J.GetAlliesNearLoc(pitLoc, 3800) >= 4)
+			if hgOrAncThreat or (S.IsAssignedDefender(bot) and not finishOwnCorner) then
+				return { active = false, lockLevel = "soft", phase = "yield_defend", tormentorLoc = pitLoc, stagingLoc = stagingLoc, waitingLoc = waitLoc, desire = 0, canAttack = false, needHeal = false, criticalLow = false, respawnedTP = false, holdOutside = false, alliesReady = 0 }
 			end
 		end
 

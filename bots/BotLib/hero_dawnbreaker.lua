@@ -469,9 +469,24 @@ function X.ConsiderConverge()
         and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
         and #nInRangeAlly >= #nInRangeEnemy
 		then
-            local nTargetInRangeAlly = J.GetNearbyHeroes(botTarget, 600, false, BOT_MODE_NONE)
+            local nTargetInRangeAlly = J.GetEnemiesNearLoc(ConvergeHammerLocation, 900)
+            local unsafeTowerDive = false
+            if J.IsInLaningPhase() or bot:GetLevel() < 7 then
+                local enAnc = GetAncient(GetOpposingTeam())
+                local eaL = enAnc ~= nil and enAnc:GetLocation() or nil
+                for _, sl1 in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1, TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }) do
+                    local tw = GetTower(GetOpposingTeam(), sl1)
+                    if J.IsValidBuilding(tw) then
+                        local dTw = GetUnitToLocationDistance(tw, ConvergeHammerLocation)
+                        if dTw <= 880 or (eaL ~= nil and dTw <= 2200 and J.GetDistance(ConvergeHammerLocation, eaL) < J.GetDistance(tw:GetLocation(), eaL) - 140) then
+                            unsafeTowerDive = true; break
+                        end
+                    end
+                end
+            end
 
-            if nTargetInRangeAlly ~= nil
+            if not unsafeTowerDive
+            and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
             and GetUnitToLocationDistance(botTarget, ConvergeHammerLocation) < GetUnitToLocationDistance(bot, ConvergeHammerLocation)
             and DotaTime() >= CelestialHammerTime
@@ -539,13 +554,21 @@ function X.ConsiderSolarGuardian()
 
                 if aLocationAoE.count >= 1 and eLocationAoE.count >= 1
                 then
+                    -- Never global-ult alone into a hopeless outnumbered wipe (e.g. 1v5 / 2v5 onto a lone caught support while 3 teammates are dead!)
+                    local landLoc = aLocationAoE.targetloc
+                    local alliesAtLand = #J.GetAlliesNearLoc(landLoc, 1350)
+                    local alliesAfterLand = alliesAtLand + (GetUnitToLocationDistance(bot, landLoc) > 1350 and 1 or 0)
+                    local enemiesAtLand = math.max(#J.GetEnemiesNearLoc(landLoc, 1350), #(J.GetLastSeenEnemiesNearLoc and J.GetLastSeenEnemiesNearLoc(landLoc, 1350) or {}))
+                    if alliesAfterLand <= 2 and enemiesAtLand >= alliesAfterLand + 2 then
+                        return BOT_ACTION_DESIRE_NONE, 0
+                    end
                     if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
                     and not bot:IsMagicImmune()
                     then
                         ShouldBKB = true
                     end
 
-                    return BOT_ACTION_DESIRE_HIGH, aLocationAoE.targetloc
+                    return BOT_ACTION_DESIRE_HIGH, landLoc
                 end
             end
         end

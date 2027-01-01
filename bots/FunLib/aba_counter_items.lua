@@ -743,6 +743,19 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 		for _, nm in ipairs(itemNames) do
 			if Item.HasItem(bot, nm) then alreadyOwns = true; break end
 		end
+		-- Heroes explicitly building Veil of Discord -> Shiva's Guard keep Shiva's priority unless an ally ALREADY owns Shiva's!
+		local buildsFromVeil = (claimKey == "item_shivas_guard")
+			and (Item.HasItem(bot, "item_veil_of_discord") or ListContains(list, "item_veil_of_discord") ~= nil)
+		if buildsFromVeil then
+			local allyBuiltShiva = false
+			for i = 1, 5 do
+				local al = GetTeamMember(i)
+				if al ~= nil and not al:IsNull() and al ~= bot and Item.HasItem(al, "item_shivas_guard") then
+					allyBuiltShiva = true; break
+				end
+			end
+			if not allyBuiltShiva then alreadyOwns = true end
+		end
 		if alreadyOwns then
 			TeamAuraClaims[claimKey] = pid
 			return

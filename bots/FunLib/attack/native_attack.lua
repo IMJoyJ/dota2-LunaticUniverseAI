@@ -177,10 +177,11 @@ local function IsUnderDangerousEnemyTower(bot, target, ctx)
 	if Strategy.IsPastEnemyBarracksLine(attackPos) then return true end
 	local tHp = J.GetHP(target)
 	if not ctx.bLaning and Strategy.IsBehindAlivePushT2 ~= nil and Strategy.IsBehindAlivePushT2(attackPos, tHp) then return true end
-	if ctx.bLaning and ctx.botLevel < 6 and ctx.enemyAncient ~= nil and tHp >= 0.18 then
-		local eaL = ctx.enemyAncient:GetLocation()
-		for i = 1, #ctx.enemyTowersNear do
-			local tw = ctx.enemyTowersNear[i]; if J.IsValidBuilding(tw) and J.GetDistance(attackPos, eaL) < J.GetDistance(tw:GetLocation(), eaL) - 140 then return true end
+	if ctx.bLaning and ctx.botLevel < 6 and ctx.enemyAncient ~= nil and tHp >= 0.14 then
+		local eaL, etL = ctx.enemyAncient:GetLocation(), GetOpposingTeam()
+		for _, sl1 in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1 }) do
+			local tw = GetTower(etL, sl1)
+			if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, attackPos) <= 2400 and J.GetDistance(attackPos, eaL) < J.GetDistance(tw:GetLocation(), eaL) - 140 then return true end
 		end
 	end
 	if not ctx.bLaning and ctx.enemyAncient ~= nil then

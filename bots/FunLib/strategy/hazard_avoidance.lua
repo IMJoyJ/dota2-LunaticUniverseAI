@@ -242,6 +242,7 @@ function M.Init(S, State, common)
 		if UNIT_LIST_ENEMY_WARDS ~= nil then
 			wardPools[#wardPools + 1] = GetUnitList(UNIT_LIST_ENEMY_WARDS) or {}
 		end
+		local seenSerpents, ssX, ssY, ssZ, ssCnt = {}, 0, 0, 128, 0
 		for _, pool in ipairs(wardPools) do
 			for _, u in ipairs(pool) do
 				if u ~= nil and u.IsNull ~= nil and not u:IsNull() and u:IsAlive() and u:CanBeSeen()
@@ -254,9 +255,18 @@ function M.Init(S, State, common)
 							circleHazards['c_ch_' .. tostring(wdCaster:GetPlayerID())] = nil
 						end
 						RegisterCircleHazard('c_dw_unit', wLoc, 760, 1.4, wdCaster, true)
+					elseif string.find(un, 'shadow_shaman_ward', 1, true) and not seenSerpents[u] then
+						seenSerpents[u] = true
+						local wLoc = u:GetLocation()
+						if wLoc ~= nil then
+							ssX, ssY, ssZ, ssCnt = ssX + wLoc.x, ssY + wLoc.y, wLoc.z, ssCnt + 1
+						end
 					end
 				end
 			end
+		end
+		if ssCnt >= 4 then
+			RegisterCircleHazard('c_ss_wards', Vector(ssX / ssCnt, ssY / ssCnt, ssZ), 640, 1.4, nil, true)
 		end
 
 		-- 3. Fog-cast / contact fallback: Macropyre burn AND Wall of Replica contact/replica 2-point axis reconstruction

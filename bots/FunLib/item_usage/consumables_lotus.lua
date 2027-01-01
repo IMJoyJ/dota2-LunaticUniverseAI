@@ -453,8 +453,9 @@ function M.Register( X, state )
 		local sCastType = 'tree'
 		local hEffectTarget = nil
 		local sCastMotive = nil
-		local nUseTangoLostHealth = ( DotaTime() > 12 * 60 ) and 75 or ( ( hItem:GetName() == 'item_tango' ) and 175 or 130 )
+		local nUseTangoLostHealth = ( DotaTime() > 12 * 60 ) and 75 or ( ( hItem:GetName() == 'item_tango' ) and 240 or 180 )
 		local nLostHealth = bot:OriginalGetMaxHealth() - bot:OriginalGetHealth()
+		local bLaningTangoHpOk = ( DotaTime() > 12 * 60 ) or ( J.GetHP(bot) < 0.70 )
 
 		-- Pick first visible tree (NOTE: trees are impassable obstacles in Dota 7.42 navmesh,
 		-- so NEVER call IsLocationPassable on GetTreeLocation — it returns false for standing trees!)
@@ -494,8 +495,8 @@ function M.Register( X, state )
 			local nearTowerList = bot:GetNearbyTowers( 1400, true )
 			local nearestTower = nearTowerList[1]
 
-			--常规吃树 (allow safe nearby tree during laning even with enemy hero within 800u!)
-			if nLostHealth > nUseTangoLostHealth and trees ~= nil and #trees > 0 then
+			--常规吃树 (allow safe nearby tree during laning even with enemy hero within 800u, only when meaningfully hurt!)
+			if bLaningTangoHpOk and nLostHealth > nUseTangoLostHealth and trees ~= nil and #trees > 0 then
 				local targetTree = PickVisibleTree(trees, function(loc)
 					local distToTree = GetUnitToLocationDistance( bot, loc )
 					local safeFromEnemy = ( #nearEnemyList == 0 )
@@ -510,7 +511,7 @@ function M.Register( X, state )
 
 			--塔下吃树
 			local nAllyTowerList = bot:GetNearbyTowers( 1100, false )
-			if #nAllyTowerList >= 1 and nLostHealth > nUseTangoLostHealth + 20 then
+			if bLaningTangoHpOk and #nAllyTowerList >= 1 and nLostHealth > nUseTangoLostHealth + 20 then
 				local nAllyTower = nAllyTowerList[1]
 				if nAllyTower ~= nil then
 					local nFindTreeDistance = math.max(250, 1100 - GetUnitToUnitDistance( bot, nAllyTower ))
@@ -524,10 +525,10 @@ function M.Register( X, state )
 			--吃近处的树
 			local nearTree = PickVisibleTree(bot:GetNearbyTrees( 300 ))
 			if nearTree ~= nil then
-				if nLostHealth > nUseTangoLostHealth then
+				if bLaningTangoHpOk and nLostHealth > nUseTangoLostHealth then
 					return BOT_ACTION_DESIRE_HIGH, nearTree, sCastType, '近处的树'
 				end
-				if nLostHealth > nUseTangoLostHealth * 0.68
+				if bLaningTangoHpOk and nLostHealth > nUseTangoLostHealth * 0.85
 					and bot:WasRecentlyDamagedByAnyHero( 2.0 )
 					and ( bot:GetActiveMode() == BOT_MODE_ATTACK
 						 or ( bot:GetActiveMode() == BOT_MODE_RETREAT
