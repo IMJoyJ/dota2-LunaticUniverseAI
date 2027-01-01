@@ -74,19 +74,23 @@ function M.Init(S, State, common)
 	end
 
 	local function ResolveRoshanLocation(bot, now, roshAlive)
-		-- 1. If a live Roshan is visible anywhere (even walking between pits at dusk/dawn), track it directly!
+		-- 1. If a live Roshan is visible anywhere (even walking between pits at dusk/dawn), track & cache its exact location!
 		if State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive() then
-			State.roshanPitOverride = nil
-			return State.roshanLiveUnit:GetLocation()
+			local liveLoc = State.roshanLiveUnit:GetLocation()
+			State.roshanLastLiveLoc, State.roshanLastLiveAt, State.roshanPitOverride = liveLoc, now, nil
+			return liveLoc
 		end
 		State.roshanLiveUnit = nil
+		if not roshAlive and State.roshanLastLiveLoc ~= nil and (now - (State.roshanLastLiveAt or -100)) <= 15.0 then
+			return State.roshanLastLiveLoc
+		end
 		if now - (State.roshanLastScan or -100) >= 0.6 then
 			State.roshanLastScan = now
 			for _, u in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
 				if u ~= nil and not u:IsNull() and u:IsAlive() and string.find(u:GetUnitName(), 'roshan') then
-					State.roshanLiveUnit = u
-					State.roshanPitOverride = nil
-					return u:GetLocation()
+					local uLoc = u:GetLocation()
+					State.roshanLiveUnit, State.roshanLastLiveLoc, State.roshanLastLiveAt, State.roshanPitOverride = u, uLoc, now, nil
+					return uLoc
 				end
 			end
 		end
@@ -143,7 +147,7 @@ function M.Init(S, State, common)
 			if u ~= nil and not u:IsNull() then
 				local uName = u:GetUnitName() or ""
 				local uRangeS = (u.GetAttackRange and u:GetAttackRange()) or 150
-				if uRangeS <= 230 and (J.HasItem(u, 'item_vanguard') or J.HasItem(u, 'item_crimson_guard')) then hasMeleeBlock = true end
+				if uRangeS <= 355 and (J.HasItem(u, 'item_vanguard') or J.HasItem(u, 'item_crimson_guard')) then hasMeleeBlock = true end
 				if not hasDeso and J.HasItem(u, 'item_desolator') then hasDeso = true; armorMinus = armorMinus + 6 end
 				if not hasAC and J.HasItem(u, 'item_assault') then hasAC = true; armorMinus = armorMinus + 5 end
 				if not hasSolar and (J.HasItem(u, 'item_solar_crest') or J.HasItem(u, 'item_blight_stone')) then hasSolar = true; armorMinus = armorMinus + 2 end
@@ -164,7 +168,7 @@ function M.Init(S, State, common)
 				elseif uName == 'npc_dota_hero_dazzle' or uName == 'npc_dota_hero_witch_doctor' or uName == 'npc_dota_hero_warlock'
 				or (holderReadyForPit and (J.GetPosition(u) or 5) >= 4 and (uName == 'npc_dota_hero_abaddon' or uName == 'npc_dota_hero_omniknight')) then
 					hasSoftHealer = true
-				elseif (uRangeS <= 230 and (J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_satanic')))
+				elseif (uRangeS <= 355 and (J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_satanic')))
 				or uName == 'npc_dota_hero_ursa' or uName == 'npc_dota_hero_huskar'
 				or (((J.GetPosition(u) or 5) <= 3 or (u:GetMaxHealth() or 0) >= 2400)
 					and (uName == 'npc_dota_hero_life_stealer' or uName == 'npc_dota_hero_alchemist'
@@ -210,11 +214,11 @@ function M.Init(S, State, common)
 				if uPos <= 3 then coreCount = coreCount + 1 end
 
 				-- Pit fighters tank & deal full DPS; ranged low-DPS caster supports still contribute 50% auto/spell assist from pit rim
-				local entersPit = (uPos <= 3) or (uRange <= 230) or (rawPhysDps >= 95.0)
+				local entersPit = (uPos <= 3) or (uRange <= 355) or (rawPhysDps >= 95.0)
 					or J.HasItem(u, 'item_desolator') or J.HasItem(u, 'item_assault')
 				if entersPit then
 					pitFighterCount = pitFighterCount + 1
-					if uRange <= 230 then meleePitCount = meleePitCount + 1 end
+					if uRange <= 355 then meleePitCount = meleePitCount + 1 end
 					sumHpPct = sumHpPct + hpPct
 					totalPitHp = totalPitHp + curHp
 					totalPitArmor = totalPitArmor + math.max(0, (u.GetArmor and u:GetArmor()) or 8)
@@ -530,9 +534,13 @@ function M.Init(S, State, common)
 			end
 
 			if shouldExit then
-				if exitReason ~= "roshan_dead" then
+				if exitReason == "roshan_dead" then
+					State.roshBatteredStreak = 0
+				else
+					if exitReason == "squad_battered" then State.roshBatteredStreak = (State.roshBatteredStreak or 0) + 1 end
+					local batteredCd = ((State.roshBatteredStreak or 0) >= 2) and (turbo and 150.0 or 300.0) or (turbo and 95.0 or 180.0)
 					local abortCd = (exitReason == "roshan_relocated") and 18.0
-						or ((exitReason == "squad_battered") and (turbo and 95.0 or 180.0) or (turbo and 75.0 or 120.0))
+						or ((exitReason == "squad_battered") and batteredCd or (turbo and 75.0 or 120.0))
 					State.roshanAbortCooldownUntil = now + abortCd
 					if exitReason == "enemy_contest_abort" or exitReason == "ally_casualty" or exitReason == "behind_even_casualty" or exitReason == "squad_battered" then
 						S.MarkSoloRoshFailed(45.0)

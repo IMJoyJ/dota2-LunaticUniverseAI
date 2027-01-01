@@ -315,7 +315,8 @@ function M.Register( X, state )
 				local eDist = GetUnitToUnitDistance( bot, e )
 				local eRange = (e.GetAttackRange and e:GetAttackRange()) or 150
 				local eLv = (e.GetLevel and e:GetLevel()) or 1
-				local reqSafe = (eRange >= 380 or eLv >= 4) and (hasTowerAura and 1080 or 1150) or (hasTowerAura and 900 or 1020)
+				local reqSafe = (eRange >= 380) and (hasTowerAura and 1080 or 1150)
+					or ((eLv >= 4 and not hasTowerAura) and 1120 or (hasTowerAura and 950 or 1020))
 				if eDist <= reqSafe then
 					nInRangeEnmyList[#nInRangeEnmyList + 1] = e
 				end

@@ -88,9 +88,12 @@ local function ClaimCampForStack(campName, pid, targetMin, now)
 	SharedCampStackClaim[campName] = { pid = pid, targetMin = targetMin, ts = now }
 end
 
-local function ResetState(bs)
+local function SyncNoFarmFlag(bot, bs) if bot ~= nil and not bot:IsNull() then bot.__luaStackPullNoFarm = (bs ~= nil and bs.task ~= nil and bs.phase ~= "pull_farm") and DotaTime() or nil end end
+
+local function ResetState(bs, bot)
 	ReleaseStackClaim(bs)
 	bs.task, bs.phase, bs.camp, bs.targetMinute, bs.aggroIssuedAt, bs.aggroIssuedGameTime, bs.pullOutAt, bs.pullFarmStartAt = nil, "idle", nil, -1, -100, -100, -100, -100
+	SyncNoFarmFlag(bot, nil)
 end
 
 local function GetCampNeutrals(bot, campLoc, radius)
@@ -312,7 +315,7 @@ local function EvaluateLanePull(bot, bs)
 		local dSmall = GetUnitToLocationDistance(bot, safeSmallCamp.loc)
 		local visNeuts = (dSmall <= 950 and IsLocationVisible(safeSmallCamp.loc)) and GetCampNeutrals(bot, safeSmallCamp.loc, 750) or nil
 		local visN = visNeuts and #visNeuts or nil
-		local visConfirmedLow = (visN ~= nil and visN <= 4 and dSmall <= 460)
+		local visConfirmedLow = (visN ~= nil and visN <= 4 and dSmall <= 535)
 		if visN ~= nil then
 			if visN >= 5 then SharedSmallCampStacked[safeSmallName] = curMin
 			elseif visConfirmedLow then
@@ -531,38 +534,32 @@ local function EvaluateJungleStack(bot, bs)
 	local isRanged = (bot:GetAttackRange() or 150) > 300
 	local leadTime = isRanged and 0.55 or 0.30
 
-	-- NEVER hijack Safelane Pos 5 onto an inner-jungle camp (even if previously committed!) when her Small Camp is ALREADY double-stacked!
-	local safeSmallAlreadyStacked = isSafelaneSupEarly and safeSmallEarlyName ~= nil
-		and SharedSmallCampStacked[safeSmallEarlyName] ~= nil
-		and (curMin - SharedSmallCampStacked[safeSmallEarlyName] <= 4)
-		and SharedCampEmptyMin[safeSmallEarlyName] ~= curMin
-	if safeSmallAlreadyStacked then
-		if bs.task == "stack" and bs.camp ~= nil and bs.camp.name ~= safeSmallEarlyName then ResetState(bs) end
-		return 0
+	-- Never hijack Safelane Pos 5 when Small Camp is double-stacked; clear stale memory if live <=535u sees <=4 creeps.
+	if isSafelaneSupEarly and safeSmallEarlyName ~= nil and SharedSmallCampStacked[safeSmallEarlyName] ~= nil
+	and (curMin - SharedSmallCampStacked[safeSmallEarlyName] <= 4) and SharedCampEmptyMin[safeSmallEarlyName] ~= curMin then
+		if safeSmallObj ~= nil and GetUnitToLocationDistance(bot, safeSmallObj.loc) <= 535 and IsLocationVisible(safeSmallObj.loc)
+		and #GetCampNeutrals(bot, safeSmallObj.loc, 750) <= 4 then
+			SharedSmallCampStacked[safeSmallEarlyName] = nil
+		else
+			if bs.task == "stack" and bs.camp ~= nil and bs.camp.name ~= safeSmallEarlyName then ResetState(bs) end
+			return 0
+		end
 	end
 
 	-- If already committed to stacking a specific camp, revalidate it first
 	if bs.task == "stack" and bs.camp ~= nil and bs.targetMinute == nextMin then
 		local camp = bs.camp
-		if SharedCampEmptyMin[camp.name] == curMin
-		or IsCampClaimedByOther(camp.name, pid, nextMin, now)
-		or sec > camp.stackEnd + 1.2 then
-			ResetState(bs)
-			return 0
+		if SharedCampEmptyMin[camp.name] == curMin or IsCampClaimedByOther(camp.name, pid, nextMin, now) or sec > camp.stackEnd + 1.2 then
+			ResetState(bs); return 0
 		end
 		local isSafeSmallCommit = isSafelaneSupEarly and (camp.name == safeSmallEarlyName)
 		local dist = GetUnitToLocationDistance(bot, camp.loc)
 		if dist <= (isSafeSmallCommit and 3600 or 1850) then
 			local skip, neutralsC = ShouldSkipCampForStacking(bot, camp, dist, sec, curMin)
 			if isSafeSmallCommit and neutralsC ~= nil and #neutralsC >= 5 then
-				SharedSmallCampStacked[camp.name] = curMin
-				ResetState(bs)
-				return 0
+				SharedSmallCampStacked[camp.name] = curMin; ResetState(bs); return 0
 			end
-			if skip then
-				ResetState(bs)
-				return 0
-			end
+			if skip then ResetState(bs); return 0 end
 			ClaimCampForStack(camp.name, pid, nextMin, now)
 			return isSafeSmallCommit and 0.90 or ((bs.phase == "aggro") and 0.88 or 0.82)
 		end
@@ -689,24 +686,24 @@ function SP.GetDesire(bot)
 	local now = DotaTime()
 	if not IsBaseSafeAndFree(bot) then
 		local bs = (bot ~= nil and not bot:IsNull()) and BotStates[bot:GetPlayerID()] or nil
-		if bs ~= nil then ResetState(bs); bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, BOT_MODE_DESIRE_NONE, nil end
+		if bs ~= nil then ResetState(bs, bot); bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, BOT_MODE_DESIRE_NONE, nil end
 		return BOT_MODE_DESIRE_NONE, nil
 	end
 	local bs = GetBotState(bot)
-	if bs.lastEvalTime == now and bs.lastDesire ~= nil then return bs.lastDesire, bs.lastReason end
+	if bs.lastEvalTime == now and bs.lastDesire ~= nil then SyncNoFarmFlag(bot, bs); return bs.lastDesire, bs.lastReason end
 	local pullDesire = EvaluateLanePull(bot, bs)
 	if pullDesire > 0 then
 		local reason = (bs.camp ~= nil and bs.camp.ctype == 0) and "safelane_small_pull" or "sidelane_large_pull"
-		bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, pullDesire, reason
+		bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, pullDesire, reason; SyncNoFarmFlag(bot, bs)
 		return pullDesire, reason
 	end
 	local stackDesire = EvaluateJungleStack(bot, bs)
 	if stackDesire > 0 then
 		local reason = (J.GetPosition(bot) <= 3) and "core_jungle_stack" or "support_jungle_stack"
-		bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, stackDesire, reason
+		bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, stackDesire, reason; SyncNoFarmFlag(bot, bs)
 		return stackDesire, reason
 	end
-	if bs.task ~= nil then ResetState(bs) end
+	if bs.task ~= nil then ResetState(bs, bot) else SyncNoFarmFlag(bot, nil) end
 	bs.lastEvalTime, bs.lastDesire, bs.lastReason = now, BOT_MODE_DESIRE_NONE, nil
 	return BOT_MODE_DESIRE_NONE, nil
 end
@@ -732,7 +729,7 @@ function SP.OnEnd(bot)
 	if bs ~= nil then
 		if bs.task == "stack" and bs.phase == "pull_out" and bs.camp ~= nil and bs.camp.ctype == 0
 		and DotaTime() >= bs.targetMinute * 60 - 0.25 then SharedSmallCampStacked[bs.camp.name] = bs.targetMinute end
-		ResetState(bs)
+		ResetState(bs, bot)
 	end
 end
 
@@ -783,9 +780,8 @@ end
 function SP.Think(bot)
 	if bot == nil or bot:IsNull() or not bot:IsAlive() then return false end
 	local bs = BotStates[bot:GetPlayerID()]
-	if bs == nil or bs.task == nil or bs.camp == nil then
-		return false
-	end
+	if bs == nil or bs.task == nil or bs.camp == nil then SyncNoFarmFlag(bot, nil); return false end
+	SyncNoFarmFlag(bot, bs)
 
 	local camp = bs.camp
 	local now = DotaTime()
@@ -868,12 +864,9 @@ function SP.Think(bot)
 				for _, lc in ipairs(allyCreeps) do
 					if J.IsValid(lc) and lc:IsAlive() and ((lc:GetAttackTarget() == nc) or (nc:GetAttackTarget() == lc)) then
 						if camp.ctype == 0 then
-							SharedSmallCampStacked[camp.name] = nil
-							bs.phase = "pull_farm"
-							bs.pullFarmStartAt = now
-							return true
+							SharedSmallCampStacked[camp.name] = nil; bs.phase = "pull_farm"; bs.pullFarmStartAt = now; SyncNoFarmFlag(bot, bs); return true
 						end
-						bs.lastPullDoneAt = now; ResetState(bs); return true
+						bs.lastPullDoneAt = now; ResetState(bs, bot); return true
 					end
 				end
 			end
@@ -898,7 +891,7 @@ function SP.Think(bot)
 	if distToCamp <= 560 and IsLocationVisible(camp.loc) and #neutrals == 0 then
 		SharedCampEmptyMin[camp.name] = curMin; ResetState(bs); return true
 	end
-	if bs.task == "pull" and camp.ctype == 0 and distToCamp <= 460 and IsLocationVisible(camp.loc) and #neutrals >= 1 and #neutrals <= 4 then
+	if bs.task == "pull" and camp.ctype == 0 and distToCamp <= 535 and IsLocationVisible(camp.loc) and #neutrals >= 1 and #neutrals <= 4 then
 		SharedSmallCampStacked[camp.name] = nil; ResetState(bs); return true
 	end
 
@@ -906,8 +899,12 @@ function SP.Think(bot)
 	local waveETA = (bs.task == "pull") and GetApproachingAlliedWaveETA(bot:GetAssignedLane(), pullDest) or nil
 	local walkInSec = math.max(0, math.min(distToCamp, 520) - atkRangeT) / msT
 	local leadTime = baseLead + walkInSec
+	local maxNeutRange = 150
+	for _, nc in ipairs(neutrals) do local nr = (nc.GetAttackRange and nc:GetAttackRange()) or 150; if nr > maxNeutRange then maxNeutRange = nr end end
+	local meleeRangedShift = (bs.task == "stack" and not isRanged and camp.stackStart >= 54.5 and maxNeutRange >= 300) and Clamp((maxNeutRange - atkRangeT) / msT, 0.55, 1.35) or 0
+	local effStackStart = camp.stackStart - meleeRangedShift
 	local pullChaseSec = (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
-	local triggerSec = (bs.task == "stack") and (camp.stackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime)
+	local triggerSec = (bs.task == "stack") and (effStackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime)
 	local stagingLoc = PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy)
 
 	local aggroReach = math.max(580, (bot:GetAttackRange() or 150) + 150)
@@ -961,8 +958,8 @@ function SP.Think(bot)
 			(bs.aggroIssuedGameTime ~= nil and bs.aggroIssuedGameTime > 0 and lastAtkT >= bs.aggroIssuedGameTime + 0.02)
 			or ((now - bs.aggroIssuedAt) >= (isRanged and 1.05 or 0.85))
 		)
-		local confirmedAggro = (bs.aggroIssuedAt > 0 and (shotLaunched or (aggroed and (now - bs.aggroIssuedAt) >= 0.20))) or (bot:IsDisarmed() and aggroed)
-		if confirmedAggro and ((bs.task ~= "stack") or (sec >= camp.stackStart - 0.25)) then
+		local confirmedAggro = (bs.aggroIssuedAt > 0 and (shotLaunched or (aggroed and (now - bs.aggroIssuedAt) >= 0.20))) or (bot:IsDisarmed() and aggroed) or (not isRanged and aggroed and ((bs.task ~= "stack") or (sec >= effStackStart - 0.20)))
+		if confirmedAggro and ((bs.task ~= "stack") or (sec >= effStackStart - 0.20)) then
 			bs.phase, bs.pullOutAt = "pull_out", now
 			bot:Action_MoveToLocation(ResolvePullOutDest(bot, camp, bs))
 			return true

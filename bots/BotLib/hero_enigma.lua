@@ -97,14 +97,42 @@ sRoleItemsBuyList['pos_5'] = {
     "item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_circlet",
+    "item_gauntlets",
+    "item_bracer",
+    "item_boots",
+    "item_magic_wand",
+    "item_power_treads",
+    "item_maelstrom",
+    "item_blink",
+    "item_black_king_bar",--
+    "item_mjollnir",--
+    "item_aghanims_shard",
+    "item_shivas_guard",--
+    "item_octarine_core",--
+    "item_refresher",--
+    "item_travel_boots",
+    "item_arcane_blink",--
+    "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
+    "item_moon_shard",
+}
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_1']
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 
 X['sSellList'] = {
+
+	"item_mjollnir",
+	"item_bracer",
+
+	"item_shivas_guard",
+	"item_bracer",
 
 	"item_octarine_core",
 	"item_null_talisman",
@@ -114,6 +142,9 @@ X['sSellList'] = {
 
 	"item_travel_boots",
 	"item_tranquil_boots",
+
+	"item_travel_boots",
+	"item_power_treads",
 
 }
 
@@ -439,7 +470,8 @@ function X.ConsiderMalefice()
         end
 
         local nLaneEnemyHeroes = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
-        if nLaneEnemyHeroes ~= nil then
+        local nLaneAllies = J.GetAlliesNearLoc(bot:GetLocation(), 950)
+        if nLaneEnemyHeroes ~= nil and J.GetHP(bot) > 0.55 and (#nLaneEnemyHeroes <= 1 or #nLaneAllies >= #nLaneEnemyHeroes) then
             for _, enemyHero in pairs(nLaneEnemyHeroes)
             do
                 if J.IsValidHero(enemyHero)
@@ -584,11 +616,12 @@ function X.ConsiderDemonicSummoning()
 
     if J.IsLaning(bot)
     and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
-    and J.GetHealthAfter(nHPCost) > 0.61
     and J.GetManaAfter(DemonicSummoning:GetManaCost()) > 0.5
     then
+        local nThreatEn = J.GetNearbyHeroes(bot, 950, true, BOT_MODE_NONE) or {}
+        local minHpAfter = (#nThreatEn >= 1) and 0.74 or 0.62
         local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(800, true)
-        if nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
+        if J.GetHealthAfter(nHPCost) > minHpAfter and nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3
         then
             return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
         end

@@ -230,6 +230,9 @@ end
 
 
 function J.IsFarming( bot )
+	if bot ~= nil and bot.__luaStackPullNoFarm ~= nil and (DotaTime() - bot.__luaStackPullNoFarm) <= 1.2 then
+		return false
+	end
 
 	local mode = bot:GetActiveMode()
 	local nTarget = J.GetProperTarget( bot )

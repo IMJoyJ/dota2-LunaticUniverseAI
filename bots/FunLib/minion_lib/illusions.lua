@@ -124,8 +124,28 @@ function X.ConfuseEnemyWithIllusions(bot, hMinionUnit)
     return 0
 end
 
+local function IsFragileLaningSummon(name)
+    return name ~= nil and (
+        string.find(name, 'eidolon') ~= nil
+        or string.find(name, 'forge_spirit') ~= nil
+        or string.find(name, 'beastmaster_boar') ~= nil
+        or string.find(name, 'lycan_wolf') ~= nil
+    )
+end
+
 function X.ConsiderRetreat(hMinionUnit, hTarget)
     if hMinionUnit:IsIllusion() then return nil end
+    local mName = hMinionUnit:GetUnitName() or ''
+    if J.IsInLaningPhase() and IsFragileLaningSummon(mName) then
+        local nearEn = J.GetEnemiesNearLoc(hMinionUnit:GetLocation(), 950)
+        if #nearEn >= 1 and (J.GetHP(hMinionUnit) < 0.52 or hMinionUnit:GetHealth() < 110) then
+            local safePt = (bot ~= nil and not bot:IsNull() and bot:IsAlive())
+                and J.VectorTowards(bot:GetLocation(), J.GetTeamFountain(), 280)
+                or J.GetTeamFountain()
+            hMinionUnit:Action_MoveToLocation(safePt)
+            return 1
+        end
+    end
     if ((U.IsValidUnit(hTarget) and J.GetHP(hTarget) > 0.5 and hTarget:IsFacingLocation( hMinionUnit:GetLocation(), 20 ))
         or J.GetHP(hMinionUnit) < 0.25)
     and J.GetHP(hMinionUnit) < 0.3
@@ -169,15 +189,30 @@ function X.GetAttackTarget(hMinionUnit)
         target = bot
     end
 
-    if J.IsInLaningPhase()
-    then
-        if (string.find(hMinionUnitName, 'forge_spirit')
-            or string.find(hMinionUnitName, 'eidolon')
-            or string.find(hMinionUnitName, 'beastmaster_boar')
-            or string.find(hMinionUnitName, 'lycan_wolf')
-        )
-        and U.IsTargetedByTower(hMinionUnit)
-        then
+    if J.IsInLaningPhase() and IsFragileLaningSummon(hMinionUnitName) then
+        if U.IsTargetedByTower(hMinionUnit) then return nil end
+        -- During passive laning (owner not going on someone), avoid suiciding high-bounty summons into enemy
+        -- melee/AoE heroes; assist owner by denying <50% allied creeps or last-hitting low enemy creeps safely.
+        if J.IsLaning(bot) and not J.IsGoingOnSomeone(bot) then
+            local ownerTgt = bot:GetAttackTarget()
+            if J.IsValid(ownerTgt) and ownerTgt:IsCreep() and GetUnitToUnitDistance(hMinionUnit, ownerTgt) <= 900 then
+                return ownerTgt
+            end
+            local mDmg = math.max(20, hMinionUnit:GetAttackDamage() or 25)
+            local bestCreep, bestHp = nil, 99999
+            for _, c in pairs(hMinionUnit:GetNearbyLaneCreeps(900, true) or {}) do
+                if J.IsValid(c) and c:IsAlive() and c:GetHealth() <= mDmg * 2.2 and c:GetHealth() < bestHp
+                and not X.IsTargetUnderEnemyTower(hMinionUnit, c) then
+                    bestCreep, bestHp = c, c:GetHealth()
+                end
+            end
+            if bestCreep ~= nil then return bestCreep end
+            for _, c in pairs(hMinionUnit:GetNearbyLaneCreeps(900, false) or {}) do
+                if J.IsValid(c) and c:IsAlive() and J.GetHP(c) < 0.495 and c:GetHealth() < bestHp then
+                    bestCreep, bestHp = c, c:GetHealth()
+                end
+            end
+            if bestCreep ~= nil then return bestCreep end
             return nil
         end
     end

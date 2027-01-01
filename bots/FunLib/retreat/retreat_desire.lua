@@ -613,14 +613,18 @@ function M.GetDesireHelper(bot, state, deps)
             if absHealthNow <= 285 and minEnDist <= 950 then
                 lowLaneRet = math.max(lowLaneRet, RemapValClamped(absHealthNow, 285, 190, 0.86, 0.94))
             end
-            -- Low-HP laner holding an unused Salve blocked by enemies within 1150u -> step back past 1150u to pop Salve
+            -- Low-HP laner holding an unused Salve blocked by enemies within 1220u -> step back past 1220u to pop Salve
             -- instead of walking up into LANING(0.84) CS range and dying at 6% HP with Salve still in inventory!
-            if rawBotHP <= 0.44 and minEnDist <= 1150 and J.HasItem(bot, 'item_flask') and not bot:HasModifier('modifier_flask_healing') then
+            local needFlaskPullback = (rawBotHP <= 0.44 and minEnDist <= 1220 and J.HasItem(bot, 'item_flask') and not bot:HasModifier('modifier_flask_healing'))
+            if needFlaskPullback then
                 lowLaneRet = math.max(lowLaneRet, 0.86)
             end
+            state._needFlaskPullback = needFlaskPullback
             if nDesire < lowLaneRet then
                 nDesire = lowLaneRet
             end
+        else
+            state._needFlaskPullback = false
         end
 
         -- Critically low HP laner (<=24% HP, or <=34% HP with ZERO real heal/salve/tango/bottle-charges) ->
@@ -680,6 +684,7 @@ function M.GetDesireHelper(bot, state, deps)
         -- (Enemies farming creeps 1100-1550u away in lane MUST NOT force a tower-safe healing laner to hike home!)
         if nearOwnTower
             and not hasCloseDiveEnemy
+            and not state._needFlaskPullback
             and not bot:WasRecentlyDamagedByAnyHero(2.5)
             and rawBotHP >= 0.24
             and hasActiveOrReadyHeal

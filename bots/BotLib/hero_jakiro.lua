@@ -109,6 +109,7 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_null_talisman",
+	"item_bottle",
 	"item_magic_wand",
 	"item_power_treads_int",
 	"item_maelstrom",
@@ -126,7 +127,26 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_2']
+sRoleItemsBuyList['pos_1'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_null_talisman",
+	"item_magic_wand",
+	"item_power_treads_int",
+	"item_maelstrom",
+	"item_aghanims_shard",
+	"item_mjollnir",
+	"item_dragon_lance",
+	"item_specialists_array",
+	"item_hydras_breath",
+	"item_travel_boots_2",
+	"item_ultimate_scepter_2",
+	"item_basher",
+	"item_black_king_bar",
+	"item_bloodthorn",
+	"item_abyssal_blade",
+	"item_moon_shard",
+}
 
 -- Dynamic enemy-lineup adaptation for Core Pos 1/2 Physical On-Hit Jakiro
 function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
@@ -145,7 +165,22 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		liveGlimmerCount = 0,
 	}
 
-	local build = {
+	local build = (pos == 2) and {
+		"item_tango",
+		"item_double_branches",
+		"item_null_talisman",
+		"item_bottle",
+		"item_magic_wand",
+		"item_power_treads_int",
+		"item_maelstrom",
+		"item_aghanims_shard",
+		"item_mjollnir",
+		"item_dragon_lance",
+		"item_specialists_array",
+		"item_hydras_breath",
+		"item_travel_boots_2",
+		"item_ultimate_scepter_2",
+	} or {
 		"item_tango",
 		"item_double_branches",
 		"item_null_talisman",
@@ -231,6 +266,12 @@ X['sBuyList'] = sRoleItemsBuyList[sRole]
 X['sSellList'] = {
 	"item_mjollnir",
 	"item_null_talisman",
+
+	"item_hydras_breath",
+	"item_bottle",
+
+	"item_black_king_bar",
+	"item_bottle",
 
 	"item_hydras_breath",
 	"item_null_talisman",

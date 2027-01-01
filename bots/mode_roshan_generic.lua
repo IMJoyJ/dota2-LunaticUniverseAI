@@ -278,7 +278,7 @@ local function IsOutsidePitCasterWatcher(u, rLoc)
 	local uDist = GetUnitToLocationDistance(u, rLoc)
 	if uDist <= 420 then return false end
 	local uRange = (u.GetAttackRange and u:GetAttackRange()) or 150
-	if uRange <= 350 then return false end
+	if uRange <= 355 then return false end
 	local uPos = J.GetPosition(u)
 	if uPos ~= nil and uPos <= 3 then return false end
 	if J.IsCore(u) then return false end
@@ -312,8 +312,8 @@ local function HasHigherHpRoshanTanker(rosh)
 	local myHp = bot:GetHealth() or 0
 	local myHpPct = J.GetHP(bot)
 	local myRange = (bot.GetAttackRange and bot:GetAttackRange()) or 150
-	local iAmMelee = (myRange <= 230)
-	local iAmRanged = (myRange > 350)
+	local iAmMelee = (myRange <= 355)
+	local iAmRanged = (myRange > 355)
 	local hpMargin = (myHpPct < 0.26) and 25 or 60
 	for i = 1, 5 do
 		local m = GetTeamMember(i)
@@ -321,7 +321,7 @@ local function HasHigherHpRoshanTanker(rosh)
 			local d = GetUnitToLocationDistance(m, rLoc)
 			if d <= 720 and not IsOutsidePitCasterWatcher(m, rLoc) then
 				local mRange = (m.GetAttackRange and m:GetAttackRange()) or 150
-				local mIsMelee = (mRange <= 230)
+				local mIsMelee = (mRange <= 355)
 				local mHp = m:GetHealth() or 0
 				local mHpPct = J.GetHP(m)
 				if iAmRanged and mIsMelee then
@@ -719,21 +719,22 @@ function Think()
 		local rLoc = rosh:GetLocation()
 		local myPos = J.GetPosition(bot)
 		local myPhysDps = GetHeroPhysicalRoshDPS(bot)
-		local isMeleeHero = (bot:GetAttackRange() <= 230)
+		local isMeleeHero = ((bot:GetAttackRange() or 150) <= 355)
 		local alliesInPit, healthyInPit = CountHealthyAlliesInsidePit(rLoc)
-		-- Only RANGED low-DPS caster supports hold river watch outside; true melee supports (<=230u) enter to share tanking.
+		-- Only true RANGED (>355u) low-DPS caster supports hold river watch outside; ALL melee supports (including
+		-- 250-350u extended-reach melee tanks) enter the pit to absorb Roshan hits and protect ranged cores!
 		local isRangedCasterSupport = (not dec.isSolo) and (not isMeleeHero) and (myPos >= 4) and (not J.IsCore(bot)) and (myPhysDps < 95.0)
 			and (not J.HasItem(bot, 'item_desolator')) and (not J.HasItem(bot, 'item_assault'))
 		local roshLowFinish = J.GetHP(rosh) < 0.15
-		-- Before aggroing an untouched (>=96% HP) Roshan, ranged cores (e.g. Luna/SF) briefly wait at pit mouth
-		-- if a healthy true-melee tank ally (e.g. Axe) is arriving within 650..3200u so the melee tank takes aggro first!
+		-- Before aggroing an untouched (>=96% HP) Roshan, ranged cores briefly wait at pit mouth
+		-- if a healthy melee tank ally (<=355u reach) is arriving within 650..3200u so the melee tank takes aggro first!
 		local waitForApproachingMeleeTank = (not dec.isSolo) and (not isMeleeHero) and (J.GetHP(rosh) >= 0.96) and (alliesInPit == 0)
 		if waitForApproachingMeleeTank then
 			waitForApproachingMeleeTank = false
 			for i = 1, 5 do
 				local m = GetTeamMember(i)
 				if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
-				and (m:GetAttackRange() or 150) <= 230 and J.GetHP(m) >= 0.55 then
+				and (m:GetAttackRange() or 150) <= 355 and J.GetHP(m) >= 0.55 then
 					local md = GetUnitToLocationDistance(m, rLoc)
 					if md > 500 and md <= 3200 then waitForApproachingMeleeTank = true; break end
 				end
@@ -821,8 +822,9 @@ function Think()
 			local higherTanker = HasHigherHpRoshanTanker(rosh)
 			local myHpPct = J.GetHP(bot)
 			local myCurHp = bot:GetHealth() or 999
-			local peelPct = isMeleeHero and 0.32 or 0.36
-			local peelAbs = isMeleeHero and 480 or 560
+			local shortMelee = ((bot:GetAttackRange() or 150) <= 230)
+			local peelPct = shortMelee and 0.32 or 0.36
+			local peelAbs = shortMelee and 480 or 560
 			if (myHpPct < peelPct or myCurHp < peelAbs) and J.GetHP(rosh) > 0.06 then
 				if higherTanker then
 					bot:SetTarget(rosh)
@@ -854,14 +856,33 @@ function Think()
 			end
 		end
 
-		-- CRITICAL PIT-INTERIOR GATE: Even long-range melee (Mars 250u, Tiny Tree Grab 350u) and ranged cores (400-800u)
-		-- MUST walk INSIDE the pit trigger volume BEFORE issuing Action_AttackUnit(rosh), otherwise every attack fails!
-		-- Also breaks the outside-pit attack deadlock if currently stuck in BOT_ACTION_TYPE_ATTACK from outside!
+		-- CRITICAL PIT-INTERIOR GATE + ANTI-SLAM RANGED RIM POSITIONING:
+		-- * Melee heroes (<=355u) enter near Roshan (110u) to hold aggro cleanly.
+		-- * Ranged heroes (>355u) enter to the inner pit rim (~355u toward pitWatchLoc, strictly inside
+		--   IsInsideRoshanPit yet OUTSIDE Roshan's 350u AoE Slam radius!), and step back to the rim if
+		--   pulled within <290u while a higher-HP / melee tanker is holding Roshan!
+		local function PickRangedPitRimSpot()
+			for _, dRim in ipairs({ 360, 325, 280, 220 }) do
+				local cand = J.VectorTowards(rLoc, pitWatchLoc, dRim)
+				if IsInsideRoshanPit(cand, rLoc) and (IsLocationPassable == nil or IsLocationPassable(cand)) then
+					return cand
+				end
+			end
+			return J.VectorTowards(rLoc, pitInterior, 110)
+		end
 		local inPitNow = IsInsideRoshanPit(bot:GetLocation(), rLoc)
 		if not inPitNow then
-			local insideEntryPt = J.VectorTowards(rLoc, pitInterior, 110)
+			local insideEntryPt = isMeleeHero and J.VectorTowards(rLoc, pitInterior, 110) or PickRangedPitRimSpot()
 			bot:Action_MoveToLocation(insideEntryPt)
 			return
+		end
+		if (not isMeleeHero) and (not dec.isSolo) and GetUnitToLocationDistance(bot, rLoc) < 290
+		and rosh:GetAttackTarget() ~= bot and HasHigherHpRoshanTanker(rosh) then
+			local rimSpot = PickRangedPitRimSpot()
+			if GetUnitToLocationDistance(rimSpot, rLoc) >= 310 and GetUnitToLocationDistance(bot, rimSpot) > 55 then
+				bot:Action_MoveToLocation(rimSpot)
+				return
+			end
 		end
 
 		if bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == rosh then
