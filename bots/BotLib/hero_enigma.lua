@@ -41,12 +41,12 @@ sRoleItemsBuyList['pos_3'] = {
     "item_null_talisman",
 
     "item_magic_wand",
-    "item_boots",
+    "item_tranquil_boots",
     "item_blink",
     "item_black_king_bar",--
     "item_aghanims_shard",
-    "item_octarine_core",--
     "item_shivas_guard",--
+    "item_octarine_core",--
     "item_refresher",--
     "item_travel_boots",
     "item_arcane_blink",--
@@ -111,6 +111,9 @@ X['sSellList'] = {
 
 	"item_black_king_bar",
 	"item_magic_wand",
+
+	"item_travel_boots",
+	"item_tranquil_boots",
 
 }
 
@@ -568,9 +571,14 @@ function X.ConsiderDemonicSummoning()
         end
 
         local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
-        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 and J.IsValid(nNeutralCreeps[1])
         then
-            return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
+            -- Spawn Eidolons in front of Enigma toward the camp so summons absorb neutral aggro instead of Enigma
+            local nSpawnLoc = J.VectorTowards(nNeutralCreeps[1]:GetLocation(), bot:GetLocation(), 120)
+            if GetUnitToLocationDistance(bot, nSpawnLoc) > nCastRange then
+                nSpawnLoc = J.Site.GetXUnitsTowardsLocation(bot, nNeutralCreeps[1]:GetLocation(), math.max(120, nCastRange - 40))
+            end
+            return BOT_ACTION_DESIRE_HIGH, nSpawnLoc
         end
     end
 
@@ -669,6 +677,17 @@ function X.ConsiderMidnightPulse()
             end
 		end
 	end
+
+    if J.IsFarming(bot)
+    and J.GetMP(bot) > 0.45
+    and J.IsAttacking(bot)
+    then
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 3 and J.IsValid(nNeutralCreeps[1])
+        then
+            return BOT_ACTION_DESIRE_HIGH, J.GetCenterOfUnits(nNeutralCreeps)
+        end
+    end
 
     if J.IsDoingRoshan(bot)
 	then

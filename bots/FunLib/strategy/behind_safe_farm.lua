@@ -288,7 +288,7 @@ function M.Init(S, State, common)
 			or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
 			or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_satanic')
 			or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard')
-			or J.HasItem(bot, 'item_heart') or J.HasItem(bot, 'item_tranquil_boots')
+			or J.HasItem(bot, 'item_heart')
 			or J.HasItem(bot, 'item_bloodstone')
 		local hasFastFarmItem = J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_lifesteal')
 			or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom') or J.HasItem(bot, 'item_mjollnir')
@@ -297,7 +297,6 @@ function M.Init(S, State, common)
 		local canFastAncient = (botPos <= 2) and (hasFastFarmItem or (botLvl >= 12 and botAtk >= 145) or (botLvl >= 15 and botAtk >= 125 and botMaxHp >= 1800))
 		local ancientMinHp = hasCampSustain and 0.62 or 0.78
 		local ancientOk = (canFastAncient and botLvl >= 11 and botHp >= ancientMinHp and (botMaxHp >= 1350 or hasCampSustain))
-			or (botLvl >= 16 and botHp >= 0.78 and botMaxHp >= 1750)
 		local bestCamp = nil
 		local bestScore = -999999
 		for _, camp in ipairs(availableCampList) do

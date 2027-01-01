@@ -258,6 +258,7 @@ function M.Init(S, State, common)
 				-- Against a full 5-man march on T2 while Pos 1 is across the map (>2800u away), concede T2 and pre-stage behind T3 (`prestage_hg`)!
 				local useBehind345Outer = (not inLaningWindow) and (tier <= 2) and (attackerCount >= 3)
 					and not (tier == 2 and attackerCount >= 5 and not pos1CloseToOuter)
+					and not (tier == 2 and attackerCount >= 5 and responderCount < attackerCount and (totalRespondNW + towerAdvantage < effAttackerNW * 0.96))
 					and (totalLeadDef < -2500) and (not attackerHasAegis) and (p345RespCount >= 2) and (twHpPct >= 0.25)
 
 				local isGroupedPush = (not inLaningWindow) and ((attackerCount >= 3) or (tier == 2 and attackerCount >= 2))
@@ -293,13 +294,23 @@ function M.Init(S, State, common)
 					local glyphBonusSec = (tier == 2 and twHpPct >= 0.45 and GetGlyphCooldown ~= nil and GetGlyphCooldown() <= 0) and 5.0 or 0.0
 					local towerTTD = enemyArriveSec + twCurHp / math.max(80, estTowerDps) + glyphBonusSec
 					local etas = {}
+					local remoteTpCount = 0
+					local t1SwarmedZone = (tier == 1 and attackerCount >= 3 and minEnDist <= 1650)
 					local function AddRespEta(r)
 						local eta
+						local walkEta = math.max(0, (r.dist - 900) / 340.0)
 						if r.respawnEta ~= nil then eta = r.respawnEta
 						elseif r.dist <= 1350 then eta = 0.0
 						elseif r.isTPing then eta = 2.0
-						elseif r.ally.canTP and r.dist > 2200 then eta = 3.5
-						else eta = math.max(0, (r.dist - 900) / 340.0) end
+						elseif r.ally.canTP and r.dist > 2200 then
+							remoteTpCount = remoteTpCount + 1
+							-- Model realistic Dota 2 multi-TP channel stagger (3.5s -> 5.5s -> 6.5s -> 7.5s)
+							-- and safe-TP fallback to T2 when >=3 enemies already swarm a low-HP outer T1.
+							local tpEta = t1SwarmedZone
+								and (7.0 + (remoteTpCount - 1) * 1.5)
+								or ((remoteTpCount == 1) and 3.5 or (4.5 + (remoteTpCount - 1) * 1.0))
+							eta = math.min(tpEta, walkEta)
+						else eta = walkEta end
 						etas[#etas + 1] = eta
 					end
 					for _, r in ipairs(botResponders) do AddRespEta(r) end
@@ -318,16 +329,32 @@ function M.Init(S, State, common)
 					local tw3 = GetTower(GetTeam(), t3SlotLane)
 					return tw3 ~= nil and not tw3:IsNull() and tw3:IsAlive()
 				end)() or false
+				-- Sticky T2 Concession: once an outer T2 has been conceded into `prestage_hg`, NEVER un-concede it
+				-- mid-siege (e.g. when a dead support respawns in Fountain) and march defenders downhill out of HG!
+				local prevUndefLane = State.undefendable[lane]
+				local stickyConcededT2 = (tier == 2 and t3AliveLane and prevUndefLane ~= nil
+					and prevUndefLane.tower == building and now <= (prevUndefLane.untilTime or -1)
+					and attackerCount >= 2 and (twHpPct < 0.85 or totalLeadDef < -1500 or attackerCount >= 3))
 
-				if (doomedBeforeGather or aegisOuterSuicide or downHeroOuterSuicide or nwUndefendable or powerUndefendable) and tier == 2 and t3AliveLane then
+				if (stickyConcededT2 or doomedBeforeGather or aegisOuterSuicide or downHeroOuterSuicide or nwUndefendable or powerUndefendable) and tier == 2 and t3AliveLane then
 					State.undefendable[lane] = { untilTime = now + 14.0, tower = building }
 					J.Utils.GameStates = J.Utils.GameStates or {}
 					J.Utils.GameStates.undefendableTowers = State.undefendable
 					local threatCorePids = (S.GetHGThreatLaneCorePids ~= nil) and S.GetHGThreatLaneCorePids(lane) or {}
+					local ourAncPre = GetAncient(GetTeam())
+					local ourAncPreLoc = (ourAncPre ~= nil and not ourAncPre:IsNull()) and ourAncPre:GetLocation() or nil
+					local ancSafePre = (ourAncPreLoc == nil or J.Utils.CountEnemyHeroesNear(ourAncPreLoc, 1650) == 0)
+						and (J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0)
 					local preAssigned = {}
 					for pidA, allyA in pairs(State.allies) do
 						if allyA.alive and not allyA.isHuman then
-							if not threatCorePids[pidA] then
+							-- Outer T2 is still alive and HG is untouched: never force a Pos 1/2 core already
+							-- counter-pushing outside our base (>3800u from Ancient, >3200u from T2) to burn TP
+							-- back to an empty T3 even if a support briefly respawns!
+							local farCounterCorePre = ancSafePre and (allyA.pos == 1 or allyA.pos == 2)
+								and allyA.loc ~= nil and J.GetDistance(allyA.loc, loc) > 3200
+								and (ourAncPreLoc == nil or J.GetDistance(allyA.loc, ourAncPreLoc) > 3800)
+							if not threatCorePids[pidA] and not farCounterCorePre then
 								preAssigned[pidA] = true
 								State.assignedDefenders[pidA] = { lane = lane, untilTime = now + 2.0 }
 							else

@@ -232,7 +232,10 @@ function M.GetDesireHelper(bot, state, deps)
     if Strat.ShouldDisbandLowHPPush(bot) then
         local czDis = Strat.GetLocationControlInfo and Strat.GetLocationControlInfo(bot:GetLocation()) or nil
         local onEnemySideDis = (czDis ~= nil and czDis.isEnemySide == true)
-        if onEnemySideDis or (state.botHP < 0.65 and bot:DistanceFromFountain() > 3500) then
+        -- Never force a full-HP hero to abandon teammates already locked in an immediate even-or-Aegis teamfight!
+        local engagedEvenFight = (state.botHP >= 0.65) and (#nEnemyHeroes >= 1) and (#nAllyHeroes >= 3)
+            and (J.HasItem(bot, 'item_aegis') or #nAllyHeroes >= #nEnemyHeroes)
+        if not engagedEvenFight and (onEnemySideDis or (state.botHP < 0.65 and bot:DistanceFromFountain() > 3500)) then
             return BOT_MODE_DESIRE_VERYHIGH
         end
     end
@@ -271,7 +274,7 @@ function M.GetDesireHelper(bot, state, deps)
         or J.HasItem(bot, 'item_vladmir')
         or J.HasItem(bot, 'item_satanic')
         or J.HasItem(bot, 'item_heart')
-        or J.HasItem(bot, 'item_tranquil_boots')
+        or (J.HasItem(bot, 'item_tranquil_boots') and (rawBotHP >= 0.30 or (bot:GetMaxHealth() or 0) <= 1400))
         or J.HasItem(bot, 'item_vanguard')
         or J.HasItem(bot, 'item_crimson_guard')
         or J.HasItem(bot, 'item_bloodstone')

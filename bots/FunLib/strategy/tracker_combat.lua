@@ -556,6 +556,8 @@ function M.Init(S, State, common)
 			local waveNeed = (tier >= 3 and 0.80) or ((tier == 2) and 0.65 or 0.52)
 			local waveDelay = math.max(0.0, waveNeed - waveAmt) * ((tier <= 2) and 24.0 or 40.0)
 			local siegeSec = (tier == 1 and 5.0) or (tier == 2 and 9.0 or 16.0)
+			local closeWipeConvert = (eff.aliveEnemies <= 2 and eff.aliveAllies >= 4 and avgWalkSec <= 12.0)
+			if closeWipeConvert then siegeSec = math.min(siegeSec, 10.0) end
 			if isStayCheck and totalTeamLeadP >= -2500 then siegeSec = siegeSec * 0.5; waveDelay = waveDelay * 0.5 end
 			local arrivalThresh = math.max(10.0, avgWalkSec + waveDelay + siegeSec)
 			if not isStayCheck and tier >= 3 and not eff.teamHasAegis and totalTeamLeadP < -2500
@@ -566,7 +568,8 @@ function M.Init(S, State, common)
 				local rev = enemy.reviveTime or 999
 				if not enemy.alive and rev + 3.0 <= arrivalThresh then
 					local alreadyFrac = (rev < 12.0) and ((12.0 - rev) / 12.0) or 0.0
-					local lateWeight = (tier <= 2 and rev > 12.0 and totalTeamLeadP >= 0 and avgWalkSec <= 14.0) and 0.65 or 1.0
+					local lateWeight = (closeWipeConvert and rev > 14.0) and 0.35
+						or ((tier <= 2 and rev > 12.0 and totalTeamLeadP >= 0 and avgWalkSec <= 14.0) and 0.65 or 1.0)
 					extraReviveEnemyNW = extraReviveEnemyNW + (enemy.nw or 0) * math.max(0.0, 1.0 - alreadyFrac) * lateWeight
 				end
 			end
@@ -574,8 +577,15 @@ function M.Init(S, State, common)
 		local defenseNW = eff.enemyLiveNW + extraReviveEnemyNW + towerNW
 		local margin
 		if isStayCheck then
-			margin = (tier == 2 and eff.aliveEnemies >= 4 and not eff.teamHasAegis) and 0
-				or ((tier == 1 and eff.aliveEnemies >= 4 and not eff.teamHasAegis) and -300 or -1500)
+			local healthyAegisStay = 0
+			if eff.teamHasAegis and eff.aliveAllies >= 4 then
+				for _, alS in pairs(State.allies) do
+					if alS.alive and (alS.hasAegis or (alS.hp or 1.0) >= 0.55) then healthyAegisStay = healthyAegisStay + 1 end
+				end
+			end
+			margin = (eff.teamHasAegis and eff.aliveAllies >= 4 and healthyAegisStay >= 3) and -math.max(5200, math.floor((eff.aegisAllyNW or 0) * 0.55))
+				or ((tier == 2 and eff.aliveEnemies >= 4 and not eff.teamHasAegis) and 0
+				or ((tier == 1 and eff.aliveEnemies >= 4 and not eff.teamHasAegis) and -300 or -1500))
 		else
 			margin = eff.teamHasAegis and 0 or (tier == 2 and (eff.deadEnemies == 0 and 2200 or (eff.aliveEnemies >= 4 and 900 or 300)) or (tier == 1 and (eff.aliveEnemies >= 4 and 400 or 0) or (tier >= 3 and 400 or 300)))
 		end

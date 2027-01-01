@@ -488,7 +488,7 @@ function M.Init(S, State, common)
 			or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness')
 			or J.HasItem(bot, 'item_vladmir') or J.HasItem(bot, 'item_satanic')
 			or J.HasItem(bot, 'item_vanguard') or J.HasItem(bot, 'item_crimson_guard')
-			or J.HasItem(bot, 'item_heart') or J.HasItem(bot, 'item_tranquil_boots')
+			or J.HasItem(bot, 'item_heart')
 			or J.HasItem(bot, 'item_bloodstone')
 		local hasAncientFarmItem = J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_lifesteal')
 			or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_bfury') or J.HasItem(bot, 'item_maelstrom')
@@ -502,7 +502,6 @@ function M.Init(S, State, common)
 			or (botLvl >= 15 and botAtk >= 125 and botMaxHp >= 1800)
 		local ancientMinHp = hasCampSustain and 0.62 or 0.78
 		local ancientAllowed = (canClearAncient and botLvl >= 11 and botHp >= ancientMinHp and (botMaxHp >= 1350 or hasCampSustain))
-			or (botLvl >= 16 and botHp >= 0.78 and botMaxHp >= 1750)
 		local enAnc = GetAncient(GetOpposingTeam())
 		local enAncLoc = (enAnc ~= nil) and enAnc:GetLocation() or nil
 

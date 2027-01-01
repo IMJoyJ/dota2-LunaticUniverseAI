@@ -57,11 +57,18 @@ function M.CouldBlink(bot, botName, nLocation)
 	   and J.IsRunning(bot)
 	then
 		local bDist = GetUnitToLocationDistance(bot, nLocation)
-		local maxBlinkLoc = J.Site.GetXUnitsTowardsLocation(bot, nLocation, maxBlinkDist)
-		if bDist <= 600 -- recommend by oyster 2019/4/16
+		local atkRange = (bot.GetAttackRange and bot:GetAttackRange()) or 150
+		-- Ranged heroes land at safe attack standoff instead of blinking into 0u melee center of neutral stacks!
+		local standOff = (atkRange >= 325) and math.min(atkRange - 80, 420) or 0
+		local blinkTarget = (standOff > 0 and bDist > standOff + 100)
+			and J.VectorTowards(nLocation, bot:GetLocation(), standOff)
+			or nLocation
+		local tDist = GetUnitToLocationDistance(bot, blinkTarget)
+		local maxBlinkLoc = J.Site.GetXUnitsTowardsLocation(bot, blinkTarget, maxBlinkDist)
+		if tDist <= 600 -- recommend by oyster 2019/4/16
 		then
 			return false
-		elseif bDist < maxBlinkDist + 1
+		elseif tDist < maxBlinkDist + 1
 		then
 			if botName == "npc_dota_hero_antimage"
 			then
@@ -72,12 +79,12 @@ function M.CouldBlink(bot, botName, nLocation)
 					J.SetQueueSwitchPtToINT(bot)
 				end
 
-				bot:ActionQueue_UseAbilityOnLocation(blink, nLocation)
+				bot:ActionQueue_UseAbilityOnLocation(blink, blinkTarget)
 
 				return true
 			end
 
-			bot:Action_UseAbilityOnLocation(blink, nLocation)
+			bot:Action_UseAbilityOnLocation(blink, blinkTarget)
 			return true
 		elseif IsLocationPassable(maxBlinkLoc)
 		then
