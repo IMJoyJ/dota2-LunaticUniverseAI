@@ -482,6 +482,7 @@ function CDOTA_Bot_Script:GetSecondsPerAttack() return self._spa end
 function CDOTA_Bot_Script:GetAttacksPerSecond() return 1.0 / math.max(0.2, self._spa) end
 function CDOTA_Bot_Script:GetAttackPoint() return 0.35 end
 function CDOTA_Bot_Script:GetAttackProjectileSpeed() return 900 end
+function CDOTA_Bot_Script:GetLastAttackTime() return self._lastAttackTime or -99 end
 function CDOTA_Bot_Script:GetBoundingRadius() return 24 end
 function CDOTA_Bot_Script:GetArmor() return self._armor end
 function CDOTA_Bot_Script:GetMagicResist() return 0.25 end
@@ -631,7 +632,19 @@ function CDOTA_Bot_Script:GetNearbyCreeps(rad, bEnemies)
 	end
 	return out
 end
-function CDOTA_Bot_Script:GetNearbyTrees(rad) return {} end
+function CDOTA_Bot_Script:GetNearbyTrees(rad)
+	local out = {}
+	for idx, tLoc in ipairs(WORLD.trees or {}) do
+		if Dist2D(self._loc, tLoc) <= rad then out[#out + 1] = idx end
+	end
+	return out
+end
+function CDOTA_Bot_Script:OriginalGetHealth() return self:GetHealth() end
+function CDOTA_Bot_Script:OriginalGetMaxHealth() return self:GetMaxHealth() end
+function CDOTA_Bot_Script:WasRecentlyDamagedByPlayer(pid, dt) return self._damagedByPlayer == pid end
+function GetTreeLocation(treeId)
+	return (WORLD.trees or {})[treeId]
+end
 function CDOTA_Bot_Script:GetIncomingTrackingProjectiles() return {} end
 function CDOTA_Bot_Script:Action_MoveToLocation(loc) self._actions[#self._actions + 1] = { kind = "move", loc = loc } end
 function CDOTA_Bot_Script:Action_MoveDirectly(loc) self._actions[#self._actions + 1] = { kind = "move_direct", loc = loc } end
@@ -782,7 +795,10 @@ function GetHeightLevel(loc)
 end
 function IsLocationPassable(loc) return loc ~= nil end
 function IsLocationVisible(loc) return true end
-function IsRadiusVisible(loc, r) return true end
+function IsRadiusVisible(loc, r)
+	if WORLD ~= nil and WORLD.radiusVisibleFn ~= nil then return WORLD.radiusVisibleFn(loc, r) end
+	return true
+end
 function GetTimeOfDay() return (math.floor(math.max(0, WORLD.time) / 300) % 2 == 0) and 0.5 or 0.1 end
 function GetRoshanKillTime() return WORLD.roshanKillTime or -1000 end
 function GetGlyphCooldown() return WORLD.glyphCd or 0 end
@@ -1285,6 +1301,45 @@ function BuildWorld(cfg)
 			X.SetTalkMessage = function() end
 			api.BuybackUsageComplement()
 			return bot._boughtBack == true
+		end,
+		evalTreeConsumable = function(bot)
+			local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+			local CL = require(GetScriptDirectory() .. '/FunLib/item_usage/consumables_lotus')
+			local st = {
+				bot = bot, aetherRange = 0,
+				hNearbyEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE),
+				botTarget = bot:GetTarget(), nMode = bot:GetActiveMode(),
+			}
+			local X = { ConsiderItemDesire = {} }
+			CL.Register(X, st)
+			local hItem = MakeItem({ name = "item_tango", charges = 2 })
+			return X.ConsiderItemDesire["item_tango_single"](hItem)
+		end,
+		evalLotusConsumable = function(bot)
+			local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+			local CL = require(GetScriptDirectory() .. '/FunLib/item_usage/consumables_lotus')
+			local st = {
+				bot = bot, aetherRange = 0,
+				hNearbyEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE),
+				botTarget = bot:GetTarget(), nMode = bot:GetActiveMode(),
+			}
+			local X = { ConsiderItemDesire = {} }
+			CL.Register(X, st)
+			local hItem = MakeItem({ name = "item_famango", charges = 1 })
+			return X.ConsiderItemDesire["item_famango"](hItem)
+		end,
+		evalRevealConsumable = function(bot)
+			local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+			local CL = require(GetScriptDirectory() .. '/FunLib/item_usage/consumables_lotus')
+			local st = {
+				bot = bot, aetherRange = 0,
+				hNearbyEnemyHeroList = J.GetNearbyHeroes(bot, 1600, true, BOT_MODE_NONE),
+				botTarget = bot:GetTarget(), nMode = bot:GetActiveMode(),
+			}
+			local X = { ConsiderItemDesire = {} }
+			CL.Register(X, st)
+			local hItem = MakeItem({ name = "item_dust", charges = 1 })
+			return X.ConsiderItemDesire["item_dust"](hItem)
 		end,
 		setActiveBot = function(h) WORLD.activeBot = h end,
 		advanceTime = function(dt)

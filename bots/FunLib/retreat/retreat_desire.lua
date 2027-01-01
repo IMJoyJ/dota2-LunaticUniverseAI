@@ -643,10 +643,11 @@ function M.GetDesireHelper(bot, state, deps)
             or hasCourierRegen
             or hasStashRegen
         local hasCloseDiveEnemy = false
+        local fragileNoHealDuo = (not hasActiveOrReadyHeal and rawBotHP <= 0.32 and (state.botHealth or 600) <= 285 and #nEnemyHeroes >= 2)
         for _, eh in pairs(nEnemyHeroes) do
             if J.IsValidHero(eh) and not J.IsSuspiciousIllusion(eh) then
                 local ehD = GetUnitToUnitDistance(bot, eh)
-                local ehThreatR = math.max(920, (eh:GetAttackRange() or 550) + 220)
+                local ehThreatR = math.max(fragileNoHealDuo and 1080 or 920, (eh:GetAttackRange() or 550) + 220)
                 if ehD <= ehThreatR or (not hasActiveOrReadyHeal and rawBotHP <= 0.30 and (eh:GetLevel() or 1) >= 6 and ehD <= 1450) then
                     hasCloseDiveEnemy = true
                     break

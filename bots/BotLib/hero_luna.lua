@@ -80,6 +80,7 @@ sRoleItemsBuyList['pos_5'] = {
 	"item_magic_stick",
 
 	"item_magic_wand",
+	"item_boots",
 	"item_arcane_boots",
 	"item_mekansm",
 	"item_glimmer_cape",--
@@ -363,9 +364,12 @@ function X.ConsiderLucentBeam()
 		end
 
 		-- Core & Support Lucent Beam lane harass on enemy heroes (after ranged/siege secure;
-		-- save Core Lv1 Beam mana for ranged CS & kills instead of emptying mana at minute 1!)
+		-- save Core Lv1 Beam mana for ranged CS & kills, and NEVER walk forward at low HP into 1v2!)
 		local nHarassMP = J.IsCore(bot) and (nAbilityLevel >= 2 and 0.40 or 0.78) or 0.35
 		local nEnemyTowers = bot:GetNearbyTowers(780, true)
+		local nAlly1100 = J.GetNearbyHeroes(bot, 1100, false, BOT_MODE_NONE) or {}
+		local nEnemy1100 = J.GetNearbyHeroes(bot, 1100, true, BOT_MODE_NONE) or {}
+		local nMinHarassHP = (#nEnemy1100 > #nAlly1100) and 0.65 or 0.52
 		if J.GetMP(bot) > nHarassMP and #nEnemyTowers == 0
 		then
 			for _, enemyHero in pairs(nEnemyHeroes)
@@ -375,6 +379,7 @@ function X.ConsiderLucentBeam()
 				and J.CanCastOnNonMagicImmune(enemyHero)
 				and J.CanCastOnTargetAdvanced(enemyHero)
 				and not J.IsSuspiciousIllusion(enemyHero)
+				and (J.GetHP(bot) >= nMinHarassHP or J.CanKillTarget(enemyHero, nDamage * 1.15, DAMAGE_TYPE_MAGICAL))
 				then
 					return BOT_ACTION_DESIRE_MODERATE, enemyHero
 				end
@@ -437,6 +442,7 @@ function X.ConsiderLucentBeam()
             and J.CanCastOnNonMagicImmune(nAllyInRangeEnemy[1])
             and J.CanCastOnTargetAdvanced(nAllyInRangeEnemy[1])
             and J.IsInRange(bot, nAllyInRangeEnemy[1], nCastRange)
+            and (J.GetHP(bot) >= 0.36 or GetUnitToUnitDistance(bot, nAllyInRangeEnemy[1]) > 480)
             and J.IsChasingTarget(nAllyInRangeEnemy[1], allyHero)
             and not J.IsChasingTarget(nAllyInRangeEnemy[1], bot)
             and not J.IsDisabled(nAllyInRangeEnemy[1])

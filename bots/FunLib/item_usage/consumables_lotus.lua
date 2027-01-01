@@ -26,7 +26,7 @@ function M.Register( X, state )
 					return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Emergency self ('..sLabel..')'
 				end
 			end
-		elseif botHP < 0.25 and (J.IsRetreating(bot) or #nInRangeEnmyList >= 1) then
+		elseif botHP < 0.40 and (J.IsRetreating(bot) or #nInRangeEnmyList >= 1) then
 			return BOT_ACTION_DESIRE_HIGH, bot, sCastType, 'Low-HP self ('..sLabel..')'
 		end
 
@@ -490,7 +490,7 @@ function M.Register( X, state )
 			end
 		end
 		
-		if J.IsWithoutTarget( bot )
+		if not bot:IsChanneling()
 			and not bot:HasModifier( "modifier_flask_healing" )
 			and not bot:HasModifier( "modifier_juggernaut_healing_ward_heal" )
 		then
@@ -499,9 +499,10 @@ function M.Register( X, state )
 			local nearestEnemy = nearEnemyList[1]
 			local nearTowerList = bot:GetNearbyTowers( 1400, true )
 			local nearestTower = nearTowerList[1]
+			local bFreeToDetour = J.IsWithoutTarget( bot ) or nMode == BOT_MODE_RETREAT
 
-			--常规吃树 (allow safe nearby tree during laning even with enemy hero within 800u, only when meaningfully hurt!)
-			if bLaningTangoHpOk and nLostHealth > nUseTangoLostHealth and trees ~= nil and #trees > 0 then
+			--常规吃树 (allow safe nearby tree during laning/retreat even with stale target when meaningfully hurt!)
+			if bFreeToDetour and bLaningTangoHpOk and nLostHealth > nUseTangoLostHealth and trees ~= nil and #trees > 0 then
 				local targetTree = PickVisibleTree(trees, function(loc)
 					local distToTree = GetUnitToLocationDistance( bot, loc )
 					local safeFromEnemy = ( #nearEnemyList == 0 )
@@ -516,19 +517,28 @@ function M.Register( X, state )
 
 			--塔下吃树
 			local nAllyTowerList = bot:GetNearbyTowers( 1100, false )
-			if bLaningTangoHpOk and #nAllyTowerList >= 1 and nLostHealth > nUseTangoLostHealth + 20 then
+			if bFreeToDetour and bLaningTangoHpOk and #nAllyTowerList >= 1 and nLostHealth > nUseTangoLostHealth + 20 then
 				local nAllyTower = nAllyTowerList[1]
 				if nAllyTower ~= nil then
 					local nFindTreeDistance = math.max(250, 1100 - GetUnitToUnitDistance( bot, nAllyTower ))
-					local targetTree = PickVisibleTree(bot:GetNearbyTrees( nFindTreeDistance ))
+					local targetTree = PickVisibleTree(bot:GetNearbyTrees( nFindTreeDistance ), function(loc)
+						return ( #nearTowerList == 0 or GetUnitToLocationDistance( nearestTower, loc ) > 850 )
+							and ( nMode ~= BOT_MODE_RETREAT or #nearEnemyList == 0 or GetUnitToLocationDistance( nearestEnemy, loc ) > 450 )
+					end)
 					if targetTree ~= nil then
 						return BOT_ACTION_DESIRE_HIGH, targetTree, sCastType, '吃塔下的树'
 					end
 				end
 			end
 
-			--吃近处的树
-			local nearTree = PickVisibleTree(bot:GetNearbyTrees( 300 ))
+			--吃近处的树 (never let a stale combat/laning target block eating an adjacent safe tree!)
+			local nearTree = PickVisibleTree(bot:GetNearbyTrees( 360 ), function(loc)
+				local safeTower = ( #nearTowerList == 0 or GetUnitToLocationDistance( nearestTower, loc ) > 850 )
+				local safeEnemy = ( #nearEnemyList == 0 )
+					or ( GetUnitToLocationDistance( nearestEnemy, loc ) > 420 )
+					or ( GetUnitToLocationDistance( bot, loc ) <= 220 and GetUnitToLocationDistance( nearestEnemy, loc ) > 320 )
+				return safeTower and safeEnemy
+			end)
 			if nearTree ~= nil then
 				if bLaningTangoHpOk and nLostHealth > nUseTangoLostHealth then
 					return BOT_ACTION_DESIRE_HIGH, nearTree, sCastType, '近处的树'
@@ -821,8 +831,10 @@ function M.Register( X, state )
 		end
 
 		-- 1. Teamfight-safe invisible-enemy detection (NO `#trees < 5` or `#nInRangeEnemy == 0` blinders!):
-		--    (a) Alive non-visible enemy just vanished in our vision (Glimmer Cape / Shadow Blade / invis spell!)
-		--    (b) Alive non-visible enemy is actively damaging us (e.g. Glimmered Witch Doctor Death Ward!)
+		--    (a) Alive non-visible enemy vanished in OPEN visible terrain during active combat/chase
+		--        (IsRadiusVisible(loc, 180) rejects tree-line / high-ground fog-edge jukes!)
+		--    (b) Alive non-visible enemy is actively damaging us (e.g. Glimmered Death Ward!)
+		local inCombatOrChase = J.IsGoingOnSomeone(bot) or bot:WasRecentlyDamagedByAnyHero(3.0) or #nInRangeEnemy >= 1
 		for _, id in pairs(state.EnemyPIDs) do
 			if IsHeroAlive(id) and not visSet[id] then
 				local info = GetHeroLastSeenInfo(id)
@@ -830,8 +842,10 @@ function M.Register( X, state )
 				if dInfo ~= nil and dInfo.location ~= nil then
 					local dLast = GetUnitToLocationDistance(bot, dInfo.location)
 					if dLast <= nRadius - 40 then
-						local vanishedInSight = (dInfo.time_since_seen >= 0.1 and dInfo.time_since_seen <= 4.0)
+						local vanishedInSight = inCombatOrChase and dLast <= 780
+							and (dInfo.time_since_seen >= 0.1 and dInfo.time_since_seen <= 4.0)
 							and IsLocationVisible(dInfo.location)
+							and (IsRadiusVisible == nil or IsRadiusVisible(dInfo.location, 180))
 						local hiddenAttacker = bot:WasRecentlyDamagedByPlayer(id, 1.5) and dInfo.time_since_seen <= 12.0
 						if vanishedInSight or hiddenAttacker then
 							return BOT_ACTION_DESIRE_HIGH, bot, 'none', nil

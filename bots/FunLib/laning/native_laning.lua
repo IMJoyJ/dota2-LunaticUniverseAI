@@ -558,11 +558,7 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 						if directKill and dist <= s.attackRange + 160 and (timeToDeath <= 0.48 or cHp <= myAct * 0.95)
 						and not CanCoreTakeCreep(creep, timeToDeath)
 						and not IsCreepPositionUnsafe(bot, creep, true, s, nEnemyTowers, threat, nAllyTowers) then
-							best.salvE = PickBetter(best.salvE, {
-								creep = creep, isEnemy = true, dist = dist, walkTime = walkTime, windupTime = windupTime,
-								trueStrikeTime = trueStrikeTime, timeToKillable = 0.0, isImmediate = true, cHp = cHp, myAct = myAct,
-								predHp = predHpAtImpact, score = cHp * 0.35 + dist * 0.12 - valBonus,
-							})
+							best.salvE = PickBetter(best.salvE, { creep = creep, isEnemy = true, dist = dist, walkTime = walkTime, windupTime = windupTime, trueStrikeTime = trueStrikeTime, timeToKillable = 0.0, isImmediate = true, cHp = cHp, myAct = myAct, predHp = predHpAtImpact, score = cHp * 0.35 + dist * 0.12 - valBonus })
 						end
 					else
 						local handledInWindow = false
@@ -573,22 +569,26 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 							local isImmediate = directKill or (tk <= 0.0) or (tk <= trueStrikeTime + 0.13)
 							if not IsCreepPositionUnsafe(bot, creep, isImmediate, s, nEnemyTowers, threat, nAllyTowers) then
 								local key = isEnemy and (isImmediate and 'immE' or 'soonE') or (isImmediate and 'immD' or 'soonD')
-								best[key] = PickBetter(best[key], {
-									creep = creep, isEnemy = isEnemy, dist = dist, walkTime = walkTime,
-									windupTime = windupTime, trueStrikeTime = trueStrikeTime,
-									timeToKillable = tk, isImmediate = isImmediate, cHp = cHp, myAct = myAct,
-									predHp = predHpAtImpact,
-									score = tk * 200.0 + cHp * 0.35 + dist * 0.12 - valBonus,
-								})
+								best[key] = PickBetter(best[key], { creep = creep, isEnemy = isEnemy, dist = dist, walkTime = walkTime, windupTime = windupTime, trueStrikeTime = trueStrikeTime, timeToKillable = tk, isImmediate = isImmediate, cHp = cHp, myAct = myAct, predHp = predHpAtImpact, score = tk * 200.0 + cHp * 0.35 + dist * 0.12 - valBonus })
 							end
 						end
 
+						if not handledInWindow and isEnemy and canLastHit and not bSupport and underOwnTower and ownTwLH:GetAttackTarget() == creep and dist <= s.attackRange + 260 then
+							local twAct = SafeNumber(creep:GetActualIncomingDamage(SafeNumber(ownTwLH:GetAttackDamage(), 95), DAMAGE_TYPE_PHYSICAL), 90)
+							local allyHits = 0
+							for k = 1, #(nAllyCreeps or {}) do if J.IsValid(nAllyCreeps[k]) and nAllyCreeps[k]:GetAttackTarget() == creep then allyHits = allyHits + 1 end end
+							if twAct > myAct and allyHits <= 1 and cHp > twAct + myAct * 0.95 then
+								local remHp = cHp
+								while remHp > twAct do remHp = remHp - twAct end
+								if remHp > myAct * 0.95 and (remHp - myAct) >= 8 and not IsCreepPositionUnsafe(bot, creep, false, s, nEnemyTowers, threat, nAllyTowers) then
+									best.twPrep = PickBetter(best.twPrep, { creep = creep, dist = dist, score = cHp + dist * 0.15 - valBonus })
+								end
+							end
+						end
 						if not handledInWindow and nEv >= 1 and timeToDeath > valveStrikeTime
 						and dist > prepStandDist + 40 and cHp <= myAct * (s.isRanged and 2.8 or 3.0)
 						and not IsCreepPositionUnsafe(bot, creep, false, s, nEnemyTowers, threat, nAllyTowers) then
-							best.prep = PickBetter(best.prep, {
-								creep = creep, isEnemy = isEnemy, dist = dist, score = cHp + dist * 0.18 - valBonus * 0.7,
-							})
+							best.prep = PickBetter(best.prep, { creep = creep, isEnemy = isEnemy, dist = dist, score = cHp + dist * 0.18 - valBonus * 0.7 })
 						elseif not isEnemy and not handledInWindow and safeClose and (frontAmt or 0.5) > 0.54
 						and cHp > myAct * 1.35 and dist <= s.attackRange + 140
 						and not IsCreepPositionUnsafe(bot, creep, false, s, nEnemyTowers, threat, nAllyTowers) then
@@ -636,6 +636,7 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 		return true
 	end
 
+	if not bSupport and best.twPrep ~= nil then IssueAttackUnit(bot, best.twPrep.creep, true); return true end
 	if best.prep ~= nil and (not best.prep.isEnemy or canLastHit) and best.prep.dist > prepStandDist + 40 then
 		bot:Action_MoveToLocation(J.VectorTowards(best.prep.creep:GetLocation(), J.GetTeamFountain(), prepStandDist))
 		return true

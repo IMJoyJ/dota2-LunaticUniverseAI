@@ -421,7 +421,7 @@ local function EvaluateLanePull(bot, bs)
 							local remSec = WrapMod60((win.e + 3.5) - sec)
 							reachable = (remSec <= 9.0 and travelSec <= remSec)
 						else
-							local leadBudget = (camp.ctype == 0 and safeSmallStackedReady) and math.min(20.0, travelSec + 9.0) or math.min(17.5, travelSec + 6.5)
+							local leadBudget = (camp.ctype == 0 and safeSmallStackedReady) and ((distToCamp <= 1600 and sec <= 22.0) and 21.5 or math.min(20.0, travelSec + 9.0)) or math.min(17.5, travelSec + 6.5)
 							reachable = (waitSec <= leadBudget)
 						end
 						if reachable then
@@ -814,7 +814,7 @@ function SP.Think(bot)
 				allyPull[#allyPull + 1] = lc; sumAllyHp = sumAllyHp + (lc:GetHealth() or 0)
 			end
 		end
-		local rawDmg = math.max(35, bot:GetAttackDamage() or 50)
+		local rawDmg, isLongRanged = math.max(35, bot:GetAttackDamage() or 50), (atkRangeT >= 480)
 		local lhMult = isRanged and 2.10 or 1.60
 		local killN, lowN, killD, lowD, takingAggro = nil, nil, nil, nil, bot:WasRecentlyDamagedByCreep(0.6)
 		for _, nc in ipairs(neuts) do
@@ -822,7 +822,8 @@ function SP.Think(bot)
 			local hp, hitCnt = nc:GetHealth() or 9999, 0
 			for _, lc in ipairs(allyPull) do if lc:GetAttackTarget() == nc then hitCnt = hitCnt + 1 end end
 			local act = (nc.GetActualIncomingDamage and nc:GetActualIncomingDamage(rawDmg, DAMAGE_TYPE_PHYSICAL)) or (rawDmg * 0.85)
-			if hp <= act * lhMult + hitCnt * 22 and (killN == nil or hp < (killN:GetHealth() or 9999)) then killN = nc end
+			local walkSecN = math.max(0, GetUnitToUnitDistance(bot, nc) - atkRangeT) / msT
+			if hp <= act * lhMult + hitCnt * (22 + walkSecN * 20) and (killN == nil or hp < (killN:GetHealth() or 9999)) then killN = nc end
 			if lowN == nil or hp < (lowN:GetHealth() or 9999) then lowN = nc end
 		end
 		for _, lc in ipairs(allyPull) do
@@ -842,13 +843,13 @@ function SP.Think(bot)
 		end
 		local finishBeforeRespawn = (sec >= 50.0 and #neuts <= 2 and sumNeutHp <= 480 and lowN ~= nil and (#allyPull > 0 or J.GetHP(bot) >= 0.58 or sumNeutHp <= 240))
 		local canSoloFinish = (#allyPull == 0 and (J.GetHP(bot) >= 0.58 or (#neuts <= 2 and sumNeutHp <= 300 and J.GetHP(bot) >= 0.44)))
-		local whittleNeutrals = (#allyPull > 0 and lowN ~= nil and sumNeutHp > sumAllyHp * 1.05 and (isRanged or (J.GetHP(bot) >= 0.55 and #neuts <= 3)))
+		local whittleNeutrals = (#allyPull > 0 and lowN ~= nil and sumNeutHp > sumAllyHp * 1.05 and (isLongRanged or (J.GetHP(bot) >= 0.55 and #neuts <= 3)))
 		local target = (finishBeforeRespawn and lowN or nil) or killD or (whittleNeutrals and lowN or nil)
 			or ((#allyPull > 0 and lowD ~= nil) and lowD or nil) or (canSoloFinish and lowN or nil)
 		if target ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(target, true)
 		else
-			local holdMax = (not isRanged and #neuts >= 4) and 580 or Clamp(atkRangeT - 25, 300, 520)
-			local holdMin = (not isRanged and #neuts >= 4) and 480 or 260
+			local holdMax = (not isLongRanged and #neuts >= 4) and 580 or Clamp(atkRangeT - 25, 300, 520)
+			local holdMin = (not isLongRanged and #neuts >= 4) and 480 or 260
 			local holdPt = PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, holdMax, holdMin)
 			if GetUnitToLocationDistance(bot, holdPt) > 90 then bot:Action_MoveToLocation(holdPt) else bot:Action_ClearActions(false) end
 		end
@@ -903,8 +904,8 @@ function SP.Think(bot)
 	local leadTime = baseLead + walkInSec
 	local maxNeutRange = 150
 	for _, nc in ipairs(neutrals) do local nr = (nc.GetAttackRange and nc:GetAttackRange()) or 150; if nr > maxNeutRange then maxNeutRange = nr end end
-	local meleeRangedShift = (bs.task == "stack" and not isRanged and camp.stackStart >= 54.5 and maxNeutRange >= 300) and Clamp((maxNeutRange - atkRangeT) / msT, 0.55, 1.35) or 0
-	local effStackStart = camp.stackStart - meleeRangedShift
+	local rangedNeutShift = (bs.task == "stack" and camp.stackStart >= 54.5 and maxNeutRange >= 300 and maxNeutRange > atkRangeT) and Clamp((maxNeutRange - atkRangeT) / msT, 0.45, 1.35) or 0
+	local effStackStart = camp.stackStart - rangedNeutShift
 	local pullChaseSec = (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
 	local triggerSec = (bs.task == "stack") and (effStackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime)
 	local stagingLoc = PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy)

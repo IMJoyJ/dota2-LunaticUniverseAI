@@ -280,9 +280,13 @@ function X.ConsiderBlink()
 				if J.IsInLaningPhase()
 				then
 					local nEnemysTowers = botTarget:GetNearbyTowers(700, false)
-					if nEnemysTowers ~= nil and #nEnemysTowers == 0
-					or (bot:GetHealth() > J.GetTotalEstimatedDamageToTarget(nInRangeEnemy, bot)
-						and J.WillKillTarget(botTarget, bot:GetAttackDamage() * 3, DAMAGE_TYPE_PHYSICAL, 2))
+					local hasKillOrLow = (J.GetHP(botTarget) < 0.42)
+						or J.WillKillTarget(botTarget, bot:GetAttackDamage() * 3, DAMAGE_TYPE_PHYSICAL, 2)
+					local hasEscapeReserve = (bot:GetMana() - Blink:GetManaCost()) >= Blink:GetManaCost()
+					if hasKillOrLow and hasEscapeReserve and J.GetHP(bot) >= 0.55
+					and ((nEnemysTowers ~= nil and #nEnemysTowers == 0)
+						or (bot:GetHealth() > J.GetTotalEstimatedDamageToTarget(nInRangeEnemy, bot)
+							and J.WillKillTarget(botTarget, bot:GetAttackDamage() * 3, DAMAGE_TYPE_PHYSICAL, 2)))
 					then
 						bot:SetTarget(botTarget)
 						return BOT_ACTION_DESIRE_HIGH, targetLoc
@@ -296,6 +300,7 @@ function X.ConsiderBlink()
 	end
 
 	if J.IsRetreating(bot)
+		or (J.GetHP(bot) < 0.38 and bot:WasRecentlyDamagedByAnyHero(1.5) and bot:DistanceFromFountain() > 600)
 	then
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1200, true, BOT_MODE_NONE)
 		for _, enemyHero in pairs(nInRangeEnemy)
@@ -312,7 +317,7 @@ function X.ConsiderBlink()
 				if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
 				and ((#nTargetInRangeAlly > #nInRangeAlly)
 					or bot:WasRecentlyDamagedByAnyHero(2)
-					or (J.GetHP(bot) < 0.2 and J.IsChasingTarget(enemyHero, bot)))
+					or (J.GetHP(bot) < 0.42 and GetUnitToUnitDistance(bot, enemyHero) <= 900))
 				then
 					return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, J.GetTeamFountain(), nCastRange)
 				end
@@ -459,6 +464,14 @@ end
 
 function X.ConsiderCounterSpell()
 	if not J.CanCastAbility(CounterSpell)
+	then
+		return BOT_ACTION_DESIRE_NONE
+	end
+
+	-- Keep emergency Blink escape mana reserved during laning unless critically low HP (<38%)
+	local blinkCost = (Blink ~= nil and not Blink:IsNull() and Blink:IsTrained()) and (Blink:GetManaCost() or 45) or 0
+	if J.IsInLaningPhase() and blinkCost > 0 and J.GetHP(bot) >= 0.38
+	and (bot:GetMana() - (CounterSpell:GetManaCost() or 45)) < blinkCost
 	then
 		return BOT_ACTION_DESIRE_NONE
 	end
