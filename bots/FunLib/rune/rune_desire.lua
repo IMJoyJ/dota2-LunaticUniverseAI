@@ -187,38 +187,55 @@ function M.GetDesire(bot, state, deps)
 		end
 	end
 
-	-- Drop river/bounty rune desire when outnumbered or taking damage so attack/retreat can take over.
-	-- This prevents bots from walking into 5-man ambushes at rune spots.
+	-- Drop river/enemy rune desire when outnumbered or taking damage so attack/retreat can take over.
+	-- Allow a healthy support in lane (not taking damage) to still walk BACK to our own uncontested jungle bounty!
+	local outnumberedByLaneEnemies = (#nEnemyHeroes > 0 and #nEnemyHeroes > #nAllyHeroes)
 	if #nEnemyHeroes > 0 then
-		if #nEnemyHeroes > #nAllyHeroes then
-			state.activeSubMode = "none"
-			return BOT_MODE_DESIRE_NONE
-		end
 		if bot:WasRecentlyDamagedByAnyHero(2.0) and botHP < 0.7 then
 			state.activeSubMode = "none"
 			return BOT_MODE_DESIRE_NONE
 		end
+		if outnumberedByLaneEnemies then
+			local ownBountySpot = (GetTeam() == TEAM_RADIANT) and RUNE_BOUNTY_2 or RUNE_BOUNTY_1
+			local ownBountyLoc = GetRuneSpawnLocation(ownBountySpot)
+			local safeBackToOwnBounty = (botPos >= 4) and botHP >= 0.50
+				and not bot:WasRecentlyDamagedByAnyHero(2.0)
+				and ownBountyLoc ~= nil and #J.GetLastSeenEnemiesNearLoc(ownBountyLoc, 1600) == 0
+			if not safeBackToOwnBounty then
+				state.activeSubMode = "none"
+				return BOT_MODE_DESIRE_NONE
+			end
+		end
 	end
 
 	-- Patch 7.42 Lotus Pool (passive 350u capture; Dota 2 does NOT script-load slot 30!)
+	-- Evaluate alongside normal rune desire and pick max(lotusDesire, runeDesire) so a lower-desire
+	-- Lotus Pool (e.g. 0.82) NEVER shadows a higher-priority Bounty/Power Rune (0.86-0.95)!
+	local lotusDesire, lotusReason = 0, nil
 	if not joiningPush and not inGankSquad then
-		local lotusDesire, lotusReason = lotus.GetDesire(bot)
+		lotusDesire, lotusReason = lotus.GetDesire(bot)
+		lotusDesire = lotusDesire or 0
+	else
+		lotus.OnEnd(bot)
+	end
+
+	local function ReturnLotusOrNone()
 		if lotusDesire > 0 then
 			state.activeSubMode = "lotus"
 			bot._runeReason = lotusReason
 			return lotusDesire
 		end
-	else
-		lotus.OnEnd(bot)
+		state.activeSubMode = "none"
+		return BOT_MODE_DESIRE_NONE
 	end
 
 	-- Don't leave high ground push or ancient defense for runes (local addition)
 	if J.Utils.IsTeamPushingSecondTierOrHighGround(bot) then
-		state.activeSubMode = "none"
-		return BOT_MODE_DESIRE_NONE
+		return ReturnLotusOrNone()
 	end
 	local enemiesAtAncient = J.Utils.CountEnemyHeroesNear(GetAncient(GetTeam()):GetLocation(), 3200)
 	if enemiesAtAncient >= 1 then
+		lotus.OnEnd(bot)
 		state.activeSubMode = "none"
 		return BOT_MODE_DESIRE_NONE
 	end
@@ -237,9 +254,11 @@ function M.GetDesire(bot, state, deps)
 		end
 
 		if rune.location ~= -1 then
+			if outnumberedByLaneEnemies and not rules.IsOwnTeamJungleBounty(rune.location) then
+				return ReturnLotusOrNone()
+			end
 			if rules.IsRuneBlacklisted(rune.location) or rules.IsUnpickableOpeningRiverBounty(rune.location) then
-				state.activeSubMode = "none"
-				return BOT_MODE_DESIRE_NONE
+				return ReturnLotusOrNone()
 			end
 
 			rune.type = GetRuneType(rune.location)
@@ -255,8 +274,7 @@ function M.GetDesire(bot, state, deps)
 				and bot._openingBountySeenAvail ~= nil
 				and bot._openingBountySeenAvail[rune.location] == true
 			if openingAlreadyConsumed then
-				state.activeSubMode = "none"
-				return BOT_MODE_DESIRE_NONE
+				return ReturnLotusOrNone()
 			end
 			local isRiverRune = rules.IsRiverPowerSpot(rune.location)
 			local canTakeRiver, isDenySnatch = rules.CanUnitTakeRiverRune(bot, state, bot, rune.location)
@@ -269,8 +287,7 @@ function M.GetDesire(bot, state, deps)
 			and rune.distance < 240
 			and not rules.IsNearRuneRespawnWindow(rune.location)
 			then
-				state.activeSubMode = "none"
-				return BOT_MODE_DESIRE_NONE
+				return ReturnLotusOrNone()
 			end
 
 			-- During an active team push campaign, grab an already-spawned (or unspotted along-the-way)
@@ -279,16 +296,14 @@ function M.GetDesire(bot, state, deps)
 				local pushRuneOk = isRiverRune and canTakeRiver and rune.distance <= 950
 					and (rune.status == RUNE_STATUS_AVAILABLE or (rune.status == RUNE_STATUS_UNKNOWN and #nEnemyHeroes == 0))
 				if not pushRuneOk then
-					state.activeSubMode = "none"
-					return BOT_MODE_DESIRE_NONE
+					return ReturnLotusOrNone()
 				end
 			end
 
 			-- Strict Mid river-rune ownership (all game while Mid holds a Bottle):
 			-- Yield river runes to Mid unless Mid has no Bottle (never bought / sold) OR enemy is contesting ahead of Mid!
 			if isRiverRune and not canTakeRiver then
-				state.activeSubMode = "none"
-				return BOT_MODE_DESIRE_NONE
+				return ReturnLotusOrNone()
 			end
 
 			-- Laning-phase lane-holding discipline (after 0:00 opening bounties):
@@ -299,24 +314,21 @@ function M.GetDesire(bot, state, deps)
 				local soleLaner = strategy.IsOnlyAllyHoldingLane(bot, botAssignedLane)
 				if isRiverRune then
 					if not isMidLaner and soleLaner and not (isDenySnatch and rune.distance <= 1400) and rune.distance > 1400 then
-						state.activeSubMode = "none"
-						return BOT_MODE_DESIRE_NONE
+						return ReturnLotusOrNone()
 					end
 				elseif not isOpeningBounty then
 					local ownBountyQuick = rules.IsOwnTeamJungleBounty(rune.location)
 						and (rune.status == RUNE_STATUS_AVAILABLE or rules.IsNearRuneRespawnWindow(rune.location))
 					local soleLimit = ownBountyQuick and 2800 or 1400
 					if soleLaner and rune.distance > soleLimit then
-						state.activeSubMode = "none"
-						return BOT_MODE_DESIRE_NONE
+						return ReturnLotusOrNone()
 					end
 					-- Don't abandon a pressured/low-HP core 1v2 in lane to walk 4000u for a jungle bounty
 					-- (but still grab a nearby <=2600u own-side jungle bounty unless core is critically <45% HP)!
 					if botPos >= 4 and rune.distance > (ownBountyQuick and 2600 or 1800) and #nEnemyHeroes >= 2 then
 						for _, al in pairs(nAllyHeroes) do
 							if al ~= bot and J.IsValidHero(al) and J.IsCore(al) and J.GetHP(al) < (ownBountyQuick and 0.45 or 0.65) then
-								state.activeSubMode = "none"
-								return BOT_MODE_DESIRE_NONE
+								return ReturnLotusOrNone()
 							end
 						end
 					end
@@ -328,15 +340,13 @@ function M.GetDesire(bot, state, deps)
 			local vRuneLocation = GetRuneSpawnLocation(rune.location)
 			-- Never break a coordinated gank/invade squad to detour for a rune (only snag an available rune <=450u right under our feet)!
 			if postLaning and inGankSquad and not (rune.status == RUNE_STATUS_AVAILABLE and rune.distance <= 450) then
-				state.activeSubMode = "none"
-				return BOT_MODE_DESIRE_NONE
+				return ReturnLotusOrNone()
 			end
 			-- Never conga-line into an enemy-guarded OR dark fog-trapped river/enemy rune when behind!
 			if DotaTime() >= 60 then
 				local rFight = strategy.EvaluateAreaFight(vRuneLocation, 1400, bot)
 				if rFight.enemyCount >= 1 and (rFight.suicide or rFight.ratio < 0.88) then
-					state.activeSubMode = "none"
-					return BOT_MODE_DESIRE_NONE
+					return ReturnLotusOrNone()
 				end
 				if postLaning and (isRiverRune or not rules.IsOwnTeamJungleBounty(rune.location)) then
 					local czR = strategy.GetControlZoneState and strategy.GetControlZoneState() or nil
@@ -344,13 +354,11 @@ function M.GetDesire(bot, state, deps)
 					if strategy.IsLocationThreatenedByEnemyCoreOrGroup ~= nil
 					and strategy.IsLocationThreatenedByEnemyCoreOrGroup(bot, vRuneLocation, 2100)
 					and alliesAtRune < 2 then
-						state.activeSubMode = "none"
-						return BOT_MODE_DESIRE_NONE
+						return ReturnLotusOrNone()
 					end
 					if czR ~= nil and czR.nwAdv < -2500 and czR.aliveMissing >= 3
 					and not IsLocationVisible(vRuneLocation) and alliesAtRune < 2 and rune.distance > 900 then
-						state.activeSubMode = "none"
-						return BOT_MODE_DESIRE_NONE
+						return ReturnLotusOrNone()
 					end
 				end
 			end
@@ -416,13 +424,14 @@ function M.GetDesire(bot, state, deps)
 						if rune.distance <= 1500 then
 							resDesire = selection.GetScaledDesire(bot, 0.76, rune.distance, 1800)
 						end
+					elseif isOwnBounty and botPos >= 4 and rune.distance <= 5800 then
+						-- Own-jungle 4:00/8:00/12:00+ team bounty sits ~5400u from safelane wave/T1:
+						-- beat routine laning/ward/stack so supports never leave +600-900g stacked for 12 minutes!
+						resDesire = Clamp(RemapValClamped(rune.distance, 0, 5800, 0.88, 0.855), 0.855, 0.88)
 					elseif postLaning and rune.distance <= 2600 then
 						resDesire = selection.GetScaledDesire(bot, 0.84, rune.distance, 3400)
-					elseif isOwnBounty and botPos >= 4 and rune.distance <= 3200 then
-						-- Own-jungle 4:00/8:00+ team bounty beats routine laning/ward/stack so supports never leave +200g sitting for minutes!
-						resDesire = Clamp(RemapValClamped(rune.distance, 0, 3200, 0.88, 0.855), 0.855, 0.88)
-					elseif isOwnBounty and (isSupportOrPos3 or rune.distance <= 2600) then
-						resDesire = Clamp(RemapValClamped(rune.distance, 0, 5000, 0.84, 0.72), 0.70, 0.84)
+					elseif isOwnBounty and (isSupportOrPos3 or rune.distance <= 2600) and rune.distance <= 6200 then
+						resDesire = Clamp(RemapValClamped(rune.distance, 0, 6200, 0.84, 0.72), 0.70, 0.84)
 					elseif bBottle or (botPos >= 4 and not selection.IsThereAllyWithBottle(bot, vRuneLocation, 1600)) then
 						resDesire = selection.GetScaledDesire(bot, 0.84, rune.distance, 3800)
 					else
@@ -434,25 +443,25 @@ function M.GetDesire(bot, state, deps)
 					and DotaTime() >= 222
 				then
 					if bountySpawnWindow
-					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 5000)
+					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 6200)
 						or rune.distance <= nProximityRadius * 1.8)
 					then
-						if isOwnBounty and botPos >= 4 and rune.distance <= 3200 then
-							resDesire = Clamp(RemapValClamped(rune.distance, 0, 3200, 0.875, 0.85), 0.85, 0.875)
+						if isOwnBounty and botPos >= 4 and rune.distance <= 5800 then
+							resDesire = Clamp(RemapValClamped(rune.distance, 0, 5800, 0.875, 0.855), 0.855, 0.875)
 						else
 							resDesire = isOwnBounty
-								and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.83, 0.72), 0.70, 0.83)
+								and Clamp(RemapValClamped(rune.distance, 0, 6200, 0.83, 0.72), 0.70, 0.83)
 								or selection.GetScaledDesire(bot, 0.78, rune.distance, nProximityRadius * 2.0)
 						end
 					elseif DotaTime() >= 240
-					and ((isOwnBounty and botPos >= 4 and rune.distance <= 5000)
+					and ((isOwnBounty and botPos >= 4 and rune.distance <= 6200)
 						or rune.distance <= 2000)
 					then
-						if isOwnBounty and botPos >= 4 and rune.distance <= 3000 then
-							resDesire = Clamp(RemapValClamped(rune.distance, 0, 3000, 0.865, 0.845), 0.845, 0.865)
+						if isOwnBounty and botPos >= 4 and rune.distance <= 5800 then
+							resDesire = Clamp(RemapValClamped(rune.distance, 0, 5800, 0.865, 0.850), 0.850, 0.865)
 						else
 							resDesire = isOwnBounty
-								and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.81, 0.71), 0.70, 0.81)
+								and Clamp(RemapValClamped(rune.distance, 0, 6200, 0.81, 0.71), 0.70, 0.81)
 								or selection.GetScaledDesire(bot, 0.76, rune.distance, 2400)
 						end
 					end
@@ -460,14 +469,14 @@ function M.GetDesire(bot, state, deps)
 					and rune.status == RUNE_STATUS_MISSING
 					and canMoveOrHold
 					and ((minute % 4 == 3 and second >= 42) or (minute % 4 == 0 and second <= 3))
-					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 5000)
+					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 6200)
 						or rune.distance <= nProximityRadius * 1.6)
 				then
-					if isOwnBounty and botPos >= 4 and rune.distance <= 3200 then
-						resDesire = Clamp(RemapValClamped(rune.distance, 0, 3200, 0.865, 0.845), 0.845, 0.865)
+					if isOwnBounty and botPos >= 4 and rune.distance <= 5800 then
+						resDesire = Clamp(RemapValClamped(rune.distance, 0, 5800, 0.865, 0.850), 0.850, 0.865)
 					else
 						resDesire = isOwnBounty
-							and Clamp(RemapValClamped(rune.distance, 0, 5000, 0.82, 0.71), 0.70, 0.82)
+							and Clamp(RemapValClamped(rune.distance, 0, 6200, 0.82, 0.71), 0.70, 0.82)
 							or selection.GetScaledDesire(bot, 0.76, rune.distance, nProximityRadius * 2.2)
 					end
 				end
@@ -549,11 +558,19 @@ function M.GetDesire(bot, state, deps)
 			elseif botActiveMode == BOT_MODE_RUNE and state.activeSubMode == "rune" and now < state.fRuneHoldUntil and resDesire > 0 then
 				resDesire = math.max(resDesire, state.fRuneHoldDesire * 0.94)
 			end
+			if lotusDesire > resDesire then
+				state.activeSubMode = "lotus"
+				bot._runeReason = lotusReason
+				return lotusDesire
+			end
+			if resDesire > 0 then
+				lotus.OnEnd(bot)
+			end
 			return resDesire
 		end
 	end
 
-	return BOT_MODE_DESIRE_NONE
+	return ReturnLotusOrNone()
 end
 
 return M

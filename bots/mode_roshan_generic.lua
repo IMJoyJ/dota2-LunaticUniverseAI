@@ -703,10 +703,12 @@ function Think()
 		return total, healthy
 	end
 
-	-- Move toward active Roshan pit when far away (also snaps back immediately if pushed past 1600u leash!)
+	-- Move toward active Roshan pit via open river mouth (pitWatchLoc) when far away so bots approaching
+	-- from behind the SW/NE pit cliffs never wedge against the solid back-wall (falls back to roshLoc during pit swap).
 	if distToPit > 950 then
 		if J.Utils.IsBotThinkingMeaningfulAction(bot, Customize.ThinkLess, "roshan") then return end
-		bot:Action_MoveToLocation(roshLoc)
+		local navTarget = (J.GetDistance(roshLoc, pitWatchLoc) <= 1050) and pitWatchLoc or roshLoc
+		bot:Action_MoveToLocation(navTarget)
 		return
 	end
 

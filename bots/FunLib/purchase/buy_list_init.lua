@@ -347,6 +347,35 @@ local function _applyAdaptedPurchaseList(bot, state, solver, adaptedList, bPrese
 	if curBuying ~= nil then
 		idx = idx + 1
 		newRev[idx] = curBuying
+	else
+		-- Preserve already-invested partial major items (>=2 owned sub-components worth >=1400g) across
+		-- role/adaptation rebuilds so a pos4<->pos5 shift never orphans 3,000g of Pipe/Lotus components!
+		local partialCandidates = { 'item_pipe', 'item_crimson_guard', 'item_lotus_orb', 'item_mekansm', 'item_guardian_greaves', 'item_solar_crest', 'item_hurricane_pike' }
+		for _, cand in ipairs(partialCandidates) do
+			if not solver.IsItemOwnedEverywhere(bot, cand) then
+				local sub = Item[cand]
+				if (type(sub) ~= 'table' or #sub < 2) and GetItemComponents ~= nil then
+					local eng = GetItemComponents(cand)
+					sub = eng and eng[1] or nil
+				end
+				if type(sub) == 'table' and #sub >= 2 then
+					local ownedCnt, ownedVal = 0, 0
+					for _, comp in ipairs(sub) do
+						if string.find(comp, '^item_recipe_') == nil and solver.IsItemOwnedEverywhere(bot, comp) then
+							ownedCnt = ownedCnt + 1
+							ownedVal = ownedVal + (GetItemCost(comp) or 0)
+						end
+					end
+					if ownedCnt >= 2 and ownedVal >= 1400 then
+						for k = #newRev, 1, -1 do
+							if newRev[k] == cand then table.remove(newRev, k) end
+						end
+						newRev[#newRev + 1] = cand
+						break
+					end
+				end
+			end
+		end
 	end
 	bot.purchaseListInReverseOrder = newRev
 end

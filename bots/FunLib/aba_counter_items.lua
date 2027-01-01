@@ -784,6 +784,7 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	DedupUniqueAura("item_assault", { "item_assault" }, nil)
 	DedupUniqueAura("item_shivas_guard", { "item_shivas_guard" }, nil)
 	DedupUniqueAura("item_spirit_vessel", { "item_urn_of_shadows", "item_spirit_vessel", "item_essence_distiller" }, "item_force_staff")
+	DedupUniqueAura("item_solar_crest", { "item_pavise", "item_solar_crest" }, "item_force_staff")
 
 	if ListContains(list, "item_mekansm") == nil and ListContains(list, "item_guardian_greaves") == nil
 	and pos == 5 and pid ~= pipeOwnerPid and not IsTeamAuraTaken(bot, "item_mekansm") and not IsTeamAuraTaken(bot, "item_guardian_greaves") then

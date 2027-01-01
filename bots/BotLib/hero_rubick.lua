@@ -123,20 +123,21 @@ sRoleItemsBuyList['pos_3'] = {
     "item_double_branches",
     "item_magic_stick",
 
-    "item_boots",
     "item_magic_wand",
-    "item_phase_boots",
-    "item_lotus_orb",--
-    "item_ultimate_scepter",
+    "item_arcane_boots",
+    "item_aether_lens",
     "item_blink",
-    "item_shivas_guard",--
-    "item_black_king_bar",--
-    "item_travel_boots",
-    "item_overwhelming_blink",--
-    "item_ultimate_scepter_2",
-    "item_octarine_core",--
-    "item_travel_boots_2",--
+    "item_ultimate_scepter",
     "item_aghanims_shard",
+    "item_rod_of_atos",
+    "item_cyclone",
+    "item_sheepstick",--
+    "item_octarine_core",--
+    "item_wind_waker",--
+    "item_arcane_blink",--
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_travel_boots_2",--
     "item_moon_shard",
 }
 

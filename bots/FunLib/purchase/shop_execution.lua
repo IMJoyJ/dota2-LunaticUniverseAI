@@ -122,53 +122,84 @@ function M.GeneralPurchase(bot, state, solver, sellManager)
 	end
 
 	if bot:GetLevel() >= 18
-		and state.t3AlreadyDamaged == false
 		and DotaTime() > state.t3Check + 1.0
 	then
-
-		for i = 2, 8, 3
-		do
+		local anyT3Endangered = false
+		for i = 2, 8, 3 do
 			local tower = GetTower( GetTeam(), i )
-			if tower == nil or tower:GetHealth() / tower:GetMaxHealth() < 0.3
-			then
-				state.t3AlreadyDamaged = true
+			if tower == nil or not tower:IsAlive() or tower:GetHealth() / math.max(1, tower:GetMaxHealth()) < 0.45 then
+				anyT3Endangered = true
 				break
 			end
 		end
-
-
-		for i = 1, 7, 3
-		do
+		local allT2Alive = true
+		for i = 1, 7, 3 do
 			local tower = GetTower( GetTeam(), i )
-			if tower ~= nil
-				and tower:IsAlive()
-			then
-				state.t3AlreadyDamaged = false
+			if tower == nil or not tower:IsAlive() then
+				allT2Alive = false
 				break
 			end
 		end
-
-
-		for i = 9, 10, 1
-		do
+		if allT2Alive then anyT3Endangered = false end
+		for i = 9, 10, 1 do
 			local tower = GetTower( GetTeam(), i )
-			if tower == nil
-				or tower:GetHealth() / tower:GetMaxHealth() < 0.9
-			then
-				state.t3AlreadyDamaged = true
+			if tower == nil or not tower:IsAlive() or tower:GetHealth() / math.max(1, tower:GetMaxHealth()) < 0.90 then
+				anyT3Endangered = true
 				break
 			end
 		end
-
-
-		if DotaTime() >= 54 * 60 then state.t3AlreadyDamaged = true end
-
+		state.t3AlreadyDamaged = anyT3Endangered
 		state.t3Check = DotaTime()
+	end
 
-	elseif state.t3AlreadyDamaged == true
-			and bot:GetBuybackCooldown() <= 10
-	then
-		cost = state.itemCost + bot:GetBuybackCost() + bot:GetNetWorth() / 40 - 300
+	local bbPos = J.GetPosition( bot ) or 3
+	local bbWorth = state.botWorth or bot:GetNetWorth() or 0
+	local bbNeeded = bot:GetLevel() >= 18
+		and bot:GetBuybackCooldown() <= 10
+		and #bot.currBuyingBasicItemList > 1
+		and not Role.IsPvNMode()
+		and ((state.t3AlreadyDamaged and (bbPos <= 3 or bbWorth >= 16000))
+			or (DotaTime() >= 65 * 60 and bbPos <= 3 and bbWorth >= 26000))
+
+	if bbNeeded then
+		local bbReserve = (bot:GetBuybackCost() or 0) + 150
+		local curGold = bot:GetGold() or 0
+		local finishWithRecipe = (#bot.currBuyingBasicItemList == 2
+			and bot.currBuyingBasicItemList[1] ~= nil
+			and string.find(bot.currBuyingBasicItemList[1], "recipe") ~= nil)
+		local remFinishCost = finishWithRecipe
+			and (state.itemCost + (GetItemCost(bot.currBuyingBasicItemList[1]) or 0))
+			or nil
+		if finishWithRecipe and curGold >= remFinishCost + math.floor(bbReserve * 0.40) then
+			cost = state.itemCost
+		else
+			if curGold < state.itemCost + bbReserve then
+				-- Surplus-first non-recipe component promotion: spend surplus unreliable gold above buyback
+				-- on cheaper missing components (e.g. point_booster / tiara / energy_booster) instead of
+				-- freezing at 4,500g waiting for a 2,800g Secret Shop piece + buyback!
+				local bestIdx, bestCost = nil, 0
+				for idx = #bot.currBuyingBasicItemList - 1, 1, -1 do
+					local cand = bot.currBuyingBasicItemList[idx]
+					if cand ~= nil and string.find(cand, "recipe") == nil and solver.StillNeeds(bot, state, cand) then
+						local cCost = GetItemCost(cand) or 0
+						if cCost > bestCost and curGold >= cCost + bbReserve then
+							bestIdx, bestCost = idx, cCost
+						end
+					end
+				end
+				if bestIdx ~= nil then
+					local topIdx = #bot.currBuyingBasicItemList
+					bot.currBuyingBasicItemList[bestIdx], bot.currBuyingBasicItemList[topIdx] =
+						bot.currBuyingBasicItemList[topIdx], bot.currBuyingBasicItemList[bestIdx]
+					bot.currBuyingBasicItem = bot.currBuyingBasicItemList[topIdx]
+					bot.lastItemToBuy = bot.currBuyingBasicItem
+					bot:SetNextItemPurchaseValue( bestCost )
+					bot.bPurchaseFromSecret = IsItemPurchasedFromSecretShop( bot.currBuyingBasicItem )
+					state.itemCost = bestCost
+				end
+			end
+			cost = state.itemCost + bbReserve
+		end
 	end
 
 	--如果只剩下一个小配件则不留
@@ -437,6 +468,8 @@ function M.ProcessPurchaseQueue(bot, state, solver, sellManager)
 		item_urn_of_shadows    = { key = 'vessel',  members = { 'item_urn_of_shadows', 'item_spirit_vessel', 'item_essence_distiller' }, fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_solar_crest' } },
 		item_spirit_vessel     = { key = 'vessel',  members = { 'item_urn_of_shadows', 'item_spirit_vessel', 'item_essence_distiller' }, fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_solar_crest' } },
 		item_essence_distiller = { key = 'vessel',  members = { 'item_urn_of_shadows', 'item_spirit_vessel', 'item_essence_distiller' }, fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_solar_crest' } },
+		item_pavise            = { key = 'solar',   members = { 'item_pavise', 'item_solar_crest' },                                     fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_lotus_orb' } },
+		item_solar_crest       = { key = 'solar',   members = { 'item_pavise', 'item_solar_crest' },                                     fallbacks = { 'item_force_staff', 'item_glimmer_cape', 'item_lotus_orb' } },
 	}
 	local function IsUniqueTeamAuraOwnedByAlly(itemName)
 		local fam = UNIQUE_AURA_FAMILIES[itemName]

@@ -164,8 +164,10 @@ function M.Init(S, State, common)
 				or (holderReadyForPit and (J.GetPosition(u) or 5) >= 4 and (uName == 'npc_dota_hero_abaddon' or uName == 'npc_dota_hero_omniknight')) then
 					hasSoftHealer = true
 				elseif (uRangeS <= 230 and (J.HasItem(u, 'item_lifesteal') or J.HasItem(u, 'item_satanic')))
-				or uName == 'npc_dota_hero_ursa' or uName == 'npc_dota_hero_huskar' or uName == 'npc_dota_hero_life_stealer'
-				or uName == 'npc_dota_hero_alchemist' or uName == 'npc_dota_hero_skeleton_king' or uName == 'npc_dota_hero_troll_warlord' then
+				or uName == 'npc_dota_hero_ursa' or uName == 'npc_dota_hero_huskar'
+				or (((J.GetPosition(u) or 5) <= 3 or (u:GetMaxHealth() or 0) >= 2400)
+					and (uName == 'npc_dota_hero_life_stealer' or uName == 'npc_dota_hero_alchemist'
+						or uName == 'npc_dota_hero_skeleton_king' or uName == 'npc_dota_hero_troll_warlord')) then
 					hasMeleeTankSustain = true
 				end
 			end
@@ -479,34 +481,39 @@ function M.Init(S, State, common)
 						exitReason = "enemy_contest_abort"
 					end
 				end
-				-- Emergency anti-Roshan-death failsafe if frontline fighters are battered, Roshan > 6s left,
-				-- AND either no healthy teammate (>=45% HP) remains OR >=2 pit fighters already dropped <34% HP while Roshan >25% HP!
-				if not shouldExit and camp.stage == "attack" and remKillSec > 6.0 then
-					local pitFighters, batteredFighters, maxFighterHpPct, maxFighterHp, healthyNearby, maxNearbyHpPct = 0, 0, 0, 0, 0, 0
-					for _, ally in pairs(State.allies) do
-						if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull() then
-							local dPit = J.GetDistance(ally.loc, roshLoc)
-							local uRangeB = (ally.unit.GetAttackRange and ally.unit:GetAttackRange()) or 150
-							local uDmgB = (ally.unit.GetAttackDamage and ally.unit:GetAttackDamage()) or 60
-							local uSpaB = (ally.unit.GetSecondsPerAttack and ally.unit:GetSecondsPerAttack()) or 1.5
-							if uSpaB <= 0.12 then uSpaB = 1.5 end
-							local isPitCapable = ((ally.pos or 5) <= 3) or (uRangeB <= 350) or ((uDmgB / uSpaB) >= 95.0)
-							if dPit <= 1600 and isPitCapable then
-								if (ally.hp or 1.0) >= 0.45 then healthyNearby = healthyNearby + 1 end
-								if (ally.hp or 1.0) > maxNearbyHpPct then maxNearbyHpPct = ally.hp or 1.0 end
-							end
-							if dPit <= 950 and ((ally.pos or 5) <= 3 or dPit <= 520) then
-								pitFighters = pitFighters + 1
-								if (ally.hp or 1.0) < 0.34 then batteredFighters = batteredFighters + 1 end
-								if (ally.hp or 1.0) > maxFighterHpPct then maxFighterHpPct = ally.hp or 1.0 end
-								if (ally.unit:GetHealth() or 0) > maxFighterHp then maxFighterHp = ally.unit:GetHealth() or 0 end
+				-- Emergency anti-Roshan-death & pit-stall failsafe: track pit-engaged duration, require healthy
+				-- relievers ACTUALLY inside/at pit (<=950u, not a support 1460u behind a cliff), and count peeled <36% fighters (<=1600u).
+				if not shouldExit and camp.stage == "attack" then
+					if roshHasUnit and roshHpPct < 0.99 and camp.pitEngagedAt == nil then camp.pitEngagedAt = now end
+					local pitStalled = (camp.pitEngagedAt ~= nil and (now - camp.pitEngagedAt) >= 65.0 and roshHpPct > 0.35 and camp.reason ~= "rosh_human_ping")
+					if pitStalled then
+						shouldExit, exitReason = true, "squad_battered"
+					elseif remKillSec > 6.0 then
+						local pitFighters, batteredFighters, maxFighterHpPct, maxFighterHp, healthyNearby, maxNearbyHpPct = 0, 0, 0, 0, 0, 0
+						for _, ally in pairs(State.allies) do
+							if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull() then
+								local dPit = J.GetDistance(ally.loc, roshLoc)
+								local uRangeB = (ally.unit.GetAttackRange and ally.unit:GetAttackRange()) or 150
+								local uDmgB = (ally.unit.GetAttackDamage and ally.unit:GetAttackDamage()) or 60
+								local uSpaB = (ally.unit.GetSecondsPerAttack and ally.unit:GetSecondsPerAttack()) or 1.5
+								if uSpaB <= 0.12 then uSpaB = 1.5 end
+								local isPitCapable = ((ally.pos or 5) <= 3) or (uRangeB <= 350) or ((uDmgB / uSpaB) >= 95.0)
+								if dPit <= 1200 and isPitCapable then
+									if (ally.hp or 1.0) >= 0.45 then healthyNearby = healthyNearby + 1 end
+									if (ally.hp or 1.0) > maxNearbyHpPct then maxNearbyHpPct = ally.hp or 1.0 end
+								end
+								if dPit <= 1600 and isPitCapable and (ally.hp or 1.0) < 0.36 then batteredFighters = batteredFighters + 1 end
+								if dPit <= 950 and ((ally.pos or 5) <= 3 or dPit <= 520) then
+									pitFighters = pitFighters + 1
+									if (ally.hp or 1.0) > maxFighterHpPct then maxFighterHpPct = ally.hp or 1.0 end
+									if (ally.unit:GetHealth() or 0) > maxFighterHp then maxFighterHp = ally.unit:GetHealth() or 0 end
+								end
 							end
 						end
-					end
-					local twoCoresMauled = (batteredFighters >= 2 and roshHpPct > 0.25 and maxNearbyHpPct < 0.52)
-					if pitFighters >= 1 and (twoCoresMauled or (healthyNearby == 0 and (maxFighterHpPct < 0.28 or maxFighterHp < 380))) then
-						shouldExit = true
-						exitReason = "squad_battered"
+						local twoCoresMauled = (batteredFighters >= 2 and roshHpPct > 0.25 and maxNearbyHpPct < 0.52)
+						if twoCoresMauled or (pitFighters >= 1 and healthyNearby == 0 and (maxFighterHpPct < 0.28 or maxFighterHp < 380)) then
+							shouldExit, exitReason = true, "squad_battered"
+						end
 					end
 				end
 				if not shouldExit and aliveAllies < 5 and remKillSec > 5.0 and camp.reason ~= "rosh_human_ping" and not liveEval.canKill then
@@ -658,15 +665,9 @@ function M.Init(S, State, common)
 				roshDesire = 0.86
 			end
 			return {
-				active = true,
-				isSolo = false,
-				phase = phase,
-				reason = camp.reason,
-				roshanLoc = roshLoc,
-				stagingLoc = stagingLoc,
-				shoveLoc = preShoveLoc,
-				needHeal = needHeal,
-				desire = roshDesire,
+				active = true, isSolo = false, phase = phase, reason = camp.reason,
+				roshanLoc = roshLoc, stagingLoc = stagingLoc, shoveLoc = preShoveLoc,
+				needHeal = needHeal, desire = roshDesire,
 			}
 		end
 
@@ -752,16 +753,7 @@ function M.Init(S, State, common)
 					and ((roshLongDead >= 1) or (farEnemiesRosh >= 3 and nearPitAlliesSneak >= 3)))
 				or (farEnemiesRosh >= 4 and nearPitAlliesPre >= 3))
 
-		local activePushInProgress = false
-		local pCamp = State.pushCampaign
-		if pCamp ~= nil and pCamp.active then
-			-- Only delay Roshan for an already-committed Tier 3+ High-Ground siege (or when we already hold Aegis);
-			-- never sacrifice a free Roshan window just to chip an outer T1/T2 tower!
-			if pCamp.targetTier >= 3 or eff.teamHasAegis then
-				activePushInProgress = true
-			end
-		end
-
+		local activePushInProgress = (State.pushCampaign ~= nil and State.pushCampaign.active and (State.pushCampaign.targetTier >= 3 or eff.teamHasAegis))
 		local isPostHG = (now <= (State.postHGRoshanPendingUntil or -100))
 
 		if roshAlive and baseSafe and not eff.teamHasAegis then
@@ -769,7 +761,6 @@ function M.Init(S, State, common)
 			local pitSecLeft = 300 - (now % 300)
 			local nearPitAllies = common.CountAliveAlliesNearLoc and common.CountAliveAlliesNearLoc(roshLoc, 2800) or 0
 			local nearPitRelocation = (pitSecLeft <= 45) or (pitSecLeft <= 68 and nearPitAllies < 3)
-			local activeAwayClash = false
 			local engagedAway = 0
 			for _, ally in pairs(State.allies) do
 				if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull()
@@ -777,7 +768,7 @@ function M.Init(S, State, common)
 					engagedAway = engagedAway + 1
 				end
 			end
-			if engagedAway >= 2 then activeAwayClash = true end
+			local activeAwayClash = (engagedAway >= 2)
 			local teamTriggerReason = nil
 			if humanPingApproved then
 				teamTriggerReason = "rosh_human_ping"
@@ -948,14 +939,8 @@ function M.Init(S, State, common)
 				end
 				local needHeal = common.CheckBotNeedsFountainRefill(bot, State.roshanCampaign.healFlags, roshLoc, not skipGather)
 				return {
-					active = true,
-					isSolo = false,
-					phase = initStage,
-					reason = teamTriggerReason,
-					roshanLoc = roshLoc,
-					stagingLoc = stagingLoc,
-					needHeal = needHeal,
-					desire = 0.96,
+					active = true, isSolo = false, phase = initStage, reason = teamTriggerReason,
+					roshanLoc = roshLoc, stagingLoc = stagingLoc, needHeal = needHeal, desire = 0.96,
 				}
 			end
 		end

@@ -1203,23 +1203,21 @@ if originalActionImmediate_PurchaseItem then
 				local inSecret = (not inFtn and self:DistanceFromSecretShop() == 0)
 				local blocked = false
 				local s0, s1 = 0, 14
+				local buyingActiveComp = (self.currBuyingBasicItem ~= nil and sItemName == self.currBuyingBasicItem)
 				if inSecret then
 					-- Secret Shop purchases land directly in hero 0..8
 					if heroOcc >= 9 then blocked = true; s0, s1 = 0, 8 end
 				elseif not inFtn then
-					-- Remote purchases land in Stash 9..14 (6 independent slots!) so a 6-slotted hero
-					-- with a clean backpack can assemble 3-4 component items entirely inside Stash!
-					-- Only block if Stash is 6/6 full OR hero 0..8 is already 9/9 full.
+					-- Remote purchases land in Stash 9..14 (6 independent slots!) so a 6/9-slotted hero
+					-- can assemble major upgrades inside Stash (block once Stash 6/6, or non-recipe extras when 9/9).
 					if stashOcc >= 6 then
 						blocked = true; s0, s1 = 9, 14
-					elseif heroOcc >= 9 then
+					elseif heroOcc >= 9 and (not buyingActiveComp or stashOcc >= 5) then
 						blocked = true; s0, s1 = 0, 14
 					end
 				else
-					-- Inside Fountain: hero 0..8 + stash 9..14 (block once 9+ hero & 6 stash, or 9+ total with no room)
-					if heroOcc >= 9 and stashOcc >= 6 then
-						blocked = true; s0, s1 = 0, 14
-					elseif heroOcc >= 9 then
+					-- Inside Fountain: allow assembling active target components into Stash (<5) even at 9/9 hero
+					if heroOcc >= 9 and (stashOcc >= 5 or not buyingActiveComp) then
 						blocked = true; s0, s1 = 0, 14
 					end
 				end

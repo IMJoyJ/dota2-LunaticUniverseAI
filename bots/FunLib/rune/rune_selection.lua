@@ -234,15 +234,20 @@ function M.IsEnemyPickRune(bot, state, nRune)
 	if type(nRune) ~= 'number' or nRune < 0 then return false end
 	local vRuneLocation = GetRuneSpawnLocation(nRune)
 
-	if GetUnitToLocationDistance(bot, vRuneLocation) < 600 then return false end
+	local botDist = GetUnitToLocationDistance(bot, vRuneLocation)
+	if botDist < 600 then return false end
+	local maxEnemyRaceDist = RuneRules.IsOwnTeamJungleBounty(nRune) and 1800 or 2400
 
 	for _, enemy in pairs(state.nEnemyHeroes) do
 		if J.IsValidHero(enemy)
-		and not J.IsSuspiciousIllusion(enemy)
-		and (enemy:IsFacingLocation(vRuneLocation, 30) or GetUnitToLocationDistance(enemy, vRuneLocation) < 600)
-		and (GetUnitToLocationDistance(enemy, vRuneLocation) < GetUnitToLocationDistance(bot, vRuneLocation) + 300)
-		then
-			return true
+		and not J.IsSuspiciousIllusion(enemy) then
+			local eDist = GetUnitToLocationDistance(enemy, vRuneLocation)
+			if eDist <= maxEnemyRaceDist
+			and (eDist < 600 or enemy:IsFacingLocation(vRuneLocation, 30))
+			and (eDist < botDist + 300)
+			then
+				return true
+			end
 		end
 	end
 

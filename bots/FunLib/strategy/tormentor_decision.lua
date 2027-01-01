@@ -312,19 +312,20 @@ function M.Init(S, State, common)
 			local onEnemyHalfTor = (torPitCheck ~= nil and S.GetLocationControlInfo ~= nil)
 				and (S.GetLocationControlInfo(torPitCheck).isEnemySide == true) or false
 			local aliveEnTor = S.EvaluateHighGroundPush().aliveEnemies
-			local activeClashTor = 0
-			if not wasLocked then
-				for _, al in pairs(State.allies) do
-					if al.alive and al.unit ~= nil and not al.unit:IsNull()
-					and (al.unit:GetActiveMode() == BOT_MODE_ATTACK or al.unit:WasRecentlyDamagedByAnyHero(3.0)) then
-						activeClashTor = activeClashTor + 1
-					end
+			local activeClashTor, alliesOnEnHalfTor, shardsMissingTor = 0, 0, 0
+			for _, al in pairs(State.allies) do
+				if al.alive and al.unit ~= nil and not al.unit:IsNull() then
+					if not wasLocked and (al.unit:GetActiveMode() == BOT_MODE_ATTACK or al.unit:WasRecentlyDamagedByAnyHero(3.0)) then activeClashTor = activeClashTor + 1 end
+					if al.loc ~= nil and S.GetLocationControlInfo ~= nil and S.GetLocationControlInfo(al.loc).isEnemySide then alliesOnEnHalfTor = alliesOnEnHalfTor + 1 end
+					if not al.unit:HasModifier('modifier_item_aghanims_shard') then shardsMissingTor = shardsMissingTor + 1 end
 				end
 			end
 			local farEnemyCorner = (not wasLocked) and onEnemyHalfTor and alliesNearTor < 3 and aliveEnTor >= 4
 			local lateCornerRisk = now >= (turbo and 19 * 60 or 38 * 60) and onEnemyHalfTor and aliveAlliesCnt <= 5 and aliveEnTor >= 4
 			local lateRoshPriority = now >= (turbo and 15 * 60 or 30 * 60) and J.IsRoshanAlive() and aliveEnTor >= 4 and alliesNearTor < 3
-			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
+			local powerplayPushOnEnHalf = (not wasLocked) and now >= (turbo and 15 * 60 or 30 * 60) and aliveEnTor <= 3 and alliesOnEnHalfTor >= 3 and alliesNearTor < 3
+			local lateLowShardValue = (not wasLocked) and now >= (turbo and 22 * 60 or 44 * 60) and shardsMissingTor <= 1 and alliesNearTor < 3
+			if downNow or enAegisNow or allyAegisNow or activeClashTor >= 2 or farEnemyCorner or lateCornerRisk or lateRoshPriority or powerplayPushOnEnHalf or lateLowShardValue or (onEnemyHalfTor and S.IsTeamBehind and S.IsTeamBehind()) then
 				softTorUnsafe = true
 			end
 		end
@@ -846,7 +847,8 @@ function M.Init(S, State, common)
 		-- 2) Combat timeout (38s) starts ONLY once >=2 allies ACTUALLY arrive at pit (`tormentorPitArrivedAt`);
 		--    while still marching from a distant Base T3 (~11,600u), allow realistic travel time (`marchDist/250 + 22s`)!
 		if abortReason == nil and inAttackPhase and (now >= nextSpawn) and (not canAttack) and (alliesAtPit >= 2 or lowHpNearPit >= 1) then
-			local stallLimit = (alreadyDamaged or lowHpNearPit >= 2) and 5.5 or 14.0
+			local stallLimit = (alreadyDamaged or lowHpNearPit >= 2) and 5.5
+				or ((not alreadyDamaged and lowHpNearPit == 0 and pitHealthyCount < aliveAllies and aliveAllies >= 4) and 32.0 or 14.0)
 			if State.tormentorRegroupStallAt == nil then
 				State.tormentorRegroupStallAt = now
 			elseif (now - State.tormentorRegroupStallAt) >= stallLimit then

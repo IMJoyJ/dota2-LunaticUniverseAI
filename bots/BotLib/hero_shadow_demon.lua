@@ -86,7 +86,27 @@ sRoleItemsBuyList['pos_3'] = {
 
 sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
 
-sRoleItemsBuyList['pos_2'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_2'] = {
+    "item_tango",
+    "item_double_branches",
+    "item_faerie_fire",
+    "item_bottle",
+    "item_null_talisman",
+    "item_magic_wand",
+    "item_arcane_boots",
+    "item_aether_lens",
+    "item_blink",
+    "item_aghanims_shard",
+    "item_ultimate_scepter",
+    "item_ultimate_scepter_2",
+    "item_travel_boots",
+    "item_octarine_core",
+    "item_sheepstick",
+    "item_cyclone",
+    "item_wind_waker",
+    "item_moon_shard",
+    "item_travel_boots_2",
+}
 
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 

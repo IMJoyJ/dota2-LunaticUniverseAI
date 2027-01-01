@@ -462,10 +462,11 @@ function M.ManageInventoryAndSelling(bot, state)
 			local lateJunk = (botWorth >= 18000 or totalEmptyShop <= 2)
 				and { 'item_branches', 'item_quelling_blade', 'item_magic_stick', 'item_orb_of_venom', 'item_blight_stone',
 					'item_circlet', 'item_slippers', 'item_gauntlets', 'item_mantle',
-					'item_bracer', 'item_null_talisman', 'item_wraith_band', 'item_magic_wand' }
+					'item_bracer', 'item_null_talisman', 'item_wraith_band', 'item_magic_wand', 'item_bottle' }
 				or { 'item_branches', 'item_quelling_blade', 'item_magic_stick', 'item_orb_of_venom', 'item_blight_stone' }
 			for _, jName in ipairs(lateJunk) do
 				if not IsProtectedByCurrentTarget(bot, jName)
+				and (jName ~= 'item_bottle' or (state.botName ~= 'npc_dota_hero_wisp' and (currentTime > 28 * 60 or botWorth >= 16000)))
 				and (jName ~= 'item_magic_stick' or hasWandAlready or totalEmptyShop <= 2) then
 					local jSlot = bot:FindItemSlot(jName)
 					if jSlot >= 0 and jSlot <= 8 then
