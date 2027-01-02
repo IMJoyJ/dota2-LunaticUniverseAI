@@ -137,8 +137,16 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 	local econ = Strategy.GetTeamEconomySummary()
 	local nwDiff = (econ and econ.totalLead) or 0
 	local now = DotaTime()
-	local hasRadianceAlready = J.HasItem(hBot, "item_radiance")
-	local isSnowballing = hasRadianceAlready or (now >= 6 * 60 and nwDiff >= 3000)
+	local hasRadianceAlready = J.HasItem(hBot, "item_radiance") or J.HasItem(hBot, "item_relic")
+	local hasNonRadCore = J.HasItem(hBot, "item_basher")
+		or J.HasItem(hBot, "item_abyssal_blade")
+		or J.HasItem(hBot, "item_manta")
+		or J.HasItem(hBot, "item_sange_and_yasha")
+		or J.HasItem(hBot, "item_armlet")
+		or J.HasItem(hBot, "item_desolator")
+		or J.HasItem(hBot, "item_mjollnir")
+	local radWindow = J.IsModeTurbo() and (11 * 60) or (22 * 60)
+	local isSnowballing = hasRadianceAlready or (not hasNonRadCore and now >= 6 * 60 and now <= radWindow and nwDiff >= 2500)
 	local isBehind = (now >= 6 * 60 and nwDiff <= -1500)
 
 	local build = {
@@ -187,11 +195,12 @@ function X.GetDynamicBuyList(hBot, enemyProfile, baseList)
 		AddUnique(yashaUpgrade)
 		AddUnique("item_berserkers_sabatons")
 	else
-		-- Standard / Comeback chasing path: Basher (stops TPs!) + Yasha (cheap chase MS) -> Manta/S&Y -> Armlet -> Sabatons
-		AddUnique("item_basher")
+		-- Standard / Even fighting & farming path: Armlet first (big DPS/farm spike & direct Sabatons component!)
+		-- -> Yasha -> Manta/S&Y -> Basher -> Sabatons (never stall 20m farming with bare Phase + Basher!)
+		AddUnique("item_armlet")
 		AddUnique("item_yasha")
 		AddUnique(yashaUpgrade)
-		AddUnique("item_armlet")
+		AddUnique("item_basher")
 		AddUnique("item_berserkers_sabatons")
 	end
 
@@ -319,6 +328,11 @@ function X.ConsiderRage()
 
 	local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), 1200) or {}
 	if #nInRangeEnemy == 0 then
+		-- When safely tanking Roshan with no enemies nearby, pop Rage below 52% HP to block 270+ magic Slam & cover peel-out!
+		if J.IsDoingRoshan(bot) and botHP < 0.52 and J.IsValid(botTarget) and J.IsRoshan(botTarget)
+		and GetUnitToUnitDistance(bot, botTarget) <= 380 and J.GetHP(botTarget) > 0.12 then
+			return BOT_ACTION_DESIRE_HIGH
+		end
 		return BOT_ACTION_DESIRE_NONE
 	end
 
@@ -520,13 +534,23 @@ function X.ConsiderOpenWounds()
 	end
 
 	if J.IsDoingRoshan(bot) then
+		-- Intentionally omit CanCastOnTargetAdvanced here: Roshan holds passive modifier_roshan_spell_block,
+		-- so casting Open Wounds either pops Spell Block or grants team-wide 35-50% Roshan lifesteal!
+		local allyNeedsRoshHeal = (botHP < 0.78)
+		if not allyNeedsRoshHeal then
+			for _, al in pairs(nAllyHeroes) do
+				if J.IsValidHero(al) and not al:IsIllusion() and J.GetHP(al) < 0.75 and GetUnitToUnitDistance(al, bot) <= 700 then
+					allyNeedsRoshHeal = true; break
+				end
+			end
+		end
 		if J.IsRoshan(botTarget)
 		and J.CanBeAttacked(botTarget)
-		and J.CanCastOnTargetAdvanced(botTarget)
+		and not botTarget:HasModifier('modifier_life_stealer_open_wounds')
 		and J.IsInRange(bot, botTarget, nCastRange)
-		and J.GetHP(botTarget) > 0.15
+		and J.GetHP(botTarget) > 0.12
 		and bAttacking
-		and botHP < 0.55
+		and allyNeedsRoshHeal
 		then
 			return BOT_ACTION_DESIRE_HIGH, botTarget
 		end

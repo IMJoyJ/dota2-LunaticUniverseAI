@@ -1,17 +1,9 @@
--- ============================================================================
--- strategy/roshan.lua
--- Roshan readiness evaluation, solo Ursa check, and committed Roshan state machine.
--- ============================================================================
-
+-- strategy/roshan.lua: Roshan readiness evaluation, solo Ursa check, and committed Roshan state machine.
 local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
 local Localization = require(GetScriptDirectory() .. '/FunLib/localization')
-
 local M = {}
 
 function M.Init(S, State, common)
-	-- ============================================================================
-	-- 8. Roshan State Machine (5 alive + 14m + Stalemate/Window + Solo Ursa + Strict Lock)
-	-- ============================================================================
 	local function HasRoshanDropsNear(loc, radius)
 		for _, drop in pairs(GetDroppedItemList() or {}) do
 			if drop ~= nil and drop.item ~= nil and drop.location ~= nil then
@@ -159,9 +151,14 @@ function M.Init(S, State, common)
 
 				local holderReadyForPit = assumeFullHp
 					or ((J.GetHP(u) >= 0.45) and (u.GetMaxMana == nil or (u:GetMaxMana() or 0) <= 0 or J.GetMP(u) >= 0.30))
-				if holderReadyForPit and (J.HasItem(u, 'item_mekansm') or J.HasItem(u, 'item_guardian_greaves')) then hasMekBurst = true end
-				-- Continuous team-wide sustain vs one-shot burst heals (Mekansm/Greaves = +275 flat HP/fighter, NOT +70% sustain!)
-				-- NEVER credit core right-clickers without lifesteal/Vladmir, ranged solo MoM, or one-shot Mek as continuous team sustain!
+				local function IsBurstHealReady(nm)
+					if not J.HasItem(u, nm) then return false end
+					if assumeFullHp or u.GetItemInSlot == nil then return true end
+					for s = 0, 5 do local it = u:GetItemInSlot(s); if it ~= nil and it:GetName() == nm then return it.GetCooldownTimeRemaining == nil or (it:GetCooldownTimeRemaining() or 0) <= 12.0 end end
+					return false
+				end
+				if holderReadyForPit and (IsBurstHealReady('item_mekansm') or IsBurstHealReady('item_guardian_greaves')) then hasMekBurst = true end
+				-- Continuous team-wide sustain vs one-shot burst heals (Mekansm/Greaves = +275 flat HP/fighter)
 				if J.HasItem(u, 'item_vladmir') or J.HasItem(u, 'item_crimson_guard')
 				or (holderReadyForPit and (uName == 'npc_dota_hero_juggernaut' or uName == 'npc_dota_hero_chen' or uName == 'npc_dota_hero_wisp')) then
 					hasTeamSustain = true
@@ -293,12 +290,11 @@ function M.Init(S, State, common)
 		local levelOk = (avgLv >= minAvgLv) or (hasRealSustain and maxHeroHp >= 1750 and killSec <= 35.0)
 		-- Pure physical right-click kill must complete within <= 60s (<= 54s with Mek, <= 48s no sustain; <= 45s behind)
 		local timeOk = killSec <= maxKillSec
-		-- Zero-death safety margin: BOTH combined pit HP AND rotated frontline tank MUST survive!
 		local effMaxHeroHp = maxHeroHp + mekEach
 		local frontTankOk = (effMaxHeroHp * tankSustainMult >= singleTankIncoming * 1.15)
 			or (hasRealSustain and killSec <= 30.0 and effMaxHeroHp >= 1700)
 			or (killSec <= 24.0 and totalPitHp >= 4200)
-		local minTankHp = hasRealSustain and 1150 or 1450
+		local minTankHp = hasTeamSustain and 1150 or (hasMeleeTankSustain and (assumeFullHp and 1150 or 1250) or 1450)
 		local tankOk = (totalPitHp * sustainMult >= totalIncoming * 1.20) and frontTankOk and (maxHeroHp >= minTankHp) and (assumeFullHp or avgHpPct >= 0.58)
 		local canKill = countOk and levelOk and timeOk and tankOk
 		local reason = canKill and "ok" or (not countOk and "too_few_heroes" or (not levelOk and "level_too_low" or (not timeOk and "phys_dps_too_low" or "hp_too_low")))
@@ -448,12 +444,7 @@ function M.Init(S, State, common)
 					exitReason = "enemy_pressing_hg"
 				end
 			else
-				-- Sole Enemy-Contest Abort Rule (Invariant I-4 — User Spec Verbatim):
-				-- NEVER abort just because dead enemies respawned in their fountain (respawn is expected;
-				-- the bet is finishing Roshan before they arrive!). Abort ONLY when ALL 3 hold simultaneously:
-				--   1) Live/recent enemy heroes are ACTUALLY spotted right beside the Roshan pit (<=2200u);
-				--   2) Our squad cannot beat the enemies contesting the pit;
-				--   3) Roshan cannot be killed within ~5 seconds (otherwise burst-finish & snatch Aegis!).
+				-- Sole Enemy-Contest Abort Rule (Invariant I-4): abort only when spotted enemies <=2200u cannot be beaten & Roshan >5s left.
 				local liveEval = S.EvaluateRoshanSquadCanKill(allAliveUnits, now, turbo, false)
 				local roshHasUnit = (State.roshanLiveUnit ~= nil and J.IsValid(State.roshanLiveUnit) and State.roshanLiveUnit:IsAlive())
 				local roshCurHp = roshHasUnit and (State.roshanLiveUnit:GetHealth() or liveEval.roshHp) or liveEval.roshHp
@@ -493,8 +484,7 @@ function M.Init(S, State, common)
 						exitReason = "enemy_contest_abort"
 					end
 				end
-				-- Emergency anti-Roshan-death & pit-stall failsafe: track pit-engaged duration, require healthy
-				-- relievers ACTUALLY inside/at pit (<=950u, not a support 1460u behind a cliff), and count peeled <36% fighters (<=1600u).
+				-- Emergency anti-Roshan-death & pit-stall failsafe: abort when fighters are battered or inside Bash lethal range
 				if not shouldExit and camp.stage == "attack" then
 					if roshHasUnit and roshHpPct < 0.99 and camp.pitEngagedAt == nil then camp.pitEngagedAt = now end
 					local pitStalled = (camp.pitEngagedAt ~= nil and (now - camp.pitEngagedAt) >= 65.0 and roshHpPct > 0.35 and camp.reason ~= "rosh_human_ping")
@@ -502,28 +492,29 @@ function M.Init(S, State, common)
 						shouldExit, exitReason = true, "squad_battered"
 					elseif remKillSec > 6.0 then
 						local pitFighters, batteredFighters, maxFighterHpPct, maxFighterHp, healthyNearby, maxNearbyHpPct = 0, 0, 0, 0, 0, 0
+						local bashAbortHp = math.floor(420 + 8.5 * math.min(35, math.max(0, (now or 0) / 60.0)))
 						for _, ally in pairs(State.allies) do
 							if ally.alive and ally.loc ~= nil and ally.unit ~= nil and not ally.unit:IsNull() then
-								local dPit = J.GetDistance(ally.loc, roshLoc)
-								local uRangeB = (ally.unit.GetAttackRange and ally.unit:GetAttackRange()) or 150
-								local uDmgB = (ally.unit.GetAttackDamage and ally.unit:GetAttackDamage()) or 60
-								local uSpaB = (ally.unit.GetSecondsPerAttack and ally.unit:GetSecondsPerAttack()) or 1.5
+								local dPit, uRangeB = J.GetDistance(ally.loc, roshLoc), (ally.unit.GetAttackRange and ally.unit:GetAttackRange()) or 150
+								local uDmgB, uSpaB = (ally.unit.GetAttackDamage and ally.unit:GetAttackDamage()) or 60, (ally.unit.GetSecondsPerAttack and ally.unit:GetSecondsPerAttack()) or 1.5
 								if uSpaB <= 0.12 then uSpaB = 1.5 end
 								local isPitCapable = ((ally.pos or 5) <= 3) or (uRangeB <= 350) or ((uDmgB / uSpaB) >= 95.0)
+								local curHpA, hpPctA = (ally.unit:GetHealth() or 0), (ally.hp or 1.0)
 								if dPit <= 1200 and isPitCapable then
-									if (ally.hp or 1.0) >= 0.45 then healthyNearby = healthyNearby + 1 end
-									if (ally.hp or 1.0) > maxNearbyHpPct then maxNearbyHpPct = ally.hp or 1.0 end
+									if hpPctA >= 0.45 and curHpA >= bashAbortHp then healthyNearby = healthyNearby + 1 end
+									if hpPctA > maxNearbyHpPct then maxNearbyHpPct = hpPctA end
 								end
-								if dPit <= 1600 and isPitCapable and (ally.hp or 1.0) < 0.36 then batteredFighters = batteredFighters + 1 end
+								if dPit <= 1600 and isPitCapable and (hpPctA < 0.36 or (roshHpPct > 0.25 and hpPctA < 0.48 and curHpA < bashAbortHp)) then batteredFighters = batteredFighters + 1 end
 								if dPit <= 950 and ((ally.pos or 5) <= 3 or dPit <= 520) then
 									pitFighters = pitFighters + 1
-									if (ally.hp or 1.0) > maxFighterHpPct then maxFighterHpPct = ally.hp or 1.0 end
-									if (ally.unit:GetHealth() or 0) > maxFighterHp then maxFighterHp = ally.unit:GetHealth() or 0 end
+									if hpPctA > maxFighterHpPct then maxFighterHpPct = hpPctA end
+									if curHpA > maxFighterHp then maxFighterHp = curHpA end
 								end
 							end
 						end
-						local twoCoresMauled = (batteredFighters >= 2 and roshHpPct > 0.25 and maxNearbyHpPct < 0.52)
-						if twoCoresMauled or (pitFighters >= 1 and healthyNearby == 0 and (maxFighterHpPct < 0.28 or maxFighterHp < 380)) then
+						local twoCoresMauled = (batteredFighters >= 2 and roshHpPct > 0.25 and maxNearbyHpPct < 0.55)
+						local noSafeTank = (pitFighters >= 1 and healthyNearby == 0 and (maxFighterHpPct < 0.28 or maxFighterHp < 380 or (roshHpPct > 0.25 and maxFighterHp < bashAbortHp)))
+						if twoCoresMauled or noSafeTank then
 							shouldExit, exitReason = true, "squad_battered"
 						end
 					end
@@ -914,18 +905,10 @@ function M.Init(S, State, common)
 
 				local initStage = needPreShoveInit and "pre_shove" or (skipGather and "attack" or "gather")
 				State.roshanCampaign = {
-					active = true,
-					startedAt = now,
-					startPitSide = (roshLoc.x < 0) and "top" or "bot",
-					reason = teamTriggerReason,
-					roshKilledAt = nil,
-					stage = initStage,
-					attackStartedAt = skipGather and now or nil,
-					pitEngagedAt = nil,
-					gatherStartedAt = now,
-					fullBotsAt = nil,
-					healFlags = initHealFlags,
-					needsHuman = needsHuman,
+					active = true, startedAt = now, startPitSide = (roshLoc.x < 0) and "top" or "bot",
+					reason = teamTriggerReason, roshKilledAt = nil, stage = initStage,
+					attackStartedAt = skipGather and now or nil, pitEngagedAt = nil, gatherStartedAt = now,
+					fullBotsAt = nil, healFlags = initHealFlags, needsHuman = needsHuman,
 					humanTriggered = (teamTriggerReason == "rosh_human_ping"),
 					humanWaitDeadline = (needsHuman and not skipGather) and (now + humanWaitSec) or nil,
 					lastHumanCallAt = now,

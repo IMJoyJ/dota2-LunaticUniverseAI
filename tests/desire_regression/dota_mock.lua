@@ -929,10 +929,13 @@ end
 
 function GetUnitToUnitDistance(a, b)
 	if a == nil or b == nil then return 99999 end
+	assert(type(a) == "table" and a.GetLocation ~= nil, "GetUnitToUnitDistance parameter 1: expected unit handle (hscript), got " .. tostring(type(a)))
+	assert(type(b) == "table" and b.GetLocation ~= nil, "GetUnitToUnitDistance parameter 2: expected unit handle (hscript), got " .. tostring(type(b)))
 	return Dist2D(a:GetLocation(), b:GetLocation())
 end
 function GetUnitToLocationDistance(u, loc)
 	if u == nil or loc == nil then return 99999 end
+	assert(type(u) == "table" and u.GetLocation ~= nil, "GetUnitToLocationDistance parameter 1: expected unit handle (hscript), got Vector/non-unit")
 	return Dist2D(u:GetLocation(), loc)
 end
 function GetLaneFrontAmount(team, lane, bIgnoreTowers)

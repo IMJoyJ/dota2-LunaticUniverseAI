@@ -327,7 +327,8 @@ local function HasHigherHpRoshanTanker(rosh)
 				if iAmRanged and mIsMelee then
 					if mHpPct >= 0.42 then return true end
 				elseif iAmMelee and not mIsMelee then
-					if myHpPct < 0.42 and mHpPct >= 0.65 and mHp > myHp + hpMargin then return true end
+					-- Only hand off melee tanking to a tanky (>=1850 HP) ranged ally; never pull Roshan onto fragile ranged cores!
+					if myHpPct < 0.42 and mHpPct >= 0.72 and mHp >= 1850 and mHp > myHp + hpMargin then return true end
 				else
 					if mHp > myHp + hpMargin then return true end
 				end
@@ -837,8 +838,11 @@ function Think()
 			local shortMelee = ((bot:GetAttackRange() or 150) <= 230)
 			local roshHpFrac = J.GetHP(rosh)
 			local finishWindow = (roshHpFrac <= 0.14 and #(J.GetEnemiesNearLoc(rLoc, 1600) or {}) == 0)
-			local peelPct = finishWindow and 0.18 or (shortMelee and 0.32 or 0.36)
-			local peelAbs = finishWindow and 260 or (shortMelee and 480 or 560)
+			-- Scale anti-Bash+Slam lethal floor with game minute so fragile early-mid cores peel BEFORE 1.65s Bash kills them!
+			local roshMin = math.min(35, math.max(0, now / 60.0))
+			local bashLethalFloor = math.min(math.floor(420 + 8.5 * roshMin), math.floor((bot:GetMaxHealth() or 1500) * 0.46))
+			local peelPct = finishWindow and 0.18 or (shortMelee and 0.34 or 0.36)
+			local peelAbs = finishWindow and 260 or math.max(shortMelee and 480 or 560, (roshHpFrac > 0.20) and bashLethalFloor or 480)
 			if (myHpPct < peelPct or myCurHp < peelAbs) and roshHpFrac > 0.06 then
 				if higherTanker then
 					bot:SetTarget(rosh)
@@ -876,10 +880,32 @@ function Think()
 		--   IsInsideRoshanPit yet OUTSIDE Roshan's 350u AoE Slam radius!), and step back to the rim if
 		--   pulled within <290u while a higher-HP / melee tanker is holding Roshan!
 		local function PickRangedPitRimSpot()
-			for _, dRim in ipairs({ 360, 325, 280, 220 }) do
-				local cand = J.VectorTowards(rLoc, pitWatchLoc, dRim)
-				if IsInsideRoshanPit(cand, rLoc) and (IsLocationPassable == nil or IsLocationPassable(cand)) then
-					return cand
+			-- Try mouthward rim first; if Roshan was pulled near pit mouth so mouthward rim exits pit,
+			-- try interior-back rim and lateral pit flanks (all strictly inside pit yet >=310u outside 350u Slam!)
+			-- so ranged heroes NEVER fall back to hugging 110u in Roshan's face!
+			local dir = pitWatchLoc - rLoc
+			local len = math.sqrt(dir.x * dir.x + dir.y * dir.y)
+			local px, py = (len > 1) and (-dir.y / len) or 0, (len > 1) and (dir.x / len) or 1
+			local anchors = {
+				pitWatchLoc,
+				pitInterior,
+				Vector(rLoc.x + px * 420, rLoc.y + py * 420, rLoc.z),
+				Vector(rLoc.x - px * 420, rLoc.y - py * 420, rLoc.z),
+			}
+			for _, dRim in ipairs({ 360, 325, 295 }) do
+				for _, anchor in ipairs(anchors) do
+					local cand = J.VectorTowards(rLoc, anchor, dRim)
+					if IsInsideRoshanPit(cand, rLoc) and (IsLocationPassable == nil or IsLocationPassable(cand)) then
+						return cand
+					end
+				end
+			end
+			for _, dRim in ipairs({ 260, 220 }) do
+				for _, anchor in ipairs(anchors) do
+					local cand = J.VectorTowards(rLoc, anchor, dRim)
+					if IsInsideRoshanPit(cand, rLoc) and (IsLocationPassable == nil or IsLocationPassable(cand)) then
+						return cand
+					end
 				end
 			end
 			return J.VectorTowards(rLoc, pitInterior, 110)
@@ -893,7 +919,7 @@ function Think()
 		if (not isMeleeHero) and (not dec.isSolo) and GetUnitToLocationDistance(bot, rLoc) < 290
 		and rosh:GetAttackTarget() ~= bot and HasHigherHpRoshanTanker(rosh) then
 			local rimSpot = PickRangedPitRimSpot()
-			if GetUnitToLocationDistance(rimSpot, rLoc) >= 310 and GetUnitToLocationDistance(bot, rimSpot) > 55 then
+			if J.GetDistance(rimSpot, rLoc) >= 310 and GetUnitToLocationDistance(bot, rimSpot) > 55 then
 				bot:Action_MoveToLocation(rimSpot)
 				return
 			end
