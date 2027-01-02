@@ -480,6 +480,18 @@ function M.Init(S, State, common)
 	-- Dynamic Push Squad Allocation (mirrors BuildGankSquad's bottom-up role escalation!):
 	function S.BuildPushSquad(lane, tier, objLoc, isStayCheck)
 		local eff = S.GetEffectiveTeamNW()
+		-- Even during an active campaign (isStayCheck), if our Aegis carrier drops critically low HP and retreats
+		-- far away from the objective toward Fountain while >=2 enemies are alive, pause/disband the push so the
+		-- other 4 allies never walk 4v4 into enemy T2/HG without their Aegis carrier!
+		if eff.teamHasAegis and tier >= 2 and eff.aliveEnemies >= 2 and eff.aegisAllyPid ~= nil then
+			local aegSt = State.allies[eff.aegisAllyPid]
+			if aegSt ~= nil and aegSt.alive and aegSt.loc ~= nil and objLoc ~= nil then
+				local aegHpS, aegDistS = aegSt.hp or 1.0, J.GetDistance(aegSt.loc, objLoc)
+				if (aegHpS < 0.42 and aegDistS > 2600) or (aegHpS < 0.50 and aegDistS > 4800) then
+					return nil, nil, eff, 0
+				end
+			end
+		end
 		-- Never launch a NEW push while down heroes or with battered cores vs live enemies!
 		-- Even right after picking up Aegis from Roshan, wait ~10-15s to heal & regroup if cores are battered (<60% HP)
 		-- or the Aegis carrier itself is <56% HP vs >=2 live enemies!
@@ -584,7 +596,7 @@ function M.Init(S, State, common)
 			local healthyAegisStay = 0
 			if eff.teamHasAegis and eff.aliveAllies >= 4 then
 				for _, alS in pairs(State.allies) do
-					if alS.alive and (alS.hasAegis or (alS.hp or 1.0) >= 0.55) then healthyAegisStay = healthyAegisStay + 1 end
+					if alS.alive and (alS.hp or 1.0) >= (alS.hasAegis and 0.42 or 0.55) then healthyAegisStay = healthyAegisStay + 1 end
 				end
 			end
 			margin = (eff.teamHasAegis and eff.aliveAllies >= 4 and healthyAegisStay >= 3) and -math.max(5200, math.floor((eff.aegisAllyNW or 0) * 0.55))

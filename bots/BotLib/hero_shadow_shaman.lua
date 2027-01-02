@@ -119,7 +119,6 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_null_talisman",
 	"item_arcane_boots",
 	"item_blink",--
-	"item_aether_lens",--
 	"item_aghanims_shard",
 	"item_ultimate_scepter",
 	"item_black_king_bar",--

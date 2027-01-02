@@ -96,11 +96,12 @@ function M.Init(S, State, common)
 			if not onSiteAtHG then blockedByT2Rule = true end
 		end
 
+		local totalLeadHG = (State.totalAllyNW or 0) - (State.totalEnemyNW or 0)
+		local leadForHG = ((not eff.teamHasAegis) and aliveEnemies >= 4) and math.min(lead, totalLeadHG + (aliveEnemyT2 == 0 and 1500 or 0)) or lead
 		local allowed = false
 		if not onRallyCooldown and not blockedByT2Rule then
-			if wipeWindow then allowed = true
-			elseif aliveAllies >= 3 and lead >= bestHgTowerNW then allowed = true
-			elseif aliveEnemies <= 2 and aliveAllies >= 3 and lead > math.min(bestHgTowerNW, 2500) then allowed = true end
+			if wipeWindow or (aliveAllies >= 3 and leadForHG >= bestHgTowerNW)
+			or (aliveEnemies <= 2 and aliveAllies >= 3 and lead > math.min(bestHgTowerNW, 2500)) then allowed = true end
 		end
 
 		State.hgCache = {

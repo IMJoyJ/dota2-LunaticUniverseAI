@@ -475,6 +475,7 @@ local HERO_CORE_ITEMS = {
 	npc_dota_hero_tidehunter = { core = { "item_blink" }, sup = { "item_blink" } },
 	npc_dota_hero_lina = { core = { "item_maelstrom", "item_orchid" }, sup = { "item_aether_lens" } },
 	npc_dota_hero_bristleback = { core = { "item_vanguard", "item_blade_mail" }, sup = { "item_glimmer_cape" } },
+	npc_dota_hero_shadow_shaman = { core = { "item_blink", "item_aghanims_shard", "item_ultimate_scepter" }, sup = { "item_blink" } },
 }
 
 -- Compute the earliest index strictly AFTER the hero's mandatory core items so situational counter items

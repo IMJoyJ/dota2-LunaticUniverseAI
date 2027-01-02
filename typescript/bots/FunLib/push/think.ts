@@ -327,7 +327,9 @@ export function PushThink(bot: Unit, lane: Lane): void {
         clearPushFocusHero();
         const outerHoldDist = laneTier === 2 ? (enemiesHere.length >= 2 && alliesHere.length < 4 ? 2750 : 2250) : 1650;
         const t2HoldLoc = stepBackAlongLane(lane, objLoc, outerHoldDist, ourAncLoc);
-        const stageLoc = mustEscortAlliedWave ? formationLoc : t2HoldLoc;
+        const escortIsSafer =
+            mustEscortAlliedWave && jmz.GetDistance(formationLoc, objLoc) > jmz.GetDistance(t2HoldLoc, objLoc);
+        const stageLoc = escortIsSafer ? formationLoc : t2HoldLoc;
         if (enemiesHere.length === 0 && Strategy.TryFarmDuringStagingWait(bot, stageLoc, 1300, 10.5, true)) {
             return;
         }

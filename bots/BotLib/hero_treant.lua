@@ -15,10 +15,11 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
+                        {2,1,2,3,2,6,2,1,1,1,6,3,3,3,6},--pos1,2,3 (early 1pt Living Armor for sustain/tower heal)
                         {2,1,2,1,2,6,2,1,1,3,6,3,3,3,6},--pos4,5
 }
 
-local nAbilityBuildList = J.Skill.GetRandomBuild(tAllAbilityBuildList)
+local nAbilityBuildList = (sRole == 'pos_1' or sRole == 'pos_2' or sRole == 'pos_3') and tAllAbilityBuildList[1] or tAllAbilityBuildList[2]
 
 local nTalentBuildList = J.Skill.GetTalentBuild(tTalentTreeList)
 
@@ -619,6 +620,7 @@ function X.ConsiderOvergrowth()
     end
 
     local nRadius = Overgrowth:GetSpecialValueInt('radius')
+    local botTarget = J.GetProperTarget(bot)
 
     if J.IsInTeamFight(bot, 1200)
 	then
@@ -631,6 +633,21 @@ function X.ConsiderOvergrowth()
             return BOT_ACTION_DESIRE_HIGH
         end
 	end
+
+    if J.IsGoingOnSomeone(bot)
+    and J.IsValidHero(botTarget)
+    and not J.IsSuspiciousIllusion(botTarget)
+    and J.IsInRange(bot, botTarget, nRadius - 60)
+    and not J.IsLocationInChrono(bot:GetLocation())
+    and not J.IsLocationInBlackHole(bot:GetLocation())
+    then
+        local nInRangeEnemy = J.GetEnemiesNearLoc(bot:GetLocation(), nRadius) or {}
+        if #nInRangeEnemy >= 2
+        or (J.IsCore(botTarget) and (botTarget:IsMagicImmune() or botTarget:IsChanneling()) and J.GetHP(botTarget) >= 0.25)
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
 
     return BOT_ACTION_DESIRE_NONE
 end

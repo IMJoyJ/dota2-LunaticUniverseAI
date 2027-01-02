@@ -64,7 +64,7 @@ function M.Init(S, State, common)
 				return { decision = "yield_roshan", assigned = false, desire = 0, attackerCount = 0, attackerNW = 0, undefendable = false, needHuman = false }
 			end
 			local camp = State.pushCampaign
-			if camp ~= nil and camp.active and (camp.targetTier >= 3 or (not camp.isCounterPush and S.EvaluateHighGroundPush().lead >= 4000)) then
+			if camp ~= nil and camp.active and (camp.targetTier >= 3 or (camp.targetTier >= tier and not camp.isCounterPush and S.EvaluateHighGroundPush().lead >= 4000)) then
 				return { decision = "skip_push_priority", assigned = false, desire = 0, attackerCount = 0, attackerNW = 0, undefendable = false, needHuman = false }
 			end
 		end

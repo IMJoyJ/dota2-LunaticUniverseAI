@@ -318,7 +318,8 @@ function ____exports.PushThink(bot, lane)
         clearPushFocusHero()
         local outerHoldDist = laneTier == 2 and (#enemiesHere >= 2 and #alliesHere < 4 and 2750 or 2250) or 1650
         local t2HoldLoc = stepBackAlongLane(lane, objLoc, outerHoldDist, ourAncLoc)
-        local stageLoc = mustEscortAlliedWave and formationLoc or t2HoldLoc
+        local escortIsSafer = mustEscortAlliedWave and jmz.GetDistance(formationLoc, objLoc) > jmz.GetDistance(t2HoldLoc, objLoc)
+        local stageLoc = escortIsSafer and formationLoc or t2HoldLoc
         if #enemiesHere == 0 and Strategy.TryFarmDuringStagingWait(
             bot,
             stageLoc,
