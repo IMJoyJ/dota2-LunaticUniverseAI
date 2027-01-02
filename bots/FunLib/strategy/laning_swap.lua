@@ -163,11 +163,21 @@ function M.Init(S, State, common)
 
 		local allyHealthyCount = 0
 		local sawSelf = false
+		local nowThreat = DotaTime()
 		for _, a in pairs(nearbyAllies) do
 			if J.IsValidHero(a) and not J.IsSuspiciousIllusion(a) then
-				if a == bot then sawSelf = true end
-				if J.GetHP(a) >= 0.32 or a == bot then
+				if a == bot then
+					sawSelf = true
 					allyHealthyCount = allyHealthyCount + 1
+				elseif J.GetHP(a) >= 0.32 then
+					local aMode = a.GetActiveMode and a:GetActiveMode() or BOT_MODE_NONE
+					local aBusyOffLane = GetUnitToUnitDistance(bot, a) > 650 and (
+						aMode == BOT_MODE_FARM or aMode == BOT_MODE_RETREAT
+						or (a.__luaStackPullNoFarm ~= nil and (nowThreat - a.__luaStackPullNoFarm) <= 1.2)
+					)
+					if not aBusyOffLane then
+						allyHealthyCount = allyHealthyCount + 1
+					end
 				end
 			end
 		end

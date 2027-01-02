@@ -257,7 +257,7 @@ function M.Init(S, State, common)
 					score = score - 2600
 				end
 			elseif dOur >= 1800 and dOur <= 7400 then
-				score = score + 850
+				score = score + (isLane and 1350 or 850)
 			elseif dOur > 7600 and not isShadowSpot and missingAlive >= 3
 				and ctrlInfo ~= nil and (ctrlInfo.control or 0) <= 0
 				and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0)) < -3500
@@ -266,6 +266,8 @@ function M.Init(S, State, common)
 				-- past our dead T2 line on an immobile hero to get picked off 1v5!
 				score = score - 4500
 				isSafe = false
+			elseif isLane and dOur > 7400 and not inEnemyHalf and (ctrlInfo == nil or (ctrlInfo.control or 0) > 0) then
+				score = score + 1150
 			end
 		end
 

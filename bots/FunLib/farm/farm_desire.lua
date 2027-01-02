@@ -871,12 +871,13 @@ function M.GetDesireHelper(bot, state, deps)
 				if bestLaneFront == nil or (state.farmState == FARM_STATE_FARM and not bReleasedJungle) then
 					preferCampOverWave = true
 				elseif not bReleasedJungle then
-					local wDist = GetUnitToLocationDistance(bot, bestLaneFront)
-					local wNearBase = ourAncLocF ~= nil and J.GetDistance(bestLaneFront, ourAncLocF) <= 5600
+					local wDist, wAmtI = GetUnitToLocationDistance(bot, bestLaneFront), (bestLane ~= nil and GetAmountAlongLane(bestLane, bestLaneFront) or nil)
+					local wNearBase = (wAmtI ~= nil and type(wAmtI.amount) == 'number' and wAmtI.amount <= 0.44) or (ourAncLocF ~= nil and J.GetDistance(bestLaneFront, ourAncLocF) <= 6200)
+					local catchBaseWave = wNearBase and wDist <= 3200 and cDist > 900
 					local keepWalkingCamp = (state.farmTargetKind == "camp" and cDist <= 2200 and cDist + 500 < wDist)
 					local grabNearbyCamp = (cDist <= 1650 and wDist >= 2200 and cDist + 700 < wDist)
-					preferCampOverWave = keepWalkingCamp or grabNearbyCamp
-						or (cDist <= 2800 and cDist + (wNearBase and 1250 or 900) < wDist) or (cDist + 650 < wDist and cDist <= 2200)
+					preferCampOverWave = (not catchBaseWave) and (keepWalkingCamp or grabNearbyCamp
+						or (cDist <= 2800 and cDist + (wNearBase and 1250 or 900) < wDist) or (cDist + 650 < wDist and cDist <= 2200))
 				end
 			end
 

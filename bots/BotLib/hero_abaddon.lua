@@ -24,7 +24,7 @@ local tTalentTreeList = {
 
 local tAllAbilityBuildList = {
 						{2,3,2,3,2,6,2,3,3,1,6,1,1,1,6},--pos1,2,3
-						{2,3,2,1,2,6,2,1,1,1,6,3,3,3,6},--pos4,5
+						{2,1,2,1,2,6,1,1,2,3,6,3,3,3,6},--pos4,5 (max Aphotic Shield + Mist Coil for lane sustain/dispels)
 }
 
 local nAbilityBuildList = tAllAbilityBuildList[2]
@@ -136,7 +136,13 @@ sRoleItemsBuyList['pos_4'] = {
 }
 
 sRoleItemsBuyList['pos_5'] = {
-    'item_mage_outfit',
+    "item_tango",
+    "item_double_branches",
+    "item_blood_grenade",
+
+    "item_boots",
+    "item_tranquil_boots",
+    "item_magic_wand",
     "item_vladmir",
     "item_glimmer_cape",--
     "item_boots_of_bearing",--
@@ -302,6 +308,19 @@ function X.ConsiderMistCoil()
                     if bCanSaveAlly
                     and ((J.IsRetreating(allyHero) and J.GetHP(allyHero) < 0.6)
                         or J.GetHP(allyHero) < 0.35)
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, allyHero
+                    end
+
+                    -- Support Abaddon lane/roam sustain heal: keep lane core topped off without draining own HP/MP before Tranquils or during stack/pull!
+                    local bInStackPull = (bot.__luaStackPullNoFarm ~= nil and (DotaTime() - bot.__luaStackPullNoFarm) <= 1.2)
+                    local bHasTranquils = J.HasItem(bot, 'item_tranquil_boots')
+                    if bSafeToCast
+                    and not bInStackPull
+                    and not J.IsCore(bot)
+                    and J.GetMP(bot) > (bHasTranquils and 0.40 or 0.48)
+                    and ((bHasTranquils and J.GetHP(bot) > 0.58 and J.GetHP(allyHero) < (J.IsCore(allyHero) and 0.76 or 0.65))
+                        or (not bHasTranquils and J.GetHP(bot) > 0.80 and J.IsCore(allyHero) and J.GetHP(allyHero) < 0.60))
                     then
                         return BOT_ACTION_DESIRE_HIGH, allyHero
                     end
@@ -629,6 +648,14 @@ function X.ConsiderAphoticShield()
                     end
 				end
 			end
+
+            -- Support Abaddon lane dispel/absorb: shield harassed lane core against enemy DoTs/nukes without OOMing!
+            if J.IsLaning(bot) and not J.IsCore(bot) and J.IsCore(allyHero) and J.GetMP(bot) > 0.42
+            and ((allyHero:WasRecentlyDamagedByAnyHero(2.5) and J.GetHP(allyHero) < 0.82)
+                or (J.GetHP(allyHero) < 0.65 and nAllyInRangeEnemy ~= nil and #nAllyInRangeEnemy >= 1))
+            then
+                return BOT_ACTION_DESIRE_HIGH, allyHero
+            end
 		end
 	end
 

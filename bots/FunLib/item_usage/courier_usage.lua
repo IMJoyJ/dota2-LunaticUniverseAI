@@ -566,10 +566,9 @@ function M.Register( X, state )
 			end
 		end
 
-		-- Early laning exception (<12m): if main slots 0..5 still hold <=250g starting filler
-		-- (e.g. branches/tango/quelling/stick) and Stash/Courier holds a >=450g real upgrade (e.g. Boots),
-		-- ship it immediately so laning isn't delayed!
-		if DotaTime() < 12 * 60 and maxNonRecipeCost >= 450 then
+		-- Early laning (<12m: >=450g over <=250g filler) AND mid-game (>=1800g major sub-item like Kaya/Sange/Yasha
+		-- sitting in Stash while main slots still hold <=150g starting filler like Quelling Blade / Branch): deliver immediately!
+		if (DotaTime() < 12 * 60 and maxNonRecipeCost >= 450) or maxNonRecipeCost >= 1800 then
 			local cheapestMain = 999999
 			for i = 0, 5 do
 				local it = unit:GetItemInSlot( i )
@@ -581,7 +580,10 @@ function M.Register( X, state )
 					end
 				end
 			end
-			if cheapestMain <= 250 then return false end
+			if (DotaTime() < 12 * 60 and maxNonRecipeCost >= 450 and cheapestMain <= 250)
+			or (maxNonRecipeCost >= 1800 and cheapestMain <= 150) then
+				return false
+			end
 		end
 
 		return true

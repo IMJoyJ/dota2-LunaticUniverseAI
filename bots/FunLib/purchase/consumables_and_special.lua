@@ -243,7 +243,7 @@ function M.HandleConsumablesAndPolling(bot, state, deps)
 			bot._lastClarityBuyTime = currentTime
 			bot:ActionImmediate_PurchaseItem( "item_clarity" )
 		elseif botLevel >= 5
-			and currentTime >= 9 * 60
+			and currentTime >= 10 * 60
 			and Role['invisEnemyExist'] == true
 			and state.buyBootsStatus == true
 			and botGold >= GetItemCost( "item_dust" )

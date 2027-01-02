@@ -89,8 +89,9 @@ sRoleItemsBuyList['pos_4'] = {
 	"item_double_branches",
 	"item_magic_stick",
 
-	"item_magic_wand",
+	"item_boots",
 	"item_tranquil_boots",
+	"item_magic_wand",
 	"item_blink",--
 	"item_vladmir",--
 	"item_ancient_janggo",

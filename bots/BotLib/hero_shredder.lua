@@ -17,7 +17,7 @@ local tTalentTreeList = {--pos2,3
 }
 
 local tAllAbilityBuildList = {
-						{1,3,2,2,2,6,2,1,1,1,6,3,3,3,6},--core (pos1/2/3)
+						{1,3,2,3,2,6,2,2,1,1,6,1,3,3,6},--core (pos1/2/3: Lv2+Lv4 Reactive Armor for Mid/Offlane sustain)
 						{1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--support (pos4/5: early Whirling Death + Timber Chain)
 }
 
@@ -32,15 +32,18 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
+	"item_quelling_blade",
 	"item_double_branches",
 	"item_circlet",
 	"item_gauntlets",
 
 	"item_bottle",
+	"item_boots",
 	"item_bracer",
 	"item_magic_wand",
 	"item_phase_boots",
 	"item_soul_ring",
+	"item_kaya",
 	"item_kaya_and_sange",--
 	"item_blink",
 	"item_black_king_bar",--
@@ -57,6 +60,7 @@ sRoleItemsBuyList['pos_2'] = {
 
 sRoleItemsBuyList['pos_3'] = {
 	"item_tango",
+	"item_quelling_blade",
 	"item_double_branches",
 	"item_circlet",
 	"item_gauntlets",
@@ -65,6 +69,7 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_bracer",
 	"item_phase_boots",
 	"item_soul_ring",
+	"item_kaya",
 	"item_kaya_and_sange",--
 	"item_blink",
 	"item_pipe",--
@@ -123,6 +128,8 @@ sRoleItemsBuyList['pos_5'] = {
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+	"item_kaya", "item_quelling_blade",
+	"item_kaya_and_sange", "item_quelling_blade",
 	"item_black_king_bar", "item_bottle",
 	"item_shivas_guard", "item_bracer",
 	"item_shivas_guard", "item_soul_ring",
@@ -364,9 +371,8 @@ function X.ConsiderWhirlingDeath()
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nRadius, true)
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
 
-		if ((nNeutralCreeps ~= nil and #nNeutralCreeps >= 2)
-			or (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 4))
-		and nMana > 0.33
+		if ((nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 and nMana > 0.28)
+			or (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3 and nMana > 0.25))
 		then
 			return BOT_ACTION_DESIRE_HIGH
 		end
@@ -625,11 +631,11 @@ function X.ConsiderChakram()
 	if J.IsFarming(bot)
 	then
 		local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nCastRange)
+		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
 		local nLocationAoE = bot:FindAoELocation(true, false, bot:GetLocation(), nCastRange, nRadius, nCastPoint, 0)
 
-		if nNeutralCreeps ~= nil and #nNeutralCreeps >= 3
-		and nLocationAoE.count >= 3
-		and nMana > 0.45
+		if ((nNeutralCreeps ~= nil and #nNeutralCreeps >= 2 and nLocationAoE.count >= 2 and nMana > 0.38)
+			or (nEnemyLaneCreeps ~= nil and #nEnemyLaneCreeps >= 3 and nLocationAoE.count >= 3 and nMana > 0.32))
 		then
 			local e = (GetUnitToLocationDistance(bot, nLocationAoE.targetloc) / nSpeed) + nCastPoint
 			return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc, e
@@ -637,6 +643,7 @@ function X.ConsiderChakram()
 	end
 
 	if J.IsLaning(bot)
+	and nMana > 0.35
 	and (J.IsCore(bot) or not J.IsThereNonSelfCoreNearby(1200))
 	then
 		local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true)
@@ -838,8 +845,14 @@ function X.ConsiderChakramReturn()
 		return BOT_ACTION_DESIRE_HIGH
 	end
 
-	if heroCount == 0 and creepCount == 0
-	then
+	-- Never stay disarmed draining 20 MP/s on lone/laning creeps: recall after pass damage so right-clicks resume!
+	local chakramAge = DotaTime() - (Chakram1CastTime or 0)
+	if heroCount == 0 and (
+		creepCount == 0
+		or nMana < 0.25
+		or (J.IsLaning(bot) and (chakramAge >= 0.8 or creepCount <= 2))
+		or (not J.IsLaning(bot) and creepCount <= 1 and chakramAge >= 1.2)
+	) then
 		return BOT_ACTION_DESIRE_HIGH
 	end
 

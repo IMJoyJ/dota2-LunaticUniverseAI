@@ -141,22 +141,13 @@ local function PickStagingPoint(bot, camp, dx, dy)
 end
 
 local function IsBaseSafeAndFree(bot)
-	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() or bot:IsInvulnerable() then
-		return false
-	end
-	if J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then
-		return false
-	end
-	local nearEnSafe = #J.GetEnemiesNearLoc(bot:GetLocation(), 900)
-	local bsCur = BotStates[bot:GetPlayerID()]
+	if bot == nil or bot:IsNull() or not bot:IsAlive() or bot:IsIllusion() or bot:IsInvulnerable() or J.IsMeepoClone(bot) or bot:HasModifier('modifier_arc_warden_tempest_double') then return false end
+	local nearEnSafe, bsCur = #J.GetEnemiesNearLoc(bot:GetLocation(), 900), BotStates[bot:GetPlayerID()]
 	local inActiveExec = (bsCur ~= nil and (bsCur.phase == "aggro" or bsCur.phase == "pull_out" or bsCur.phase == "pull_farm"))
 	local hasSpSustain = (bot:GetHealthRegen() >= 12) or J.HasItem(bot, 'item_lifesteal') or J.HasItem(bot, 'item_mask_of_madness') or J.HasItem(bot, 'item_satanic') or J.HasItem(bot, 'item_tranquil_boots')
-	local posSp = J.GetPosition(bot) or 5
-	local inPullSprint = (bsCur ~= nil and bsCur.phase == "pull_out")
+	local posSp, inPullSprint = J.GetPosition(bot) or 5, (bsCur ~= nil and bsCur.phase == "pull_out")
 	local minHp = (nearEnSafe == 0) and (inPullSprint and 0.20 or (inActiveExec and 0.28 or ((posSp <= 2 and not hasSpSustain) and 0.42 or 0.34))) or 0.45
-	if J.GetHP(bot) < minHp then
-		return false
-	end
+	if J.GetHP(bot) < minHp then return false end
 	local teamSafelane = (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
 	local secNow = DotaTime() % 60
 	local safeSmallN = SAFELANE_SMALL_CAMP_NAME[GetTeam()]
@@ -276,15 +267,18 @@ local function EvaluateLanePull(bot, bs)
 	-- Active Pos 5 pull_farm: own the pulled Safelane Small Camp — last-hit neutrals, deny <50% allied creeps so
 	-- both waves die together cleanly, and finish leftover neutrals so the camp respawns fresh on :00!
 	if bs.task == "pull" and bs.phase == "pull_farm" and bs.camp ~= nil then
-		local enNearF, alNearF, coreDying = J.GetEnemiesNearLoc(bot:GetLocation(), bot:WasRecentlyDamagedByAnyHero(2.0) and 900 or 640), J.GetAlliesNearLoc(bot:GetLocation(), 1000), false
-		for i = 1, 5 do
-			local m = GetTeamMember(i)
-			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion()
-			and J.GetPosition(m) <= 3 and m:GetAssignedLane() == lane and GetUnitToUnitDistance(bot, m) <= 2200
-			and J.GetHP(m) < 0.42 and #J.GetEnemiesNearLoc(m:GetLocation(), 650) >= 1 and (m:WasRecentlyDamagedByAnyHero(2.5) or (not m:HasModifier('modifier_tower_aura_bonus') and #J.GetEnemiesNearLoc(m:GetLocation(), 550) >= 1)) then coreDying = true; break end
-		end
+		local enNearF, alNearF, coreDying, ownT1F = J.GetEnemiesNearLoc(bot:GetLocation(), bot:WasRecentlyDamagedByAnyHero(2.0) and 900 or 640), J.GetAlliesNearLoc(bot:GetLocation(), 1000), false, GetTower(team, (lane == LANE_TOP) and TOWER_TOP_1 or TOWER_BOT_1)
 		local neutsF, sumNeutHpF, minNeutHpF, allyInCampF = GetCampNeutrals(bot, bs.camp.loc, 950), 0, 9999, 0
 		for _, nc in ipairs(neutsF) do local h = nc:GetHealth() or 0; sumNeutHpF = sumNeutHpF + h; if h > 0 and h < minNeutHpF then minNeutHpF = h end end
+		for i = 1, 5 do
+			local m = GetTeamMember(i)
+			if m ~= nil and not m:IsNull() and m ~= bot and m:IsAlive() and not m:IsIllusion() and J.GetPosition(m) <= 3 and m:GetAssignedLane() == lane and GetUnitToUnitDistance(bot, m) <= 2200 then
+				local underOwnT1 = m:HasModifier('modifier_tower_aura_bonus') or (J.IsValidBuilding(ownT1F) and GetUnitToUnitDistance(m, ownT1F) <= 750)
+				local critT1 = underOwnT1 and ((J.GetHP(m) < 0.28 and m:WasRecentlyDamagedByAnyHero(2.0) and #J.GetEnemiesNearLoc(m:GetLocation(), 580) >= 1) or (J.GetHP(m) < 0.42 and minNeutHpF > 115 and m:WasRecentlyDamagedByAnyHero(2.5) and #J.GetEnemiesNearLoc(m:GetLocation(), 480) >= 1))
+				local critOut = (not underOwnT1) and J.GetHP(m) < 0.36 and #J.GetEnemiesNearLoc(m:GetLocation(), 600) >= 1 and (m:WasRecentlyDamagedByAnyHero(2.5) or minNeutHpF > 115)
+				if critT1 or critOut then coreDying = true; break end
+			end
+		end
 		for _, lc in ipairs(bot:GetNearbyLaneCreeps(1400, false) or {}) do
 			if J.IsValid(lc) and lc:IsAlive() and GetUnitToLocationDistance(lc, bs.camp.loc) <= 1050 then allyInCampF = allyInCampF + 1 end
 		end
@@ -339,7 +333,7 @@ local function EvaluateLanePull(bot, bs)
 				if visN >= 1 and visN <= 2 and sec < 34.0 and J.GetHP(bot) >= 0.56 and #J.GetEnemiesNearLoc(safeSmallCamp.loc, 950) == 0 then
 					local remHp = 0
 					for _, nc in ipairs(visNeuts) do remHp = remHp + (nc:GetHealth() or 0) end
-					if remHp <= 420 then
+					if remHp <= ((HasHealerNeutral(visNeuts) and J.GetHP(bot) >= 0.72 and #J.GetEnemiesNearLoc(safeSmallCamp.loc, 1550) == 0) and 650 or 420) then
 						bs.task, bs.phase, bs.camp, bs.pullFarmStartAt = "pull", "pull_farm", safeSmallCamp, now
 						return 0.90
 					end
@@ -849,9 +843,12 @@ function SP.Think(bot)
 		local lowNHp = lowN and (lowN:GetHealth() or 9999) or 9999
 		local nearKillN, imminentNeut = (lowN ~= nil and (lowNHp <= rawDmg * 2.8 + 60 or J.GetHP(lowN) <= 0.42)), (lowN ~= nil and lowNHp <= rawDmg * 2.3 + 45)
 		if #allyPull > 0 and takingAggro then
-			if nearKillN and J.GetHP(bot) >= (#neuts >= 5 and 0.55 or 0.42) then
-				local holdNear = PickPassableRayPoint(lowN:GetLocation(), bs.pullDx, bs.pullDy, math.max(atkRangeT + 65, 215), math.max(atkRangeT + 15, 165))
-				if GetUnitToLocationDistance(bot, holdNear) > 45 then bot:Action_MoveToLocation(holdNear) else bot:Action_ClearActions(false) end
+			if nearKillN and J.GetHP(bot) >= (#neuts >= 5 and 0.50 or 0.38) then
+				local hnMax, hnMin = (atkRangeT <= 200) and math.max(atkRangeT - 5, 145) or math.max(atkRangeT + 65, 215), (atkRangeT <= 200) and math.max(atkRangeT - 45, 105) or math.max(atkRangeT + 15, 165)
+				local holdNear = PickPassableRayPoint(lowN:GetLocation(), bs.pullDx, bs.pullDy, hnMax, hnMin)
+				if GetUnitToLocationDistance(bot, holdNear) > 20 then bot:Action_MoveToLocation(holdNear)
+				elseif not bot:IsFacingLocation(lowN:GetLocation(), 40) then bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), lowN:GetLocation(), 24))
+				else bot:Action_ClearActions(false) end
 			elseif lowD ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(lowD, true)
 			else bot:Action_MoveToLocation(PickPassableRayPoint(camp.loc, bs.pullDx, bs.pullDy, 740, 620)) end
 			return true
@@ -865,7 +862,9 @@ function SP.Think(bot)
 		elseif #allyPull > 0 and not takingAggro and lowN ~= nil and J.GetHP(lowN) < 0.98 and (lowNHp <= rawDmg * 5.2 + 110 or J.GetHP(lowN) <= 0.82) then
 			local pMax, pMin = (atkRangeT <= 200) and math.max(atkRangeT - 20, 115) or math.max(atkRangeT + 15, 165), (atkRangeT <= 200) and math.max(atkRangeT - 55, 85) or math.max(atkRangeT - 25, 125)
 			local prepPt = PickPassableRayPoint(lowN:GetLocation(), bs.pullDx, bs.pullDy, pMax, pMin)
-			if GetUnitToLocationDistance(bot, prepPt) > 45 then bot:Action_MoveToLocation(prepPt) else bot:Action_ClearActions(false) end
+			if GetUnitToLocationDistance(bot, prepPt) > 45 then bot:Action_MoveToLocation(prepPt)
+			elseif not bot:IsFacingLocation(lowN:GetLocation(), 40) then bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), lowN:GetLocation(), 24))
+			else bot:Action_ClearActions(false) end
 		else
 			local holdMax = (not isLongRanged and #neuts >= 4) and 580 or Clamp(atkRangeT - 25, 300, 520)
 			local holdMin = (not isLongRanged and #neuts >= 4) and 480 or 260
@@ -939,8 +938,7 @@ function SP.Think(bot)
 	local rangedNeutShift = (bs.task == "stack" and camp.stackStart >= 54.5 and maxNeutRange >= 300 and (maxNeutRange > shiftReach or hasHealerNeut))
 		and Clamp(math.max(0, maxNeutRange - shiftReach) / msT + (hasHealerNeut and (bodyPullStack and 0.45 or 0.85) or 0.40),
 			hasHealerNeut and 1.15 or (mixedMeleeRanged and 0.45 or 0.85), hasHealerNeut and 1.65 or (mixedMeleeRanged and 0.55 or 1.45)) or 0
-	local packLead = (bs.task == "stack" and camp.ctype == 0 and not isRanged and rangedNeutShift == 0 and #neutrals >= 4) and 0.35 or 0
-	local effStackStart, pullChaseSec = camp.stackStart - rangedNeutShift - packLead, (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
+	local effStackStart, pullChaseSec = camp.stackStart - rangedNeutShift, (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
 	local triggerSec, stagingLoc, aggroReach = (bs.task == "stack") and (effStackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime), PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy), math.max(580, atkRangeT + 150)
 	if bs.phase == "approach" then
 		local readyTime

@@ -415,7 +415,7 @@ local function ScoreTarget(bot, target, state, ctx)
 		local deepLaneChase = ctx.botLevel < 6 and J.IsValidBuilding(enT1L) and GetUnitToLocationDistance(enT1L, targetLoc) <= 1850
 			and (not J.IsValidBuilding(ownT1L) or GetUnitToLocationDistance(ownT1L, targetLoc) >= 2600)
 			and not (tHpL < 0.22 and SafeDist(bot, target) <= ctx.botRawRange + 250 and ctx.botHP >= 0.55)
-			and not (localAlliesL > #ctx.enemyHeroes and ctx.botHP >= 0.68)
+			and not (localAlliesL > #ctx.enemyHeroes and tHpL < 0.45 and ctx.botHP >= 0.68)
 		if laneLowSuicide or deepLaneChase or (soloOutnumbered and not freeLaneKill and tHpL >= 0.22 and not bot:HasModifier('modifier_tower_aura_bonus') and (not J.IsValidBuilding(ownT1L) or GetUnitToLocationDistance(ownT1L, targetLoc) > 1500)) then return 0.0 end
 		for ti = 1, #ctx.enemyTowersNear do
 			local tw = ctx.enemyTowersNear[ti]

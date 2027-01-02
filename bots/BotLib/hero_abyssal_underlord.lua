@@ -15,11 +15,13 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--core (pos1/2/3: Firestorm + Atrophy Aura max)
+						{1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--pos2/3: Firestorm + Atrophy Aura max
 						{1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--support (pos4/5: early Pit of Malice max)
+						{3,1,3,1,1,6,1,3,2,3,6,2,2,2,6},--pos1 carry: early Atrophy Aura (CS dominance + enemy damage reduction) into max Firestorm
 }
 
-local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2] or tAllAbilityBuildList[1]
+local nAbilityBuildList = (sRole == "pos_4" or sRole == "pos_5") and tAllAbilityBuildList[2]
+	or ((sRole == "pos_1") and tAllAbilityBuildList[3] or tAllAbilityBuildList[1])
 
 local nTalentBuildList = J.Skill.GetTalentBuild( tTalentTreeList )
 
@@ -227,6 +229,7 @@ function X.ConsiderFirestorm()
 
             if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
             and #nInRangeAlly >= #nInRangeEnemy
+            and not (J.IsInLaningPhase() and Firestorm:GetLevel() < 2 and J.GetHP(botTarget) > 0.45 and J.GetMP(bot) < 0.78)
             then
                 nInRangeEnemy = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius)
 
@@ -276,7 +279,7 @@ function X.ConsiderFirestorm()
         then
             local nEnemyLaneCreeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius, true)
 
-            if J.IsCore(bot) and J.GetMP(bot) > 0.35
+            if J.IsCore(bot) and J.GetMP(bot) > 0.40 and Firestorm:GetLevel() >= 2
             then
                 local nWaveDamage = Firestorm:GetSpecialValueInt('wave_damage')
                 if nWaveDamage == nil or nWaveDamage <= 0 then nWaveDamage = 30 end

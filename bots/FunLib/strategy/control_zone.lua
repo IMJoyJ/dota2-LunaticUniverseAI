@@ -122,14 +122,22 @@ function M.Init(S, State, common)
 			end
 		end
 
-		-- Count recent enemy presence per relative quadrant so contested pockets are damped
+		-- Count recent enemy presence per relative quadrant so contested pockets are damped;
+		-- track serious threats (enemy core >=1.05x avg NW or >=2 enemies) separately from a lone low-NW support warding a corner.
 		local enemyInQuad = { our_safe = 0, our_triangle = 0, enemy_safe = 0, enemy_triangle = 0 }
-		local aliveMissing = 0
+		local enemyThreatInQuad = { our_safe = 0, our_triangle = 0, enemy_safe = 0, enemy_triangle = 0 }
+		local aliveMissing, sumAliveEnNW, aliveEnCnt = 0, 0, 0
+		for _, enemy in pairs(State.enemies) do
+			if enemy.alive then aliveEnCnt = aliveEnCnt + 1; sumAliveEnNW = sumAliveEnNW + (enemy.nw or 0) end
+		end
+		local avgEnNW = (aliveEnCnt > 0) and (sumAliveEnNW / aliveEnCnt) or 0
 		for _, enemy in pairs(State.enemies) do
 			if enemy.alive then
 				if enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 12.0 then
 					local rq = RelativeQuadrant(ClassifyWorldQuadrant(enemy.lastLoc), myTeam)
 					enemyInQuad[rq] = (enemyInQuad[rq] or 0) + 1
+					local isThreatCore = (avgEnNW <= 0) or ((enemy.nw or 0) >= avgEnNW * 1.05)
+					enemyThreatInQuad[rq] = (enemyThreatInQuad[rq] or 0) + (isThreatCore and 2 or 1)
 				else
 					aliveMissing = aliveMissing + 1
 				end
@@ -155,6 +163,7 @@ function M.Init(S, State, common)
 		local result = {
 			quads = quads,
 			enemyInQuad = enemyInQuad,
+			enemyThreatInQuad = enemyThreatInQuad,
 			aliveMissing = aliveMissing,
 			ourOuterDown = ourOuterDown,
 			enOuterDown = enOuterDown,
@@ -458,14 +467,15 @@ function M.Init(S, State, common)
 		local cz = S.GetControlZoneState()
 		local ownQuad = (myPos == 1) and "our_safe" or "our_triangle"
 		local otherQuad = (myPos == 1) and "our_triangle" or "our_safe"
-		local ownInvaded = (cz.enemyInQuad[ownQuad] or 0) >= 1
-		local otherInvaded = (cz.enemyInQuad[otherQuad] or 0) >= 1
+		local threatQ = cz.enemyThreatInQuad or cz.enemyInQuad
+		local ownInvaded = (threatQ[ownQuad] or 0) >= 2
+		local otherInvaded = (threatQ[otherQuad] or 0) >= 2
 		if ownInvaded and not otherInvaded then
 			return (info.quadrant == otherQuad) and 1500 or -2200
 		end
 		-- Symmetric dynamic Pos 1 <-> Pos 2 half-map swap (prevents 10,000u musical-chairs crossing!):
-		-- If Pos 1 is already in our_triangle AND Pos 2 is already in our_safe (e.g. after Top T1 push),
-		-- BOTH keep their current quadrants cleanly instead of walking 10,000u past each other!
+		-- If Pos 1 is already in our_triangle AND Pos 2 is NOT in our_triangle (e.g. after Top T1 push or in fountain),
+		-- BOTH keep their swapped quadrants cleanly instead of walking 10,000u past each other!
 		if not ownInvaded and not otherInvaded and partnerOwnsHalf then
 			local p1Quad, p2Quad = nil, nil
 			for _, ally in pairs(State.allies) do
