@@ -389,25 +389,39 @@ function X.ConsiderChargeOfDarkness()
     and J.IsValidHero(nInRangeEnemy[1])
     and J.IsInRange(bot, nInRangeEnemy[1], 500)
 	then
-		for _, creep in pairs(GetUnitList(UNIT_LIST_ENEMY_CREEPS))
-		do
-			if J.IsValid(creep)
-            and GetUnitToUnitDistance(creep, bot) > 1600
-            then
-                bot.chargeRetreat = true
-                return BOT_ACTION_DESIRE_HIGH, creep
+        local teamFtn = J.GetTeamFountain()
+        local myFtnDist = bot:DistanceFromFountain()
+        local bestEscape, bestEscapeFtnDist = nil, myFtnDist - 600
+        local enemyTeam = GetOpposingTeam()
+        local function IsSafeEscapeCreep(creep)
+            if not J.IsValid(creep) or GetUnitToUnitDistance(creep, bot) <= 1600 then return false end
+            if teamFtn == nil then return true end
+            local cFtnDist = GetUnitToLocationDistance(creep, teamFtn)
+            if cFtnDist >= bestEscapeFtnDist then return false end
+            for _, sl in ipairs({ TOWER_TOP_1, TOWER_TOP_2, TOWER_TOP_3, TOWER_MID_1, TOWER_MID_2, TOWER_MID_3, TOWER_BOT_1, TOWER_BOT_2, TOWER_BOT_3 }) do
+                local tw = GetTower(enemyTeam, sl)
+                if tw ~= nil and not tw:IsNull() and tw:IsAlive() and GetUnitToUnitDistance(creep, tw) <= 1150 then
+                    return false
+                end
+            end
+            return true
+        end
+		for _, creep in pairs(GetUnitList(UNIT_LIST_ENEMY_CREEPS) or {}) do
+			if IsSafeEscapeCreep(creep) then
+                bestEscape = creep
+                bestEscapeFtnDist = GetUnitToLocationDistance(creep, teamFtn)
 			end
 		end
-
-        for _, creep in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS))
-		do
-			if J.IsValid(creep)
-            and GetUnitToUnitDistance(creep, bot) > 1600
-            then
-                bot.chargeRetreat = true
-                return BOT_ACTION_DESIRE_HIGH, creep
+        for _, creep in pairs(GetUnitList(UNIT_LIST_NEUTRAL_CREEPS) or {}) do
+			if IsSafeEscapeCreep(creep) then
+                bestEscape = creep
+                bestEscapeFtnDist = GetUnitToLocationDistance(creep, teamFtn)
 			end
 		end
+        if bestEscape ~= nil then
+            bot.chargeRetreat = true
+            return BOT_ACTION_DESIRE_HIGH, bestEscape
+        end
 	end
 
     if J.IsPushing(bot)

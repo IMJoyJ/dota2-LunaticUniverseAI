@@ -341,8 +341,9 @@ local function EvaluateLanePull(bot, bs)
 			end
 		end
 		local memStacked = (SharedSmallCampStacked[safeSmallName] ~= nil and curMin - SharedSmallCampStacked[safeSmallName] <= 4)
+		local nightHealerClear = IsNighttime() and (SharedCampNightHealer[safeSmallName] == true) and sec < 34.0 and eqAmt >= 0.42
 		safeSmallStackedReady = visStacked or ((not visConfirmedLow) and memStacked)
-		safeSmallUnstacked = not safeSmallStackedReady and (visConfirmedLow or bs.lastStackMin < curMin)
+		safeSmallUnstacked = (not safeSmallStackedReady) and (not nightHealerClear) and (visConfirmedLow or bs.lastStackMin < curMin)
 		if safeSmallUnstacked then
 			if bs.task == "pull" and bs.camp == safeSmallCamp and bs.phase ~= "pull_out" and bs.phase ~= "pull_farm" then
 				ResetState(bs)
@@ -912,7 +913,7 @@ function SP.Think(bot)
 	if distToCamp <= 260 and IsLocationVisible(camp.loc) and #neutrals == 0 then
 		SharedCampEmptyMin[camp.name] = curMin; ResetState(bs); return true
 	end
-	if bs.task == "pull" and camp.ctype == 0 and distToCamp <= 300 and IsLocationVisible(camp.loc) and #neutrals >= 1 and not IsSmallCampStackedVis(neutrals) then
+	if bs.task == "pull" and camp.ctype == 0 and distToCamp <= 300 and IsLocationVisible(camp.loc) and #neutrals >= 1 and not IsSmallCampStackedVis(neutrals) and not (IsNighttime() and SharedCampNightHealer[camp.name] == true) then
 		SharedSmallCampStacked[camp.name] = nil; ResetState(bs); return true
 	end
 
@@ -931,13 +932,13 @@ function SP.Think(bot)
 	local daytimeLongRangedMelee = (bs.task == "stack" and not isRanged and not hasHealerNeut
 		and todNow >= 0.25 and todNow < 0.75 and maxNeutRange >= 400)
 	local effReach = bodyPullStack and 340 or (daytimeLongRangedMelee and 370 or atkRangeT)
-	local shiftReach = bodyPullStack and math.min(atkRangeT, 220) or (daytimeLongRangedMelee and atkRangeT or effReach)
-	local leadBase = bodyPullStack and 0.80 or (daytimeLongRangedMelee and 0.25 or baseLead)
+	local shiftReach = bodyPullStack and 220 or (daytimeLongRangedMelee and atkRangeT or effReach)
+	local leadBase = bodyPullStack and 0.95 or (daytimeLongRangedMelee and 0.25 or baseLead)
 	local leadTime = leadBase + math.max(0, math.min(distToCamp, 520) - effReach) / msT
 	local mixedMeleeRanged = (hasMeleeNeut and not hasHealerNeut)
 	local rangedNeutShift = (bs.task == "stack" and camp.stackStart >= 54.5 and maxNeutRange >= 300 and (maxNeutRange > shiftReach or hasHealerNeut))
-		and Clamp(math.max(0, maxNeutRange - shiftReach) / msT + (hasHealerNeut and (bodyPullStack and 0.45 or 0.85) or 0.40),
-			hasHealerNeut and 1.15 or (mixedMeleeRanged and 0.45 or 0.85), hasHealerNeut and 1.65 or (mixedMeleeRanged and 0.55 or 1.45)) or 0
+		and Clamp(math.max(0, maxNeutRange - shiftReach) / msT + (hasHealerNeut and (bodyPullStack and 0.27 or 0.85) or 0.40),
+			hasHealerNeut and (bodyPullStack and 1.15 or 1.15) or (mixedMeleeRanged and 0.45 or 0.85), hasHealerNeut and (bodyPullStack and 1.22 or 1.65) or (mixedMeleeRanged and 0.55 or 1.45)) or 0
 	local effStackStart, pullChaseSec = camp.stackStart - rangedNeutShift, (pullDest ~= nil) and (Clamp(J.GetDistance(camp.loc, pullDest) / 320.0, 2.0, 4.6) + leadTime) or 4.2
 	local triggerSec, stagingLoc, aggroReach = (bs.task == "stack") and (effStackStart - leadTime) or ((bs.pullStartSec + bs.pullEndSec) * 0.5 - leadTime), PickStagingPoint(bot, camp, bs.pullDx, bs.pullDy), math.max(580, atkRangeT + 150)
 	if bs.phase == "approach" then

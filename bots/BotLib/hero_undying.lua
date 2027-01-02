@@ -256,6 +256,47 @@ function X.ConsiderDecay()
         end
     end
 
+    local bCore = J.IsCore(bot)
+    local bFarmingMode = J.IsFarming(bot)
+    local bSupLaneProtect = (not bCore) and J.IsInLaningPhase() and J.IsThereNonSelfCoreNearby(1500)
+
+    local function AvoidStealingLaneCreeps(aimLoc, primaryHero, creepDmg)
+        if not bSupLaneProtect then return aimLoc end
+        local creeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius + 150, true) or {}
+        if #creeps == 0 then return aimLoc end
+        local killCnt, hitCnt, cx, cy = 0, 0, 0, 0
+        for _, c in ipairs(creeps) do
+            if J.IsValid(c) and GetUnitToLocationDistance(c, aimLoc) <= nRadius then
+                hitCnt = hitCnt + 1
+                local cLoc = c:GetLocation()
+                cx, cy = cx + cLoc.x, cy + cLoc.y
+                if (c:GetHealth() or 999) <= creepDmg * 1.15 then killCnt = killCnt + 1 end
+            end
+        end
+        if killCnt == 0 and hitCnt < 2 then return aimLoc end
+        -- Shift cast center away from creep centroid while still clipping primaryHero
+        if primaryHero ~= nil and J.IsValidHero(primaryHero) then
+            local hLoc = primaryHero:GetLocation()
+            local dx, dy = hLoc.x - (cx / hitCnt), hLoc.y - (cy / hitCnt)
+            local dl = math.sqrt(dx * dx + dy * dy)
+            if dl > 10 then
+                local shifted = Vector(hLoc.x + (dx / dl) * (nRadius * 0.65), hLoc.y + (dy / dl) * (nRadius * 0.65), hLoc.z)
+                shifted = ClampCastLoc(shifted, nCastRange)
+                if GetUnitToLocationDistance(primaryHero, shifted) <= nRadius - 25 then
+                    local sKill, sHit = 0, 0
+                    for _, c in ipairs(creeps) do
+                        if J.IsValid(c) and GetUnitToLocationDistance(c, shifted) <= nRadius then
+                            sHit = sHit + 1
+                            if (c:GetHealth() or 999) <= creepDmg * 1.15 then sKill = sKill + 1 end
+                        end
+                    end
+                    if sKill == 0 and sHit <= 1 then return shifted end
+                end
+            end
+        end
+        return (killCnt == 0) and aimLoc or nil
+    end
+
     -- 2. Any 2+ enemy heroes grouped inside AoE -> ALWAYS cast Decay immediately (even outnumbered/defending/retreating!)
     if nEnemyHeroes ~= nil and #nEnemyHeroes >= 2 then
         local nLocationAoE = bot:FindAoELocation(true, true, bot:GetLocation(), nCastRange, nRadius, 0, 0)
@@ -272,8 +313,9 @@ function X.ConsiderDecay()
         and J.IsInRange(bot, botTarget, nCastRange + nRadius * 0.85)
         then
             local nNear = J.GetEnemiesNearLoc(botTarget:GetLocation(), nRadius)
-            local aimLoc = (nNear ~= nil and #nNear >= 2) and J.GetCenterOfUnits(nNear) or botTarget:GetLocation()
-            return BOT_ACTION_DESIRE_HIGH, ClampCastLoc(aimLoc, nCastRange)
+            local rawAim = ClampCastLoc((nNear ~= nil and #nNear >= 2) and J.GetCenterOfUnits(nNear) or botTarget:GetLocation(), nCastRange)
+            local safeAim = (nNear ~= nil and #nNear >= 2) and rawAim or AvoidStealingLaneCreeps(rawAim, botTarget, nDamage * 2.0)
+            if safeAim ~= nil then return BOT_ACTION_DESIRE_HIGH, safeAim end
         end
 
         for _, enemyHero in pairs(nEnemyHeroes or {}) do
@@ -283,18 +325,17 @@ function X.ConsiderDecay()
             then
                 -- Even while retreating, hitting a chaser steals +4/+8 STR -> instant HP boost + weakens pursuer!
                 if not J.IsRetreating(bot) or J.IsInRange(bot, enemyHero, nCastRange) then
-                    return BOT_ACTION_DESIRE_HIGH, ClampCastLoc(enemyHero:GetLocation(), nCastRange)
+                    local safeAim = J.IsRetreating(bot) and ClampCastLoc(enemyHero:GetLocation(), nCastRange)
+                        or AvoidStealingLaneCreeps(ClampCastLoc(enemyHero:GetLocation(), nCastRange), enemyHero, nDamage * 2.0)
+                    if safeAim ~= nil then return BOT_ACTION_DESIRE_HIGH, safeAim end
                 end
             end
         end
     end
 
-    local bCore = J.IsCore(bot)
-    local bFarmingMode = J.IsFarming(bot)
-
     -- 4. Laning phase pressure & core CS: bully with Lv1+ Decay; Pos 4/5 supports yield lane CS when core is nearby
     if J.IsLaning(bot) then
-        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1200)
+        local bSupYieldLane = not bCore and J.IsThereNonSelfCoreNearby(1800)
         local laneEnemies = J.GetNearbyHeroes(bot, nCastRange + nRadius * 0.75, true, BOT_MODE_NONE)
         local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange + nRadius, true)
         local creepDmg = nDamage * 2.0
@@ -319,7 +360,10 @@ function X.ConsiderDecay()
                     end
                 end
                 if nMP > (bCore and 0.38 or 0.45) then
-                    return BOT_ACTION_DESIRE_MODERATE, ClampCastLoc(bestHero:GetLocation(), nCastRange)
+                    local safeAim = AvoidStealingLaneCreeps(ClampCastLoc(bestHero:GetLocation(), nCastRange), bestHero, creepDmg)
+                    if safeAim ~= nil then
+                        return BOT_ACTION_DESIRE_MODERATE, safeAim
+                    end
                 end
             end
         end

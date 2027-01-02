@@ -18,7 +18,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-    {1,2,1,2,1,6,1,2,3,2,6,3,3,3,6},--core (pos1/2/3)
+    {1,2,1,3,1,6,1,2,2,2,6,3,3,3,6},--core (pos1/2/3: early Lv4 Savage Roar peel/interrupt)
     {1,3,1,2,1,6,1,3,3,3,6,2,2,2,6},--support (pos4/5: earlier Savage Roar peel)
 }
 
@@ -317,12 +317,13 @@ function X.ConsiderSavageRoar()
         end
     end
 
-    if J.IsRetreating(bot) or J.GetHP(bot) < 0.45
+    if J.IsRetreating(bot) or J.GetHP(bot) < 0.48
     then
         for _, enemyHero in pairs(nInRangeEnemy) do
             if J.IsValidTarget(enemyHero)
             and (J.IsChasingTarget(enemyHero, bot)
-                or J.IsAttacking(enemyHero))
+                or J.IsAttacking(enemyHero)
+                or bot:WasRecentlyDamagedByHero(enemyHero, 2.0))
             and not J.IsSuspiciousIllusion(enemyHero)
             and not J.IsDisabled(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
