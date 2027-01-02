@@ -89,6 +89,41 @@ function setDefendReason(bot: Unit, lane: Lane, reason: string): void {
     (bot as any)._defendReason = reason;
 }
 
+/**
+ * Identify teammates already channeling or just-issued TP toward `targetLoc` (within `radius`),
+ * preventing the 0.1s pure-creep defense multi-TP cascade where Defender #1 casts TP -> TP enters
+ * cooldown -> Defender #1 drops to bottom of candidate sort -> Defenders #2/#3/#4 all cascade-TP!
+ */
+function getIncomingAllyTpPids(targetLoc: Vector, radius: number, now: number): Record<number, boolean> {
+    const inTp: Record<number, boolean> = {};
+    const allyIds = GetTeamPlayers(nTeam) || [];
+    const isAllyPid: Record<number, boolean> = {};
+    for (const pid of allyIds) isAllyPid[pid] = true;
+    for (const tp of GetIncomingTeleports() || []) {
+        if (tp && tp.playerid != null && isAllyPid[tp.playerid] && tp.location && jmz.GetDistance(tp.location, targetLoc) <= radius) {
+            inTp[tp.playerid] = true;
+        }
+    }
+    for (let i = 1; i <= allyIds.length; i++) {
+        const m = GetTeamMember(i);
+        if (m && !m.IsNull() && m.IsAlive() && !m.IsIllusion()) {
+            const issuedAt = (m as any)._tpIssuedAt as number | undefined;
+            const issuedLoc = (m as any)._tpIssuedLoc as Vector | undefined;
+            if (issuedAt != null && issuedLoc != null) {
+                const age = now - issuedAt;
+                if (age >= -0.05 && age <= 4.5 && jmz.GetDistance(issuedLoc, targetLoc) <= radius) {
+                    const mChan = m as Unit & { IsChanneling?(this: Unit): boolean };
+                    const isChan = mChan.IsChanneling ? mChan.IsChanneling() : false;
+                    if (age <= 0.65 || isChan || m.HasModifier("modifier_teleporting")) {
+                        inTp[m.GetPlayerID()] = true;
+                    }
+                }
+            }
+        }
+    }
+    return inTp;
+}
+
 export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     if ((bot as any).laneToDefend == null) (bot as any).laneToDefend = lane;
     if ((bot as any).DefendLaneDesire == null) (bot as any).DefendLaneDesire = [0, 0, 0];
@@ -275,19 +310,25 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                     ? 2
                     : 1;
         const ancLoc = ancient.GetLocation();
-        const candidates: { pid: number; nearBase: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
+        const inTpAnc = getIncomingAllyTpPids(ancLoc, 2800, DotaTime());
+        const candidates: { pid: number; inTp: boolean; hasAegis: boolean; nearBase: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
         for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
             const m = GetTeamMember(i);
             if (m && !m.IsNull() && m.IsAlive() && !m.IsIllusion()) {
+                const pid = m.GetPlayerID();
                 const d = GetUnitToLocationDistance(m, ancLoc);
                 const tp = jmz.GetItem2(m, "item_tpscroll");
                 const p = jmz.GetPosition(m);
+                const isInTp = inTpAnc[pid] === true;
+                const hasAegis = ancientHpNow >= 0.45 && m.FindItemSlot("item_aegis") >= 0;
                 // When clearing heavy Mega Creeps (need >=2), include offlane/core waveclear; for single wave prefer supports!
                 const rolePrio = needCreepDefenders >= 2 ? (p === 3 ? 0 : p >= 4 ? 1 : 2) : p >= 4 ? 0 : p === 3 ? 1 : 2;
-                candidates.push({ pid: m.GetPlayerID(), nearBase: d <= 2600, canTp: d <= 2600 || jmz.CanCastAbility(tp), rolePrio, dist: d });
+                candidates.push({ pid, inTp: isInTp, hasAegis, nearBase: d <= 2600, canTp: d <= 2600 || isInTp || jmz.CanCastAbility(tp), rolePrio, dist: d });
             }
         }
         candidates.sort((a, b) => {
+            if (a.inTp !== b.inTp) return a.inTp ? -1 : 1;
+            if (a.hasAegis !== b.hasAegis) return a.hasAegis ? 1 : -1;
             if (a.nearBase !== b.nearBase) return a.nearBase ? -1 : 1;
             if (a.canTp !== b.canTp) return a.canTp ? -1 : 1;
             if (a.rolePrio !== b.rolePrio) return a.rolePrio - b.rolePrio;
@@ -337,22 +378,26 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
             const baseBldHitByCreep =
                 nowBldDef - (((furthestBuilding as any)._lastCreepHpDropAt as number | undefined) || -100) <= 4.0 &&
                 creepsNearBaseBld >= 1;
-            if (creepsNearBaseBld >= 3 || baseBldHitByCreep) {
+            if (creepsNearBaseBld >= 1 || baseBldHitByCreep) {
                 const needBldDef = creepsNearBaseBld >= 10 ? 2 : 1;
                 const bldLoc = furthestBuilding.GetLocation();
-                const bldCands: { pid: number; hasAegis: boolean; nearBld: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
+                const inTpBld = getIncomingAllyTpPids(bldLoc, 2800, nowBldDef);
+                const bldCands: { pid: number; inTp: boolean; hasAegis: boolean; nearBld: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
                 for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
                     const m = GetTeamMember(i);
                     if (m && !m.IsNull() && m.IsAlive() && !m.IsIllusion()) {
+                        const pid = m.GetPlayerID();
                         const d = GetUnitToLocationDistance(m, bldLoc);
                         const tp = jmz.GetItem2(m, "item_tpscroll");
                         const p = jmz.GetPosition(m);
+                        const isInTp = inTpBld[pid] === true;
                         const hasAegis = m.FindItemSlot("item_aegis") >= 0;
                         const rolePrio = creepsNearBaseBld >= 7 ? (p === 3 ? 0 : p >= 4 ? 1 : 2) : p >= 4 ? 0 : p === 3 ? 1 : 2;
-                        bldCands.push({ pid: m.GetPlayerID(), hasAegis, nearBld: d <= 2200, canTp: d <= 2200 || jmz.CanCastAbility(tp), rolePrio, dist: d });
+                        bldCands.push({ pid, inTp: isInTp, hasAegis, nearBld: d <= 2200, canTp: d <= 2200 || isInTp || jmz.CanCastAbility(tp), rolePrio, dist: d });
                     }
                 }
                 bldCands.sort((a, b) => {
+                    if (a.inTp !== b.inTp) return a.inTp ? -1 : 1;
                     if (a.hasAegis !== b.hasAegis) return a.hasAegis ? 1 : -1;
                     if (a.nearBld !== b.nearBld) return a.nearBld ? -1 : 1;
                     if (a.canTp !== b.canTp) return a.canTp ? -1 : 1;
@@ -369,7 +414,7 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                     }
                 }
                 if (assignedBldDef) {
-                    const bldDefFloor = buildingTier >= 4 ? 0.975 : 0.94;
+                    const bldDefFloor = buildingTier >= 4 ? 0.975 : (creepsNearBaseBld >= 3 || baseBldHitByCreep ? 0.94 : 0.88);
                     panic = { active: true, floor: bldDefFloor, forceLoc: jmz.AdjustLocationWithOffsetTowardsFountain(bldLoc, 200) };
                     (bot as any).laneToDefend = lane;
                 } else if (bldCands.length >= needBldDef) {
@@ -425,8 +470,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     }
 
     if (isBaseThreatActive) {
-        // defend near Ancient but only on the threatened lane
-        if (lane !== threatenedLane) {
+        // defend near Ancient but only on the threatened lane (never kill an explicit Ancient creep panic on Mid!)
+        if (lane !== threatenedLane && !(panic.active && ancientCreepEmergency && buildingTier >= 4 && lane === Lane.Mid)) {
             return BotModeDesire.None;
         }
     } else if (!panic.active && buildingTier <= 2) {
@@ -507,6 +552,10 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const nEffAllies = nDefendAllies.length + jmz.Utils.GetAllyIdsInTpToLocation(hub, 2500).length;
 
     if (lEnemies.length === 0 && !creepsNearBuilding && !panic.active && !defenseEval.assigned) {
+        return BotModeDesire.None;
+    }
+    if (lEnemies.length === 0 && creepsNearBuilding && !panic.active && !defenseEval.assigned && (nEffAllies >= 1 || (buildingTier >= 3 && bot.FindItemSlot("item_aegis") >= 0))) {
+        setDefendReason(bot, lane, "skip_covered_or_aegis_pure_creep");
         return BotModeDesire.None;
     }
     if (lEnemies.length === 1 && !creepsNearBuilding && (nEffAllies > lEnemies.length || (jmz.GetAlliesNearLoc(hub, 1600).length >= 2 && jmz.GetAverageLevel(false) >= jmz.GetAverageLevel(true)))) {

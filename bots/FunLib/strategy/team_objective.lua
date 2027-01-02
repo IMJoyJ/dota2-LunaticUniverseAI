@@ -310,12 +310,21 @@ function M.Init(S, State, common)
 	--     human uses the 1 slot -> 0 bots may deviate; otherwise at most 1 sticky Pos 1 carry may farm safely.
 	function S.CanBotDeviateFromTeamObjective(bot)
 		if bot == nil or bot:IsNull() then return false end
+		local pid = bot:GetPlayerID()
+		local selfAlly = State.allies[pid]
+		-- Check LIVE pushCampaign BEFORE stale 0.45s teamObjectiveCache (which may still hold isDefaultFocus=true on Tick 1!)
+		if State.pushCampaign ~= nil and State.pushCampaign.active then
+			if selfAlly ~= nil and selfAlly.hasAegis then
+				return false
+			end
+			if State.pushCampaign.pushSquad ~= nil then
+				return not State.pushCampaign.pushSquad[pid]
+			end
+		end
 		local obj = S.GetTeamObjective()
 		if obj == nil or not obj.active or obj.isDefaultFocus then
 			return true
 		end
-		local pid = bot:GetPlayerID()
-		local selfAlly = State.allies[pid]
 		-- Aegis carrier ALWAYS joins the active push window (never splits off to farm while holding Aegis!)
 		if obj.type == "push" and selfAlly ~= nil and selfAlly.hasAegis then
 			return false

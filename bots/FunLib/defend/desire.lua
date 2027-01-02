@@ -44,7 +44,7 @@ local function __TS__ArraySort(self, compareFn)
 end
 -- End of Lua Library inline imports
 local ____exports = {}
-local ConsiderPingedDefend, setDefendReason, okLoc, Localization
+local ConsiderPingedDefend, setDefendReason, getIncomingAllyTpPids, okLoc, Localization
 local jmz = require(GetScriptDirectory().."/FunLib/jmz_func")
 local Strategy = require(GetScriptDirectory().."/FunLib/aba_strategy")
 local ____dota = require(GetScriptDirectory().."/ts_libs/dota/index")
@@ -121,6 +121,47 @@ function setDefendReason(bot, lane, reason)
     map[lane] = reason
     bot._defendReasons = map
     bot._defendReason = reason
+end
+function getIncomingAllyTpPids(targetLoc, radius, now)
+    local inTp = {}
+    local allyIds = GetTeamPlayers(nTeam) or ({})
+    local isAllyPid = {}
+    for ____, pid in ipairs(allyIds) do
+        isAllyPid[pid] = true
+    end
+    for ____, tp in ipairs(GetIncomingTeleports() or ({})) do
+        if tp and tp.playerid ~= nil and isAllyPid[tp.playerid] and tp.location and jmz.GetDistance(tp.location, targetLoc) <= radius then
+            inTp[tp.playerid] = true
+        end
+    end
+    do
+        local i = 1
+        while i <= #allyIds do
+            local m = GetTeamMember(i)
+            if m and not m:IsNull() and m:IsAlive() and not m:IsIllusion() then
+                local issuedAt = m._tpIssuedAt
+                local issuedLoc = m._tpIssuedLoc
+                if issuedAt ~= nil and issuedLoc ~= nil then
+                    local age = now - issuedAt
+                    if age >= -0.05 and age <= 4.5 and jmz.GetDistance(issuedLoc, targetLoc) <= radius then
+                        local mChan = m
+                        local ____mChan_IsChanneling_0
+                        if mChan.IsChanneling then
+                            ____mChan_IsChanneling_0 = mChan:IsChanneling()
+                        else
+                            ____mChan_IsChanneling_0 = false
+                        end
+                        local isChan = ____mChan_IsChanneling_0
+                        if age <= 0.65 or isChan or m:HasModifier("modifier_teleporting") then
+                            inTp[m:GetPlayerID()] = true
+                        end
+                    end
+                end
+            end
+            i = i + 1
+        end
+    end
+    return inTp
 end
 function ____exports.GetDefendDesireHelper(bot, lane)
     if bot.laneToDefend == nil then
@@ -251,20 +292,30 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         local aliveEnemiesDef = jmz.GetNumOfAliveHeroes(true)
         local needCreepDefenders = aliveEnemiesDef <= 2 and ancientHpNow >= 0.3 and 1 or ((ancientHpNow < 0.42 and creepsNearAncient >= 4 or creepsNearAncient >= 10) and 3 or ((ancientHpNow < 0.6 or creepsNearAncient >= 6) and 2 or 1))
         local ancLoc = ancient:GetLocation()
+        local inTpAnc = getIncomingAllyTpPids(
+            ancLoc,
+            2800,
+            DotaTime()
+        )
         local candidates = {}
         do
             local i = 1
             while i <= #GetTeamPlayers(nTeam) do
                 local m = GetTeamMember(i)
                 if m and not m:IsNull() and m:IsAlive() and not m:IsIllusion() then
+                    local pid = m:GetPlayerID()
                     local d = GetUnitToLocationDistance(m, ancLoc)
                     local tp = jmz.GetItem2(m, "item_tpscroll")
                     local p = jmz.GetPosition(m)
+                    local isInTp = inTpAnc[pid] == true
+                    local hasAegis = ancientHpNow >= 0.45 and m:FindItemSlot("item_aegis") >= 0
                     local rolePrio = needCreepDefenders >= 2 and (p == 3 and 0 or (p >= 4 and 1 or 2)) or (p >= 4 and 0 or (p == 3 and 1 or 2))
                     candidates[#candidates + 1] = {
-                        pid = m:GetPlayerID(),
+                        pid = pid,
+                        inTp = isInTp,
+                        hasAegis = hasAegis,
                         nearBase = d <= 2600,
-                        canTp = d <= 2600 or jmz.CanCastAbility(tp),
+                        canTp = d <= 2600 or isInTp or jmz.CanCastAbility(tp),
                         rolePrio = rolePrio,
                         dist = d
                     }
@@ -275,6 +326,12 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         __TS__ArraySort(
             candidates,
             function(____, a, b)
+                if a.inTp ~= b.inTp then
+                    return a.inTp and -1 or 1
+                end
+                if a.hasAegis ~= b.hasAegis then
+                    return a.hasAegis and 1 or -1
+                end
                 if a.nearBase ~= b.nearBase then
                     return a.nearBase and -1 or 1
                 end
@@ -335,25 +392,29 @@ function ____exports.GetDefendDesireHelper(bot, lane)
             end
             furthestBuilding._prevCreepHpCheck = curBldHp
             local baseBldHitByCreep = nowBldDef - (furthestBuilding._lastCreepHpDropAt or -100) <= 4 and creepsNearBaseBld >= 1
-            if creepsNearBaseBld >= 3 or baseBldHitByCreep then
+            if creepsNearBaseBld >= 1 or baseBldHitByCreep then
                 local needBldDef = creepsNearBaseBld >= 10 and 2 or 1
                 local bldLoc = furthestBuilding:GetLocation()
+                local inTpBld = getIncomingAllyTpPids(bldLoc, 2800, nowBldDef)
                 local bldCands = {}
                 do
                     local i = 1
                     while i <= #GetTeamPlayers(nTeam) do
                         local m = GetTeamMember(i)
                         if m and not m:IsNull() and m:IsAlive() and not m:IsIllusion() then
+                            local pid = m:GetPlayerID()
                             local d = GetUnitToLocationDistance(m, bldLoc)
                             local tp = jmz.GetItem2(m, "item_tpscroll")
                             local p = jmz.GetPosition(m)
+                            local isInTp = inTpBld[pid] == true
                             local hasAegis = m:FindItemSlot("item_aegis") >= 0
                             local rolePrio = creepsNearBaseBld >= 7 and (p == 3 and 0 or (p >= 4 and 1 or 2)) or (p >= 4 and 0 or (p == 3 and 1 or 2))
                             bldCands[#bldCands + 1] = {
-                                pid = m:GetPlayerID(),
+                                pid = pid,
+                                inTp = isInTp,
                                 hasAegis = hasAegis,
                                 nearBld = d <= 2200,
-                                canTp = d <= 2200 or jmz.CanCastAbility(tp),
+                                canTp = d <= 2200 or isInTp or jmz.CanCastAbility(tp),
                                 rolePrio = rolePrio,
                                 dist = d
                             }
@@ -364,6 +425,9 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                 __TS__ArraySort(
                     bldCands,
                     function(____, a, b)
+                        if a.inTp ~= b.inTp then
+                            return a.inTp and -1 or 1
+                        end
                         if a.hasAegis ~= b.hasAegis then
                             return a.hasAegis and 1 or -1
                         end
@@ -395,7 +459,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                     end
                 end
                 if assignedBldDef then
-                    local bldDefFloor = buildingTier >= 4 and 0.975 or 0.94
+                    local bldDefFloor = buildingTier >= 4 and 0.975 or ((creepsNearBaseBld >= 3 or baseBldHitByCreep) and 0.94 or 0.88)
                     panic = {
                         active = true,
                         floor = bldDefFloor,
@@ -464,7 +528,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         )
     end
     if isBaseThreatActive then
-        if lane ~= threatenedLane then
+        if lane ~= threatenedLane and not (panic.active and ancientCreepEmergency and buildingTier >= 4 and lane == Lane.Mid) then
             return BotModeDesire.None
         end
     elseif not panic.active and buildingTier <= 2 then
@@ -535,6 +599,10 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     local nDefendAllies = jmz.GetAlliesNearLoc(hub, 2500)
     local nEffAllies = #nDefendAllies + #jmz.Utils.GetAllyIdsInTpToLocation(hub, 2500)
     if #lEnemies == 0 and not creepsNearBuilding and not panic.active and not defenseEval.assigned then
+        return BotModeDesire.None
+    end
+    if #lEnemies == 0 and creepsNearBuilding and not panic.active and not defenseEval.assigned and (nEffAllies >= 1 or buildingTier >= 3 and bot:FindItemSlot("item_aegis") >= 0) then
+        setDefendReason(bot, lane, "skip_covered_or_aegis_pure_creep")
         return BotModeDesire.None
     end
     if #lEnemies == 1 and not creepsNearBuilding and (nEffAllies > #lEnemies or #jmz.GetAlliesNearLoc(hub, 1600) >= 2 and jmz.GetAverageLevel(false) >= jmz.GetAverageLevel(true)) then

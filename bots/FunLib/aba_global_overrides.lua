@@ -715,6 +715,15 @@ local function ResolveWispTetherHealTarget(caster, hAbility, hTarget)
 	return hTarget
 end
 
+local function StampTeamTeleportIntent(unit, hAbility, targetLoc)
+	if unit == nil or hAbility == nil or targetLoc == nil or hAbility.GetName == nil then return end
+	local abName = hAbility:GetName()
+	if abName == 'item_tpscroll' or abName == 'item_travel_boots' or abName == 'item_travel_boots_2' then
+		unit._tpIssuedAt = (DotaTime ~= nil) and DotaTime() or 0
+		unit._tpIssuedLoc = targetLoc
+	end
+end
+
 local originalAction_UseAbilityOnEntity = CDOTA_Bot_Script.Action_UseAbilityOnEntity
 if originalAction_UseAbilityOnEntity then
 	function CDOTA_Bot_Script:Action_UseAbilityOnEntity(hAbility, hTarget)
@@ -725,6 +734,7 @@ if originalAction_UseAbilityOnEntity then
 		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
 			return nil
 		end
+		if hTarget.GetLocation ~= nil then StampTeamTeleportIntent(self, hAbility, hTarget:GetLocation()) end
 		return originalAction_UseAbilityOnEntity(self, hAbility, hTarget)
 	end
 end
@@ -739,6 +749,7 @@ if originalActionQueue_UseAbilityOnEntity then
 		if hTarget.GetLocation ~= nil and IsBlockedHighGroundRampDrop(self, hTarget:GetLocation(), nil, hAbility) then
 			return nil
 		end
+		if hTarget.GetLocation ~= nil then StampTeamTeleportIntent(self, hAbility, hTarget:GetLocation()) end
 		return originalActionQueue_UseAbilityOnEntity(self, hAbility, hTarget)
 	end
 end
@@ -752,7 +763,9 @@ if originalAction_UseAbilityOnLocation then
 		if IsBlockedHighGroundRampDrop(self, vLocation, nil, hAbility) then
 			return nil
 		end
-		return originalAction_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
+		local clampedLoc = ClampLocToMap(vLocation)
+		StampTeamTeleportIntent(self, hAbility, clampedLoc)
+		return originalAction_UseAbilityOnLocation(self, hAbility, clampedLoc)
 	end
 end
 
@@ -765,7 +778,9 @@ if originalActionQueue_UseAbilityOnLocation then
 		if IsBlockedHighGroundRampDrop(self, vLocation, nil, hAbility) then
 			return nil
 		end
-		return originalActionQueue_UseAbilityOnLocation(self, hAbility, ClampLocToMap(vLocation))
+		local clampedLoc = ClampLocToMap(vLocation)
+		StampTeamTeleportIntent(self, hAbility, clampedLoc)
+		return originalActionQueue_UseAbilityOnLocation(self, hAbility, clampedLoc)
 	end
 end
 

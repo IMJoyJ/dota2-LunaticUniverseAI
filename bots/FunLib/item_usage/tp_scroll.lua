@@ -662,6 +662,7 @@ function M.Register( X, state )
 		local inCampPush = Strategy.ShouldJoinPushCampaign( bot )
 		if J.IsPushing( bot )
 			and ( inCampPush or hasBoTPush )
+			and ( inCampPush or J.GetTeamFightLocation( bot ) == nil )
 			and not bEnemyMarchingOnHG
 			and not bEnemyGroupedT2Plus
 			and not bBaseUnderAttack
@@ -1001,9 +1002,14 @@ function M.Register( X, state )
 		end
 
 
-		--TP发育带线 (仅限飞鞋跨图带线！普通TP留给守塔/参团，避免把1/2号位TP到对面半区来回空跑)
+		--TP发育带线 (仅限飞鞋跨图带线！普通TP留给守塔/参团，且绝不在活团战/推进战役中飞去反边路打兵！)
 		if bot:GetLevel() >= 10
 			and nMode ~= BOT_MODE_ROSHAN
+			and not J.IsPushing( bot )
+			and not Strategy.ShouldJoinPushCampaign( bot )
+			and not bEnemyMarchingOnHG
+			and not bBaseUnderAttack
+			and J.GetTeamFightLocation( bot ) == nil
 			and not X.IsBaseTowerDestroyed()
 			and J.GetAllyCount( bot, 1600 ) <= 2
 			and J.Role.ShouldTpToFarm()

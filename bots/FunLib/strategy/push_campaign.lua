@@ -728,7 +728,7 @@ function M.Init(S, State, common)
 							active = true, lane = lane, targetTier = tier, startedAt = now,
 							pushSquad = pushSq, hgWaitStartAt = nil, hgWaitDeadline = nil, hgLastCallAt = nil, isCounterPush = false,
 						}
-						State.pushCampaign = camp
+						State.pushCampaign, State.teamObjectiveCache = camp, nil
 						AnnouncePushCampaign(bot, lane, tier, allRazed, false)
 					end
 				else
@@ -743,7 +743,7 @@ function M.Init(S, State, common)
 							active = true, lane = lane, targetTier = tier, startedAt = now,
 							pushSquad = pushSq, sawEnemyDead = (enemyDead >= 1), hgWaitStartAt = nil, isCounterPush = false,
 						}
-						State.pushCampaign = camp
+						State.pushCampaign, State.teamObjectiveCache = camp, nil
 						AnnouncePushCampaign(bot, lane, tier, false, false)
 					end
 				end

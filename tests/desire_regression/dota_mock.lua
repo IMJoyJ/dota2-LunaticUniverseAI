@@ -859,6 +859,10 @@ function GetTeamForPlayer(pid)
 	local h = WORLD.heroByPid[pid]
 	return h and h:GetTeam() or TEAM_RADIANT
 end
+function IsTeamPlayer(pid)
+	local h = WORLD.heroByPid[pid]
+	return h ~= nil and h:GetTeam() == WORLD.myTeam
+end
 function IsHeroAlive(pid)
 	local h = WORLD.heroByPid[pid]
 	return h ~= nil and h:IsAlive()

@@ -178,6 +178,15 @@ function M.Register( X, state )
 			if chosenIdx ~= nil and chosenName ~= nil then
 				state.bot:ActionImmediate_LevelAbility(chosenName)
 				table.remove(state.sAbilityLevelUpList, chosenIdx)
+			else
+				local attrAb = state.bot:GetAbilityByName('special_bonus_attributes')
+				if attrAb ~= nil and (attrAb.IsHidden == nil or not attrAb:IsHidden())
+					and (attrAb.GetHeroLevelRequiredToUpgrade == nil or botLevel >= attrAb:GetHeroLevelRequiredToUpgrade())
+					and (attrAb.CanAbilityBeUpgraded == nil or attrAb:CanAbilityBeUpgraded())
+					and ((attrAb.GetMaxLevel == nil or attrAb:GetMaxLevel() <= 0) or attrAb:GetLevel() < attrAb:GetMaxLevel())
+				then
+					state.bot:ActionImmediate_LevelAbility('special_bonus_attributes')
+				end
 			end
 		end
 

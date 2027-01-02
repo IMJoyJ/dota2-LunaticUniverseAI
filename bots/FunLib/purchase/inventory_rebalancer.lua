@@ -25,6 +25,7 @@ local NEVER_EVICT_MAIN = {
 	item_gem = true,
 	item_cheese = true,
 	item_refresher_shard = true,
+	item_roshans_banner = true,
 	item_moon_shard = true,
 	item_grisgris = true,
 	item_foragers_kit = true,
@@ -36,6 +37,7 @@ local TOP_TIER_PROMOTION_ITEMS = {
 	item_gem = true,
 	item_cheese = true,
 	item_refresher_shard = true,
+	item_roshans_banner = true,
 }
 
 local HIGH_PRIORITY_ITEMS = {
