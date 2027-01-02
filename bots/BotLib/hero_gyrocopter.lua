@@ -25,7 +25,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-    {2,3,3,1,3,6,3,2,2,2,6,1,1,1,6},--pos1,2,3
+    {1,2,1,3,1,6,1,3,3,3,6,2,2,2,6},--pos1,2,3 (Max Rocket Barrage in lane to punish melee offlaners, max Flak Lv8-10)
     {1,2,1,2,1,6,1,2,2,3,6,3,3,3,6},--pos4,5
 }
 
@@ -37,17 +37,22 @@ local sRoleItemsBuyList = {}
 
 sRoleItemsBuyList['pos_1'] = {
     "item_tango",
-    "item_quelling_blade",
     "item_double_branches",
+    "item_slippers",
+    "item_circlet",
+    "item_faerie_fire",
+    "item_magic_stick",
+    "item_boots",
     "item_magic_wand",
+    "item_wraith_band",
     "item_falcon_blade",
     "item_power_treads",
     "item_lesser_crit",
     "item_ultimate_scepter",
     "item_aghanims_shard",
     "item_black_king_bar",
-    "item_satanic",
     "item_greater_crit",
+    "item_satanic",
     "item_ultimate_scepter_2",
     "item_travel_boots_2",
     "item_skadi",
@@ -81,8 +86,9 @@ sRoleItemsBuyList['pos_5'] = sRoleItemsBuyList['pos_4']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
-    "item_black_king_bar", "item_quelling_blade",
+    "item_black_king_bar", "item_faerie_fire",
     "item_ultimate_scepter", "item_magic_wand",
+    "item_greater_crit", "item_wraith_band",
     "item_satanic", "item_falcon_blade",
     "item_travel_boots_2", "item_power_treads",
     "item_force_staff", "item_blood_grenade",
@@ -238,10 +244,11 @@ function X.ConsiderRocketBarrage()
 	end
 
     if J.IsLaning(bot)
-    and nMana > 0.45
+    and nMana > 0.40
     then
         local nCreeps = bot:GetNearbyCreeps(nRadius, true)
-        if nCreeps ~= nil and #nCreeps <= 1
+        local nCreepCount = nCreeps and #nCreeps or 0
+        if nCreepCount <= 3
         then
             for _, enemyHero in pairs(nEnemyHeroes or {})
             do
@@ -252,6 +259,7 @@ function X.ConsiderRocketBarrage()
                 and not enemyHero:HasModifier('modifier_dazzle_shallow_grave')
                 and not enemyHero:HasModifier('modifier_oracle_false_promise_timer')
                 and not enemyHero:HasModifier('modifier_templar_assassin_refraction_absorb')
+                and (nCreepCount <= 2 or (nAbilityLevel >= 2 and J.IsInRange(bot, enemyHero, 310)))
                 then
                     bot:SetTarget(enemyHero)
                     return BOT_ACTION_DESIRE_HIGH
@@ -574,6 +582,26 @@ function X.ConsiderCallDown()
             then
                 return BOT_ACTION_DESIRE_HIGH, nLocationAoE.targetloc
             end
+		end
+	end
+
+	if J.IsGoingOnSomeone(bot)
+	then
+		local botTarget = J.GetProperTarget(bot)
+		local nInRangeAlly = J.GetNearbyHeroes(bot, nCastRange + 250, false, BOT_MODE_NONE)
+		local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+		if J.IsValidHero(botTarget)
+		and J.CanCastOnNonMagicImmune(botTarget)
+		and J.IsInRange(bot, botTarget, nCastRange)
+		and J.GetHP(botTarget) > 0.22
+		and not J.IsSuspiciousIllusion(botTarget)
+		and not botTarget:HasModifier('modifier_abaddon_borrowed_time')
+		and not botTarget:HasModifier('modifier_dazzle_shallow_grave')
+		and not botTarget:HasModifier('modifier_oracle_false_promise_timer')
+		and nInRangeAlly ~= nil and nInRangeEnemy ~= nil
+		and #nInRangeAlly >= #nInRangeEnemy
+		then
+			return BOT_ACTION_DESIRE_HIGH, botTarget:GetExtrapolatedLocation(1.0 + nCastPoint)
 		end
 	end
 

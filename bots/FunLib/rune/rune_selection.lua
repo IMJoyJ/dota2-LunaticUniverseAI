@@ -223,6 +223,18 @@ function M.IsMissing(bot, state, nRune)
 	if DotaTime() <= 2.4 or RuneRules.IsNearRuneRespawnWindow(nRune) then
 		return false
 	end
+	-- Never treat our own jungle bounty as missing past X:04 in Fog before ANY ally has physically checked this 4-min cycle!
+	-- (Valve keeps GetRuneStatus = RUNE_STATUS_MISSING from the previous collected cycle until someone enters vision of the spot.)
+	if DotaTime() >= 240 and RuneRules.IsOwnTeamJungleBounty(nRune) then
+		local rLoc = GetRuneSpawnLocation(nRune)
+		if rLoc ~= nil and not IsLocationVisible(rLoc) then
+			local curCycle = math.floor(DotaTime() / 240)
+			local checkedCycle = (J.Utils.GameStates and J.Utils.GameStates.ownBountyCheckedCycle and J.Utils.GameStates.ownBountyCheckedCycle[GetTeam()]) or 0
+			if checkedCycle < curCycle then
+				return false
+			end
+		end
+	end
 	local preSec = (nRune == RUNE_BOUNTY_1 or nRune == RUNE_BOUNTY_2) and 42 or 48
 	if state.second < preSec and GetRuneStatus(nRune) == RUNE_STATUS_MISSING then
 		return true

@@ -404,15 +404,25 @@ local function ScoreTarget(bot, target, state, ctx)
 
 	local attackPos = ComputeAttackStandPos(ctx.botLocation, targetLoc, ctx.botRawRange)
 	if ctx.bLaning and ctx.enemyAncient ~= nil then
-		local tEnAncD = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation())
-		local freeLaneKill = (J.GetHP(target) < 0.18 and SafeDist(bot, target) <= ctx.botRawRange + 120 and ctx.botHP >= 0.50)
-		local soloOutnumbered = (#ctx.alliesWithin2000 <= 1 and #ctx.enemyHeroes >= 2)
+		local tEnAncD, tHpL, localAlliesL = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation()), J.GetHP(target), 0
+		for ai = 1, #ctx.alliesWithin2000 do local al = ctx.alliesWithin2000[ai]; if al == bot or SafeDist(al, bot) <= 1150 or SafeDistLoc(al, targetLoc) <= 1150 then localAlliesL = localAlliesL + 1 end end
+		local freeLaneKill, soloOutnumbered = (tHpL < 0.18 and SafeDist(bot, target) <= ctx.botRawRange + 120 and ctx.botHP >= 0.50), (localAlliesL <= 1 and #ctx.enemyHeroes >= 2)
+		local laneLowSuicide = (not freeLaneKill and tHpL >= 0.22 and (#ctx.enemyHeroes >= 2 or #ctx.enemyHeroes > localAlliesL) and ctx.botHP < ((ctx.botRawRange < 280) and 0.44 or 0.38) and not bot:HasModifier('modifier_tower_aura_bonus'))
+		local aLaneL = bot.GetAssignedLane and bot:GetAssignedLane() or nil
+		local isSideL = (aLaneL == LANE_TOP or aLaneL == LANE_BOT)
+		local t1SlotL = isSideL and ((aLaneL == LANE_TOP) and TOWER_TOP_1 or TOWER_BOT_1) or nil
+		local ownT1L, enT1L = t1SlotL and GetTower(GetTeam(), t1SlotL) or nil, t1SlotL and GetTower(GetOpposingTeam(), t1SlotL) or nil
+		local deepLaneChase = ctx.botLevel < 6 and J.IsValidBuilding(enT1L) and GetUnitToLocationDistance(enT1L, targetLoc) <= 1850
+			and (not J.IsValidBuilding(ownT1L) or GetUnitToLocationDistance(ownT1L, targetLoc) >= 2600)
+			and not (tHpL < 0.22 and SafeDist(bot, target) <= ctx.botRawRange + 250 and ctx.botHP >= 0.55)
+			and not (localAlliesL > #ctx.enemyHeroes and ctx.botHP >= 0.68)
+		if laneLowSuicide or deepLaneChase or (soloOutnumbered and not freeLaneKill and tHpL >= 0.22 and not bot:HasModifier('modifier_tower_aura_bonus') and (not J.IsValidBuilding(ownT1L) or GetUnitToLocationDistance(ownT1L, targetLoc) > 1500)) then return 0.0 end
 		for ti = 1, #ctx.enemyTowersNear do
 			local tw = ctx.enemyTowersNear[ti]
 			if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, targetLoc) <= 1600 then
 				if (tEnAncD < J.GetDistance(tw:GetLocation(), ctx.enemyAncient:GetLocation()) - 100 and not freeLaneKill)
 				or (soloOutnumbered and not freeLaneKill and GetUnitToLocationDistance(tw, targetLoc) <= 1250)
-				or (ctx.botHP < 0.55 and J.GetHP(target) >= 0.20 and GetUnitToLocationDistance(tw, attackPos) <= 780 and not Strategy.HasSafeTowerCreepCushion(bot, tw)) then return 0.0 end
+				or (ctx.botHP < 0.55 and tHpL >= 0.20 and GetUnitToLocationDistance(tw, attackPos) <= 780 and not Strategy.HasSafeTowerCreepCushion(bot, tw)) then return 0.0 end
 			end
 		end
 	elseif not ctx.bLaning then
@@ -489,10 +499,7 @@ local function ScoreTarget(bot, target, state, ctx)
 
 	local enemyDps = math.max(1.0, enemyDmg10s / 10.0)
 	local effBotHP = (allyCount >= 3) and math.max(ctx.botHP_abs, 1100.0 * math.min(1.0, ctx.botHP / 0.55)) or ctx.botHP_abs
-	local survivalSolo = (effBotHP / enemyDps) * Remap(allyCount, 1.0, 4.0, 1.0, 2.0)
-	local survivalSplit = (effBotHP / enemyDps) * allyCount
-	local targetTTK = cappedHP / math.max(1.0, teamDmg10s / 10.0)
-
+	local survivalSolo, survivalSplit, targetTTK = (effBotHP / enemyDps) * Remap(allyCount, 1.0, 4.0, 1.0, 2.0), (effBotHP / enemyDps) * allyCount, cappedHP / math.max(1.0, teamDmg10s / 10.0)
 	local killScore = Remap(survivalSolo / targetTTK, 0.5, 1.5, 0.0, 1.7)
 	if killScore <= 0.001 then return 0.0 end
 
@@ -841,15 +848,12 @@ function M.GetDesire(bot, state)
 	if bestTarget ~= nil then
 		state.lastScore, state.allowRally = bestScore, canRally; SetSelectedTarget(state, bestTarget, false, false)
 		local desire = Remap(bestScore, threshold, maxScore, 0.50, 0.95)
-		-- Laning Lv1-5 Core & Support discipline: count combat-ready lane allies (<=1150u, HP>=48%, non-retreating);
-		-- stop 1v2 dives while partner is pulling/low-HP and stop supports/cores from suiciding into healthy 2v2 waves!
 		if ctx.bLaning and ctx.botLevel < 6 then
 			local tHp, hardCC, laneAllies, coreAllIn = J.GetHP(bestTarget), bestTarget:IsStunned() or bestTarget:IsHexed(), 1, false
 			for i = 1, #ctx.alliesWithin2000 do
 				local a = ctx.alliesWithin2000[i]
 				if a ~= bot and SafeDist(bot, a) <= 1150 and J.GetHP(a) >= 0.48 and SafeActiveMode(a) ~= BOT_MODE_RETREAT then
-					laneAllies = laneAllies + 1
-					if J.IsCore(a) and SafeActiveMode(a) == BOT_MODE_ATTACK then coreAllIn = true end
+					laneAllies = laneAllies + 1; if J.IsCore(a) and SafeActiveMode(a) == BOT_MODE_ATTACK then coreAllIn = true end
 				end
 			end
 			if #ctx.enemyHeroes >= 2 and laneAllies < #ctx.enemyHeroes and tHp > 0.25 then desire = math.min(desire, 0.55)
@@ -857,7 +861,7 @@ function M.GetDesire(bot, state)
 				if tHp > 0.42 and (not hardCC) and not (laneAllies > #ctx.enemyHeroes and ctx.botHP >= 0.55) and not (coreAllIn and tHp < 0.55) then desire = math.min(desire, 0.58) end
 			elseif tHp > 0.44 then
 				local outrangedPoke = ((bestTarget.GetAttackRange and bestTarget:GetAttackRange()) or 150) > ctx.botRawRange + 150 and SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 and laneAllies <= #ctx.enemyHeroes
-				if (not hardCC) and (outrangedPoke or (not bot:WasRecentlyDamagedByHero(bestTarget, 2.0) and (SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 or #ctx.enemyHeroes >= laneAllies or tHp > 0.56))) then desire = math.min(desire, 0.72) end
+				if (not hardCC) and (outrangedPoke or SafeDist(bot, bestTarget) > ctx.botAttackRange + 120 or (not bot:WasRecentlyDamagedByHero(bestTarget, 2.0) and (#ctx.enemyHeroes >= laneAllies or tHp > 0.56))) then desire = math.min(desire, 0.72) end
 			end
 		end
 		if ctx.activeMode == BOT_MODE_ATTACK and (bot:IsUsingAbility() or bot:IsChanneling() or J.GetHP(bestTarget) < 0.30) then desire = math.max(desire, 0.75) end
@@ -865,16 +869,10 @@ function M.GetDesire(bot, state)
 		return desire
 	end
 	if ctx.activeMode == BOT_MODE_ATTACK and ctx.botHP > 0.35 then
-		for i = 1, #ctx.enemyHeroes do
-			if IsValidCombatEnemy(bot, ctx.enemyHeroes[i], ctx, true, true) then
-				SetSelectedTarget(state, ctx.enemyHeroes[i], false, true); return 0.62
-			end
-		end
+		for i = 1, #ctx.enemyHeroes do if IsValidCombatEnemy(bot, ctx.enemyHeroes[i], ctx, true, true) then SetSelectedTarget(state, ctx.enemyHeroes[i], false, true); return 0.62 end end
 	end
-	local rallyDesire = TryAllyFightRally(bot, state, ctx)
-	if rallyDesire ~= nil then return rallyDesire end
-	local fogDesire = TryFogChaseDesire(bot, state, ctx)
-	if fogDesire ~= nil then return fogDesire end
+	local rallyDesire = TryAllyFightRally(bot, state, ctx); if rallyDesire ~= nil then return rallyDesire end
+	local fogDesire = TryFogChaseDesire(bot, state, ctx); if fogDesire ~= nil then return fogDesire end
 	ClearTeamFocusByCaller(bot); state.fogChase, state.banishWait, state.lastScore = false, false, 0.0
 	return BOT_MODE_DESIRE_NONE
 end

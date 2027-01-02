@@ -220,8 +220,7 @@ local PASSIVE_BREAK_HEROES = {
 	npc_dota_hero_bristleback = true, npc_dota_hero_huskar = true, npc_dota_hero_phantom_assassin = true,
 	npc_dota_hero_spectre = true, npc_dota_hero_dragon_knight = true, npc_dota_hero_shredder = true,
 	npc_dota_hero_tidehunter = true, npc_dota_hero_enchantress = true, npc_dota_hero_viper = true,
-	npc_dota_hero_abaddon = true, npc_dota_hero_skeleton_king = true, npc_dota_hero_axe = true,
-	npc_dota_hero_mars = true, npc_dota_hero_centaur = true,
+	npc_dota_hero_abaddon = true, npc_dota_hero_skeleton_king = true,
 }
 
 -- Enemies with dangerous silences (drives Manta Style over S&Y for Yasha carries like Lifestealer)
@@ -853,15 +852,17 @@ function CI.AdaptPurchaseList(bot, baseList, botBuild)
 	end
 
 	-- 6) Breakable Passive Counter -> Silver Edge for Pos 1-2 physical cores (1 per team)
-	-- Never choke Manta agility stat-scaling carries (Luna/Medusa/TB/Naga/PL) out of Butterfly/Satanic!
+	-- Never choke Manta agility stat-scaling carries (Luna/Medusa/TB/Naga/PL) out of Butterfly/Satanic,
+	-- and never cut in front of finishing a half-built Daedalus (lesser_crit -> greater_crit)!
 	local skipSilverEdge = (botName == "npc_dota_hero_luna" or botName == "npc_dota_hero_medusa"
 		or botName == "npc_dota_hero_terrorblade" or botName == "npc_dota_hero_naga_siren"
 		or botName == "npc_dota_hero_phantom_lancer")
 	if profile.passiveBreakCount >= 1 and isPhysCore and not skipSilverEdge and not IsTeamAuraTaken(bot, "item_silver_edge") then
 		if ListContains(list, "item_silver_edge") == nil and ListContains(list, "item_invis_sword") == nil then
 			local mantaIdx = ListContains(list, "item_manta")
+			local critUpgrade = (ListContains(list, "item_lesser_crit") ~= nil and ListContains(list, "item_greater_crit") ~= nil)
 			local hasHeavyEv = (profile.heavyEvasionCount or 0) >= 1
-			local seSlot = (hasHeavyEv or (mantaIdx ~= nil and mantaIdx <= FindNthMajorIndex(list, 4))) and 5 or 4
+			local seSlot = (hasHeavyEv or critUpgrade or (mantaIdx ~= nil and mantaIdx <= FindNthMajorIndex(list, 4))) and 5 or 4
 			if InsertMajorItemIfAbsent(bot, list, "item_silver_edge", seSlot) then
 				TeamAuraClaims["item_silver_edge"] = pid
 			end

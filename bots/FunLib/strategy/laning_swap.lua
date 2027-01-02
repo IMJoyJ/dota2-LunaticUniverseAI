@@ -322,13 +322,25 @@ function M.Init(S, State, common)
 			lethalRatio = math.max(lethalRatio, 0.56 + (madnessStacks - 50) * 0.012)
 		end
 
+		local deepSoloOutnumbered = false
+		if outnumbered and allyHealthyCount <= 1 and enemyHealthyCount >= 2 and not inAllyTowerAura then
+			local laneT = bot.GetAssignedLane and bot:GetAssignedLane() or nil
+			if laneT == LANE_TOP or laneT == LANE_BOT then
+				local ownT1 = GetTower(GetTeam(), (laneT == LANE_TOP) and TOWER_TOP_1 or TOWER_BOT_1)
+				if ownT1 ~= nil and not ownT1:IsNull() and ownT1:IsAlive() and GetUnitToUnitDistance(bot, ownT1) >= 2650 then
+					deepSoloOutnumbered = true
+				end
+			end
+		end
+
 		local isCritical =
 			madnessCritical
 			or (enemyCount >= 1 and lethalRatio >= 1.25 and (botHp < 0.48 or (outnumbered and botHp < 0.62) or heroAttackers >= 2))
+			or (deepSoloOutnumbered and heroAttackers >= 1 and botHp < 0.62 and closestEnemyDist <= 850)
 			or (recentlyDamagedHero and enemyCount >= 1 and (
 				(lethalRatio >= 0.92 and botHp < 0.52)
 				or botHp < 0.30
-				or (outnumbered and botHp < 0.46)
+				or (outnumbered and botHp < (deepSoloOutnumbered and 0.62 or 0.46))
 				or (enemyLvlLead >= 2 and botHp < 0.42)
 				or (heroAttackers >= 2 and botHp < 0.50)
 			))

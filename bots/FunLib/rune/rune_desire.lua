@@ -112,7 +112,7 @@ function M.GetDesire(bot, state, deps)
 	local ownSpotMem = (GetTeam() == TEAM_RADIANT) and RUNE_BOUNTY_2 or RUNE_BOUNTY_1
 	local ownLocMem = GetRuneSpawnLocation(ownSpotMem)
 	if ownLocMem ~= nil and DotaTime() >= 240 and (DotaTime() % 240) >= 4
-	and GetUnitToLocationDistance(bot, ownLocMem) <= 550 then
+	and (GetUnitToLocationDistance(bot, ownLocMem) <= 550 or IsLocationVisible(ownLocMem)) then
 		J.Utils.GameStates = J.Utils.GameStates or {}
 		J.Utils.GameStates.ownBountyCheckedCycle = J.Utils.GameStates.ownBountyCheckedCycle or {}
 		local curCycleMem = math.floor(DotaTime() / 240)
@@ -340,25 +340,37 @@ function M.GetDesire(bot, state, deps)
 				elseif not isOpeningBounty then
 					local ownBountyQuick = rules.IsOwnTeamJungleBounty(rune.location)
 						and (rune.status == RUNE_STATUS_AVAILABLE or rules.IsNearRuneRespawnWindow(rune.location))
-					local soleLimit = ownBountyQuick and 2800 or 1400
+					local soleLimit = ownBountyQuick and 1600 or 1400
 					if soleLaner and rune.distance > soleLimit then
 						return ReturnLotusOrNone()
 					end
-					-- Safelane Pos 5 yields pre-spawn (:36..:59) own-jungle Bounty Rune to complete the :53.5 Small Camp
-					-- double-stack FIRST, and also yields distant (>1200u) own-jungle Bounty Runes whenever a Small Camp
-					-- stack/pull is actively ready, then immediately grabs the Bounty right after finishing!
+					-- Safelane Pos 5 yields own-jungle Bounty Rune during active stack/pull or :36..:59 double-stack prep,
+					-- and never leaves on a 3500u hike while low HP (<45%) or while our lane core (<60% HP) is pressured 1v2!
 					local safelaneR = (GetTeam() == TEAM_RADIANT) and LANE_BOT or LANE_TOP
-					if botPos >= 4 and botAssignedLane == safelaneR and rules.IsOwnTeamJungleBounty(rune.location)
-					and (DotaTime() % 60 >= 36.0 or DotaTime() % 60 <= 1.8 or rune.distance > 1200)
-					and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
-						return ReturnLotusOrNone()
+					if botPos >= 4 and rules.IsOwnTeamJungleBounty(rune.location) then
+						if StackPull.HasActiveTask ~= nil and StackPull.HasActiveTask(bot) then
+							return ReturnLotusOrNone()
+						end
+						if botAssignedLane == safelaneR
+						and (DotaTime() % 60 >= 36.0 or DotaTime() % 60 <= 1.8 or rune.distance > 1200)
+						and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
+							return ReturnLotusOrNone()
+						end
+						if rune.distance > 2200 and botHP < 0.45 then
+							return ReturnLotusOrNone()
+						end
 					end
-					-- Don't abandon a pressured/low-HP core 1v2 in lane to walk 4000u for a jungle bounty
-					-- (but still grab a nearby <=2600u own-side jungle bounty unless core is critically <45% HP)!
-					if botPos >= 4 and rune.distance > (ownBountyQuick and 2600 or 1800) and #nEnemyHeroes >= 2 then
-						for _, al in pairs(nAllyHeroes) do
-							if al ~= bot and J.IsValidHero(al) and J.IsCore(al) and J.GetHP(al) < (ownBountyQuick and 0.45 or 0.65) then
-								return ReturnLotusOrNone()
+					if botPos >= 4 and rune.distance > 2200 then
+						for i = 1, 5 do
+							local al = GetTeamMember(i)
+							if al ~= nil and not al:IsNull() and al ~= bot and al:IsAlive() and not al:IsIllusion()
+							and J.IsCore(al) and al:GetAssignedLane() == botAssignedLane
+							and GetUnitToUnitDistance(bot, al) <= 2800 then
+								local coreEn = #J.GetEnemiesNearLoc(al:GetLocation(), 1400)
+								local coreHp = J.GetHP(al)
+								if (coreEn >= 2 and coreHp < 0.62) or (coreEn >= 1 and coreHp < 0.48) then
+									return ReturnLotusOrNone()
+								end
 							end
 						end
 					end
@@ -505,7 +517,7 @@ function M.GetDesire(bot, state, deps)
 				elseif not enemyBountyBlocked and not isCarryPostLane
 					and rune.status == RUNE_STATUS_MISSING
 					and canMoveOrHold
-					and ((minute % 4 == 3 and second >= 42) or (minute % 4 == 0 and second <= 3))
+					and (((minute % 4 == 3 and second >= 42) or (minute % 4 == 0 and second <= 3)) or ownBountyUnchecked)
 					and ((isOwnBounty and isSupportOrPos3 and rune.distance <= 6200)
 						or rune.distance <= nProximityRadius * 1.6)
 				then

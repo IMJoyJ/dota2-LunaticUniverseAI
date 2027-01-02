@@ -55,7 +55,24 @@ function M.Think(bot, state, deps)
 		local targetRune = bot.rune and bot.rune.normal and bot.rune.normal.location
 		local validTargetRune = type(targetRune) == 'number' and targetRune >= 0
 		local driftedTooFar = validTargetRune and GetUnitToLocationDistance(bot, GetRuneSpawnLocation(targetRune)) > 480
-		if now - bot._pickupRuneStart > 3.0 or driftedTooFar then
+		local elapsedPick = now - bot._pickupRuneStart
+		if validTargetRune and not driftedTooFar and elapsedPick >= 0.75 and elapsedPick < 2.5 then
+			local cycleTag = tostring(targetRune) .. '_' .. tostring(math.floor(now / 120))
+			if bot._nativeRuneTriedCycle ~= cycleTag then
+				local toggleFn = bot._setNativeItemMode
+					or (J.Role ~= nil and J.Role._nativeItemToggles ~= nil and J.Role._nativeItemToggles[bot:GetPlayerID()])
+				if toggleFn ~= nil then
+					bot._nativeRuneTriedCycle = cycleTag
+					bot:Action_ClearActions(false)
+					toggleFn(true)
+					bot._nativeItemModeActive = true
+					bot._nativeRuneHandoff = { rune = targetRune, untilTime = now + 2.2 }
+					bot._pickupRuneStart = nil
+					return
+				end
+			end
+		end
+		if elapsedPick > 3.0 or driftedTooFar then
 			bot:Action_ClearActions(false)
 			if validTargetRune then
 				rules.MarkRuneUnpickable(targetRune)

@@ -607,6 +607,7 @@ function M.GetDesireHelper(bot, state, deps)
             and not bot:HasModifier('modifier_tower_aura_bonus')
         then
             local lowLaneRet = RemapValClamped(rawBotHP, closeDuoThreat and 0.54 or 0.42, 0.22, closeDuoThreat and 0.80 or 0.72, 0.90)
+            if closeDuoThreat and rawBotHP <= 0.38 then lowLaneRet = math.max(lowLaneRet, 0.86) end
             local minEnDist = 99999
             for _, eh in pairs(nEnemyHeroes) do
                 if J.IsValidHero(eh) then

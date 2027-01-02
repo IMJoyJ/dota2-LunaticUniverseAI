@@ -261,10 +261,19 @@ function M.Register( X, state )
 		if nMode == BOT_MODE_RETREAT
 			 and bot:GetActiveModeDesire() >= BOT_MODE_DESIRE_HIGH
 			 and bot:WasRecentlyDamagedByAnyHero( 3.0 )
-			 and bot:OriginalGetHealth() < 90
+			 and ( bot:OriginalGetHealth() < 230 or J.GetHP( bot ) < 0.24 )
 		then
 			hEffectTarget = bot
 			sCastMotive = "撤退"
+			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
+		end
+
+		if bot:WasRecentlyDamagedByAnyHero( 2.0 )
+			and bot:OriginalGetHealth() < 190
+			and J.GetHP( bot ) < 0.26
+		then
+			hEffectTarget = bot
+			sCastMotive = "残血保命"
 			return BOT_ACTION_DESIRE_HIGH, hEffectTarget, sCastType, sCastMotive
 		end
 
@@ -337,8 +346,8 @@ function M.Register( X, state )
 			return BOT_ACTION_DESIRE_HIGH, bot, sCastType, '小精灵自贴大药连线奶队友'
 		end
 
-		local flaskHpCap = (DotaTime() <= 10 * 60) and 0.46 or 0.55
-		if missingHp >= math.min( 420, maxHp * 0.45 )
+		local flaskHpCap = (DotaTime() <= 10 * 60) and 0.48 or 0.55
+		if missingHp >= math.min( 400, maxHp * 0.44 )
 			and ( curHp / maxHp ) <= flaskHpCap
 			and #nInRangeEnmyList == 0
 			and not bot:WasRecentlyDamagedByAnyHero( 3.0 )
@@ -617,6 +626,13 @@ function M.Register( X, state )
 		local nLostMana = bot:GetMaxMana() - bot:GetMana()
 		local botMP = bot:GetMana() / bot:GetMaxMana()
 
+
+		-- Emergency survival eat in ANY mode (defense, push, teamfight, retreat) so heroes never die holding Cheese!
+		if ( botHP <= 0.38 and bot:WasRecentlyDamagedByAnyHero( 2.5 ) and #nInRangeEnmyList >= 1 )
+			or ( botHP <= 0.28 and bot:WasRecentlyDamagedByAnyHero( 3.5 ) )
+		then
+			return BOT_ACTION_DESIRE_VERYHIGH, bot, sCastType, "残血保命吃奶酪"
+		end
 
 		if ( nLostHealth > 2500 and nLostMana > 1500 )
 			or ( nLostHealth > 2000 and nLostHealth + nLostMana > 3000 )

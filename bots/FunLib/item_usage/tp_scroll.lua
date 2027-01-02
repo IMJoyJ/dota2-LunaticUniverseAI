@@ -366,10 +366,10 @@ function M.Register( X, state )
 
 		if bot:GetLevel() > 12 and bot:DistanceFromFountain() < 600 then nMinTPDistance = nMinTPDistance + 600 end
 
-		-- Laning-phase return-to-lane TP from fountain for ALL Pos 1-5 (especially post-respawn free TP!)
-		if nMode == BOT_MODE_LANING and J.IsInLaningPhase()
+		-- Laning-phase return-to-lane TP from fountain/base for ALL Pos 1-5 (especially post-respawn free TP!)
+		if (nMode == BOT_MODE_LANING or nMode == BOT_MODE_FARM or nMode == BOT_MODE_NONE) and J.IsInLaningPhase()
 			and DotaTime() >= 60
-			and bot:DistanceFromFountain() < 1200
+			and bot:DistanceFromFountain() < 4200
 			and botHP > 0.85 and botMP > 0.70
 			and nEnemyCount == 0
 		then
@@ -378,11 +378,11 @@ function M.Register( X, state )
 			local laneFrontL = GetLaneFrontLocation(team, assignedL, 0)
 			if laneFrontL ~= nil then
 				local distFront = GetUnitToLocationDistance(bot, laneFrontL)
-				local minDistL = (posL == 2) and 3800 or 4400
+				local minDistL = (posL == 2) and 3800 or 4800
 				if distFront > minDistL then
 					local tpPtL = J.GetNearbyLocationToTp(laneFrontL)
-					if tpPtL ~= nil and GetUnitToLocationDistance(bot, tpPtL) > 2200
-						and J.GetLocationToLocationDistance(tpPtL, laneFrontL) + 1800 < distFront
+					if tpPtL ~= nil and GetUnitToLocationDistance(bot, tpPtL) > 2400
+						and J.GetLocationToLocationDistance(tpPtL, laneFrontL) + 2200 < distFront
 					then
 						return BOT_ACTION_DESIRE_HIGH, tpPtL, sCastType, '对线期TP回线'
 					end

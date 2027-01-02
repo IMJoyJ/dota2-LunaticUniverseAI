@@ -323,17 +323,23 @@ function X.ConsiderSwashbuckle()
             and #nInRangeAlly >= #nTargetInRangeAlly
             and bot:IsFacingLocation(weakestTarget:GetLocation(), 30)
             then
+                local canFinish = J.CanKillTarget(weakestTarget, nDamage * nStrikeCount * 1.15, DAMAGE_TYPE_PHYSICAL)
+                local safeDashIn = (J.GetHP(bot) >= 0.50 or canFinish)
+                    and (#(weakestTarget:GetNearbyTowers(750, false) or {}) == 0 or J.GetHP(bot) >= 0.72)
                 if J.IsInRange(bot, weakestTarget, nDashRange)
                 then
-                    if #nInRangeAlly >= #nTargetInRangeAlly + 2
+                    if safeDashIn and #nInRangeAlly >= #nTargetInRangeAlly + 2
                     then
                         return BOT_ACTION_DESIRE_HIGH, weakestTarget:GetLocation()
-                    else
+                    elseif J.GetHP(bot) >= 0.38 or canFinish
+                    then
                         return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
                     end
                 end
 
-                if J.IsInRange(bot, weakestTarget, nDashRange + nSwashRange)
+                if safeDashIn
+                and (#nInRangeAlly > #nTargetInRangeAlly or J.GetHP(bot) >= 0.58 or canFinish)
+                and J.IsInRange(bot, weakestTarget, nDashRange + nSwashRange)
                 and not J.IsInRange(bot, weakestTarget, nDashRange)
                 and not weakestTarget:HasModifier('modifier_faceless_void_chronosphere_freeze')
                 then
@@ -361,7 +367,8 @@ function X.ConsiderSwashbuckle()
 
             if nTargetInRangeAlly ~= nil
             and ((#nTargetInRangeAlly > #nInRangeAlly)
-                or (J.GetHP(bot) < 0.68 and bot:WasRecentlyDamagedByAnyHero(1.6)))
+                or (J.GetHP(bot) < 0.68 and bot:WasRecentlyDamagedByAnyHero(1.6))
+                or (J.GetHP(bot) < 0.42 and J.IsInRange(bot, nInRangeEnemy[1], 750)))
             then
                 local loc = J.GetEscapeLoc()
 		        return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, loc, nDashRange)
@@ -478,8 +485,12 @@ function X.ConsiderSwashbuckle()
                 return BOT_ACTION_DESIRE_HIGH, bot:GetLocation()
             end
 
+            local nAlliesSw = J.GetNearbyHeroes(bot, 1000, false, BOT_MODE_NONE) or {}
+            local soloOutnumberedSw = (#nInRangeEnemy >= 2 and #nAlliesSw < #nInRangeEnemy)
             if GetUnitToLocationDistance(bot, nLocationAoE.targetloc) <= nDashRange + nSwashRange
             and not (GetUnitToLocationDistance(bot, nLocationAoE.targetloc) <= nDashRange)
+            and J.GetHP(bot) >= 0.58
+            and not soloOutnumberedSw
             then
                 return BOT_ACTION_DESIRE_HIGH, J.Site.GetXUnitsTowardsLocation(bot, nLocationAoE.targetloc, nDashRange)
             end
@@ -575,6 +586,7 @@ function X.ConsiderShieldCrash()
 
             if nInRangeAlly ~= nil and nTargetInRangeAlly ~= nil
             and #nInRangeAlly >= #nTargetInRangeAlly
+            and (J.GetHP(bot) >= 0.46 or bot:HasModifier('modifier_pangolier_gyroshell'))
             and bot:IsFacingLocation(weakestTarget:GetLocation(), 30)
             then
                 return BOT_ACTION_DESIRE_HIGH
@@ -698,6 +710,8 @@ function X.ConsiderShieldCrash()
 
         if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
         and J.IsValidHero(nInRangeEnemy[1])
+        and J.GetHP(bot) >= (#nInRangeEnemy >= 2 and 0.65 or 0.55)
+        and (#nInRangeEnemy < 2 or #(J.GetNearbyHeroes(bot, 900, false, BOT_MODE_NONE) or {}) >= #nInRangeEnemy)
         and bot:IsFacingLocation(nInRangeEnemy[1]:GetLocation(), 15)
         and J.IsInRange(bot, nInRangeEnemy[1], nRadius)
         then
@@ -752,20 +766,33 @@ function X.ConsiderRollingThunder()
         end
 	end
 
+    if J.IsGoingOnSomeone(bot) or J.IsDefending(bot) or J.IsPushing(bot)
+    then
+        local realEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 1000)
+        local realAllies = J.GetAlliesNearLoc(bot:GetLocation(), 1200)
+        if realEnemies ~= nil and #realEnemies >= 2 and realAllies ~= nil and #realAllies >= 2
+        then
+            return BOT_ACTION_DESIRE_HIGH
+        end
+    end
+
     if J.IsRetreating(bot)
     then
         local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
         local nInRangeEnemy = J.GetNearbyHeroes(bot,1000, true, BOT_MODE_NONE)
 
-        if nInRangeAlly ~= nil and nInRangeEnemy
+        if nInRangeAlly ~= nil and nInRangeEnemy and #nInRangeEnemy >= 1
         and J.IsValidHero(nInRangeEnemy[1])
-        and J.IsRunning(nInRangeEnemy[1])
-        and nInRangeEnemy[1]:IsFacingLocation(bot:GetLocation(), 30)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         then
+            if J.GetHP(bot) < 0.52 and bot:WasRecentlyDamagedByAnyHero(2.5)
+            then
+                return BOT_ACTION_DESIRE_HIGH
+            end
             local nTargetInRangeAlly = J.GetNearbyHeroes(nInRangeEnemy[1], 1000, false, BOT_MODE_NONE)
-
             if nTargetInRangeAlly ~= nil
+            and J.IsRunning(nInRangeEnemy[1])
+            and nInRangeEnemy[1]:IsFacingLocation(bot:GetLocation(), 30)
             and ((#nTargetInRangeAlly > #nInRangeAlly)
             and (J.GetHP(bot) < 0.55 and bot:WasRecentlyDamagedByAnyHero(2)))
             then
