@@ -459,7 +459,7 @@ local HERO_CORE_ITEMS = {
 	npc_dota_hero_nevermore = { core = { "item_cyclone", "item_ultimate_scepter" }, sup = { "item_cyclone" } },
 	npc_dota_hero_drow_ranger = { core = { "item_dragon_lance", "item_manta" }, sup = { "item_force_staff" } },
 	npc_dota_hero_crystal_maiden = { core = { "item_glimmer_cape", "item_aghanims_shard" }, sup = { "item_glimmer_cape" } },
-	npc_dota_hero_lion = { core = { "item_blink", "item_kaya" }, sup = { "item_blink" } },
+	npc_dota_hero_lion = { core = { "item_blink", "item_ultimate_scepter", "item_aghanims_shard" }, sup = { "item_blink" } },
 	npc_dota_hero_juggernaut = { core = { "item_maelstrom", "item_manta" }, sup = { "item_glimmer_cape" } },
 	npc_dota_hero_marci = { core = { "item_bfury", "item_black_king_bar" }, sup = { "item_solar_crest" } },
 	npc_dota_hero_antimage = { core = { "item_bfury", "item_manta" }, sup = { "item_glimmer_cape" } },
@@ -476,6 +476,8 @@ local HERO_CORE_ITEMS = {
 	npc_dota_hero_lina = { core = { "item_maelstrom", "item_orchid" }, sup = { "item_aether_lens" } },
 	npc_dota_hero_bristleback = { core = { "item_vanguard", "item_blade_mail" }, sup = { "item_glimmer_cape" } },
 	npc_dota_hero_shadow_shaman = { core = { "item_blink", "item_aghanims_shard", "item_ultimate_scepter" }, sup = { "item_blink" } },
+	npc_dota_hero_death_prophet = { core = { "item_cyclone", "item_kaya_and_sange", "item_black_king_bar" }, sup = { "item_cyclone" } },
+	npc_dota_hero_meepo = { core = { "item_dragon_lance", "item_diffusal_blade", "item_blink", "item_aghanims_shard" }, sup = { "item_blink" } },
 }
 
 -- Compute the earliest index strictly AFTER the hero's mandatory core items so situational counter items

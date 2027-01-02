@@ -129,7 +129,8 @@ function ____exports.GetPushDesireHelper(bot, lane)
         setPushReason(bot, lane, "ret_finish_camp_1500")
         return BotModeDesire.None
     end
-    if organicPush and organicPush.allow then
+    local allowOrganicHere = organicPush ~= nil and organicPush.allow and not (shouldJoinCamp and campaign.lane ~= lane and organicPush.reason ~= "ok_immediate_counter_push")
+    if allowOrganicHere then
         if organicPush.mode ~= "counter_push" then
             local hpOrg = jmz.GetHP(bot)
             local hasItemFn = jmz.HasItem
@@ -199,7 +200,8 @@ function ____exports.GetPushDesireHelper(bot, lane)
         nMaxDesire = math.min(nMaxDesire, 0.25)
     end
     local timelineUrgent = laneTier == 1 and timeline.pushT1Now or laneTier == 2 and timeline.pushT2Now
-    if not isCampaignLane and gameState.aliveEnemyCount >= 2 then
+    local allowNonCampaignWipePush = laneTier >= 4 or gameState.aliveEnemyCount <= 1 and (laneTier == 1 or #alliesHere >= 3 and GetUnitToLocationDistance(bot, campTargetLoc) <= 2400)
+    if not isCampaignLane and not allowNonCampaignWipePush then
         if laneTier >= 2 then
             setPushReason(bot, lane, "ret_no_campaign_t2plus")
             return BotModeDesire.None
@@ -220,11 +222,8 @@ function ____exports.GetPushDesireHelper(bot, lane)
         ____temp_0 = nil
     end
     local stagingObj = ____temp_0
-    local outerUnstaged = stagingObj ~= nil and not Strategy.GetOuterPushStagingReady(
-        lane,
-        laneTier,
-        stagingObj:GetLocation()
-    )
+    local stagingObjLoc = stagingObj ~= nil and stagingObj:GetLocation() or nil
+    local outerUnstaged = stagingObjLoc ~= nil and not Strategy.GetOuterPushStagingReady(lane, laneTier, stagingObjLoc)
     local closeEnemies = getCachedEnemiesNearLoc(
         bot:GetLocation(),
         1550
@@ -238,7 +237,16 @@ function ____exports.GetPushDesireHelper(bot, lane)
             end
         end
     end
-    if #closeEnemies > 0 and (#alliesHere >= #closeEnemies or nearbyAllyFighting) and (not outerUnstaged or #alliesHere >= 4 or #closeEnemies <= 1 or nearbyAllyFighting) then
+    local unstagedOverextendedEnemy = false
+    if outerUnstaged and stagingObjLoc ~= nil and #closeEnemies > 0 then
+        for ____, e in ipairs(closeEnemies) do
+            if jmz.IsValidHero(e) and GetUnitToUnitDistance(bot, e) <= 950 and GetUnitToLocationDistance(e, stagingObjLoc) > 1350 then
+                unstagedOverextendedEnemy = true
+                break
+            end
+        end
+    end
+    if #closeEnemies > 0 and (not outerUnstaged and (#alliesHere >= #closeEnemies or nearbyAllyFighting) or outerUnstaged and (bot:WasRecentlyDamagedByAnyHero(2) or unstagedOverextendedEnemy and #alliesHere >= #closeEnemies)) then
         nMaxDesire = math.min(nMaxDesire, 0.55)
     end
     if botActiveMode == BotMode.PushTowerTop then
@@ -314,7 +322,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
     local pickoffMinTime = timeline.isTurbo and 6 * 60 or 12 * 60
     local hasPickoffAdvantage = enemyDeadCount >= 1 and aAliveCount > eAliveCount and currentTime >= pickoffMinTime
     local powerplayBonus = 0
-    if isCampaignLane or eAliveCount <= 1 then
+    if isCampaignLane or allowNonCampaignWipePush then
         if enemyDeadCount >= 2 and currentTime >= (timeline.isTurbo and 5.5 * 60 or 11 * 60) then
             powerplayBonus = RemapValClamped(
                 enemyDeadCount,
@@ -411,7 +419,7 @@ function ____exports.GetPushDesireHelper(bot, lane)
                 nPushDesire = nPushDesire + groupBonus
             end
             local maxPushScale = powerplayBonus > 0 and 1.5 or 1.1
-            local finalCap = not isCampaignLane and eAliveCount >= 2 and math.min(nMaxDesire, laneTier >= 2 and 0.18 or 0.42) or nMaxDesire
+            local finalCap = not isCampaignLane and not allowNonCampaignWipePush and math.min(nMaxDesire, laneTier >= 2 and 0.18 or 0.42) or nMaxDesire
             local resDesire = RemapValClamped(
                 (nPushDesire + powerplayBonus) * jmz.GetHP(bot),
                 0,

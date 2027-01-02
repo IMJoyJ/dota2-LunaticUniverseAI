@@ -225,10 +225,11 @@ function M.Init(S, State, common)
 					-- Hero & physical-item DPS multipliers (MoM active AS, Manta illusions, Daedalus/Butterfly/etc.)
 					local mult = 1.0
 					if uName == 'npc_dota_hero_ursa' then mult = 2.35
+					elseif uName == 'npc_dota_hero_meepo' then mult = (lv >= 11) and 1.85 or 1.55
 					elseif uName == 'npc_dota_hero_lone_druid' then mult = 1.65
-					elseif uName == 'npc_dota_hero_meepo' then mult = 1.55
+					elseif uName == 'npc_dota_hero_death_prophet' then mult = (lv >= 12) and 1.55 or 1.20
 					elseif uName == 'npc_dota_hero_troll_warlord' then mult = 1.45
-					elseif uName == 'npc_dota_hero_lycan' then mult = 1.35
+					elseif uName == 'npc_dota_hero_lycan' or uName == 'npc_dota_hero_beastmaster' then mult = 1.35
 					elseif uName == 'npc_dota_hero_templar_assassin' or uName == 'npc_dota_hero_slardar' or uName == 'npc_dota_hero_alchemist' then mult = 1.25
 					elseif uName == 'npc_dota_hero_phantom_assassin' or uName == 'npc_dota_hero_clinkz' or uName == 'npc_dota_hero_drow_ranger' then mult = 1.22 end
 					if J.HasItem(u, 'item_mask_of_madness') then

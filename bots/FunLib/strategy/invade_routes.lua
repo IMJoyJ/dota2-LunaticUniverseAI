@@ -80,7 +80,7 @@ function M.Init(S, State, common)
 			small = {
 				zone = "small",
 				waypoints = {
-					Vector(-5650, -1350, 128), -- From Radiant Top T2
+					Vector(-4850,  -450, 256), -- Highground ridge north of Radiant Triangle (outside Top T2 range)
 					Vector(-4450, -1650, 256), -- Heading southeast into Radiant Triangle
 					Vector(-3950,  -750, 256), -- Radiant Triangle highground
 					Vector(-3250, -1450, 128), -- Inner Triangle sweep
@@ -120,13 +120,25 @@ function M.Init(S, State, common)
 			local entry = r.waypoints[1]
 			local d = (squadCenter ~= nil and entry ~= nil) and J.GetDistance(squadCenter, entry) or 4500
 			local sc = -d * 0.40 + (kind == "large" and 900 or (kind == "small" and 550 or 200))
-			-- Bonus when corresponding enemy outer T1/T2 is down (safer corridor)
+			-- Bonus when corresponding enemy outer T1/T2 is down; heavy penalty on intact 2-tower Triangle TP killbox
 			if kind == "large" then
 				local t1Slot = (tm == TEAM_RADIANT) and TOWER_TOP_1 or TOWER_BOT_1
 				if GetTower(enTeam, t1Slot) == nil then sc = sc + 850 end
 			elseif kind == "small" then
 				local t1Slot = (tm == TEAM_RADIANT) and TOWER_BOT_1 or TOWER_TOP_1
-				if GetTower(enTeam, t1Slot) == nil then sc = sc + 750 end
+				local t2Slot = (tm == TEAM_RADIANT) and TOWER_BOT_2 or TOWER_TOP_2
+				local t1Tw = GetTower(enTeam, t1Slot)
+				local t2Tw = GetTower(enTeam, t2Slot)
+				local midT2 = GetTower(enTeam, TOWER_MID_2)
+				local t1Alive = (t1Tw ~= nil and not t1Tw:IsNull() and t1Tw:IsAlive())
+				local t2Alive = (t2Tw ~= nil and not t2Tw:IsNull() and t2Tw:IsAlive())
+				local midT2Alive = (midT2 ~= nil and not midT2:IsNull() and midT2:IsAlive())
+				if not t1Alive then sc = sc + 750 end
+				if t2Alive and midT2Alive then
+					sc = sc - 1400 - (t1Alive and 600 or 0)
+				elseif not t2Alive or not midT2Alive then
+					sc = sc + 650
+				end
 			end
 			if sc > bestScore then
 				bestScore = sc

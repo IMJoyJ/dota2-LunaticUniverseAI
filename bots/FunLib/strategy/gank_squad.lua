@@ -35,19 +35,14 @@ function M.Init(S, State, common)
 		local unsafe = (targetLoc ~= nil and J.GetDistance(rally, targetLoc) < 1500)
 		if not unsafe then
 			for _, enemy in pairs(State.enemies) do
-				if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0)
-				and enemy.lastSeenAgo <= 12.0 and J.GetDistance(rally, enemy.lastLoc) < 1450 then
-					unsafe = true; break
-				end
+				if enemy.alive and enemy.lastLoc ~= nil and (enemy.lastLoc.x ~= 0 or enemy.lastLoc.y ~= 0) and enemy.lastSeenAgo <= 12.0 and J.GetDistance(rally, enemy.lastLoc) < 1450 then unsafe = true; break end
 			end
 		end
 		if not unsafe then
 			local enTeam = GetOpposingTeam()
 			for _, slot in ipairs({ TOWER_TOP_1, TOWER_MID_1, TOWER_BOT_1, TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2, TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3 }) do
 				local tw = GetTower(enTeam, slot)
-				if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(rally, tw:GetLocation()) < 1450 then
-					unsafe = true; break
-				end
+				if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(rally, tw:GetLocation()) < 1450 then unsafe = true; break end
 			end
 		end
 		if unsafe and fountain ~= nil then rally = J.VectorTowards(rally, fountain, 750) end
@@ -383,50 +378,45 @@ function M.Init(S, State, common)
 		local bestLoc, bestScore = nil, -999999
 
 		local enemyT2Alive = 0
-		for _, sl2 in ipairs({ TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }) do
-			local tw2 = GetTower(enemyTeam, sl2)
-			if tw2 ~= nil and not tw2:IsNull() and tw2:IsAlive() then enemyT2Alive = enemyT2Alive + 1 end
-		end
-		local minEnemyAncDist = (enemyT2Alive >= 2) and 4400 or 4050
-		local alliedObsWards = {}
+		local function TwUp(sl) local tw = GetTower(enemyTeam, sl); return tw ~= nil and not tw:IsNull() and tw:IsAlive() end
+		for _, sl2 in ipairs({ TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2 }) do if TwUp(sl2) then enemyT2Alive = enemyT2Alive + 1 end end
+		local minEnemyAncDist, alliedObsWards, deathballLocs, carryHuntLocs = (enemyT2Alive >= 2) and 4400 or 4050, {}, {}, {}
 		for _, w in pairs(GetUnitList(UNIT_LIST_ALLIED_WARDS) or {}) do
-			if w ~= nil and not w:IsNull() and w:IsAlive() and w:GetUnitName() == 'npc_dota_observer_wards' then
-				alliedObsWards[#alliedObsWards + 1] = w:GetLocation()
-			end
+			if w ~= nil and not w:IsNull() and w:IsAlive() and w:GetUnitName() == 'npc_dota_observer_wards' then alliedObsWards[#alliedObsWards + 1] = w:GetLocation() end
 		end
-
-		local deathballLocs, carryHuntLocs = {}, {}
 		local zonesInv = S.GetEnemyCoreAndClusterZones and S.GetEnemyCoreAndClusterZones(25.0) or {}
 		for _, z in ipairs(zonesInv) do
 			if z.isCluster and (z.clusterSize or 0) >= 3 then deathballLocs[#deathballLocs + 1] = z.loc
 			elseif z.isCore and (not z.isCluster or (z.clusterSize or 0) <= 2) then carryHuntLocs[#carryHuntLocs + 1] = z.loc end
 		end
+		local behindPick = S.IsTeamBehind()
+		local triLocked = TwUp(enemyTeam == TEAM_RADIANT and TOWER_TOP_2 or TOWER_BOT_2) and TwUp(TOWER_MID_2)
+			and (behindPick or TwUp(enemyTeam == TEAM_RADIANT and TOWER_TOP_1 or TOWER_BOT_1))
 		for _, sp in pairs(spawners) do
 			if sp ~= nil and sp.location ~= nil and sp.team ~= myTeam then
 				local loc, isAncient = sp.location, (sp.type == "ancient")
-				local dOurAnc = (ourAncLoc ~= nil) and J.GetDistance(loc, ourAncLoc) or 7000
-				local isFarCorner = (math.abs(loc.x) > 5800 and math.abs(loc.y) > 5800)
-				local inDeathball = false
+				local qInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
+				local dOurAnc, isFarCorner, inDeathball = (ourAncLoc ~= nil) and J.GetDistance(loc, ourAncLoc) or 7000, (math.abs(loc.x) > 5800 and math.abs(loc.y) > 5800), false
 				for _, dbLoc in ipairs(deathballLocs) do if J.GetDistance(loc, dbLoc) <= 2000 then inDeathball = true; break end end
 				if (not isAncient or (botLv or 10) >= 10) and not isFarCorner and not inDeathball
+				and not (triLocked and qInfo ~= nil and qInfo.quadrant == "enemy_triangle")
 				and (enemyAncLoc == nil or J.GetDistance(loc, enemyAncLoc) >= minEnemyAncDist) then
-					local underTower = false
+					local underTower, nearOuterCnt = false, 0
 					for idxT, slot in ipairs(ENEMY_FORT_TOWERS) do
 						local tw = GetTower(enemyTeam, slot)
-						local margin = (idxT <= 3) and 1050 or ((idxT <= 6) and 1250 or 1600)
-						if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(loc, tw:GetLocation()) <= margin then underTower = true; break end
+						if tw ~= nil and not tw:IsNull() and tw:IsAlive() then
+							local dTw = J.GetDistance(loc, tw:GetLocation())
+							local margin = (idxT <= 3) and 1050 or ((idxT <= 6) and (behindPick and 1850 or 1350) or 1600)
+							if dTw <= margin then underTower = true; break end
+							if idxT <= 6 and dTw <= 2550 then nearOuterCnt = nearOuterCnt + 1 end
+						end
 					end
-					if not underTower then
+					if not underTower and nearOuterCnt < 2 then
 						local recentlyCleared = false
 						for _, vLoc in ipairs(visitedLocs or {}) do if J.GetDistance(loc, vLoc) <= 500 then recentlyCleared = true; break end end
 						if not recentlyCleared then
-							local sc = -dOurAnc * 0.18
-							if preferLoc ~= nil then sc = sc - J.GetDistance(loc, preferLoc) * 0.40 end
-							for _, cLoc in ipairs(carryHuntLocs) do
-								if J.GetDistance(loc, cLoc) <= 2600 then sc = sc + 1150; break end
-							end
-							local qInfo = S.GetLocationControlInfo and S.GetLocationControlInfo(loc) or nil
-							if qInfo ~= nil then sc = sc + (qInfo.control or 0) * 550 end
+							local sc = -dOurAnc * 0.18 + (preferLoc ~= nil and (-J.GetDistance(loc, preferLoc) * 0.40) or 0) + (qInfo ~= nil and ((qInfo.control or 0) * 550) or 0)
+							for _, cLoc in ipairs(carryHuntLocs) do if J.GetDistance(loc, cLoc) <= 2600 then sc = sc + 1150; break end end
 							for _, wLoc in ipairs(alliedObsWards) do if J.GetDistance(loc, wLoc) <= 1700 then sc = sc + 650; break end end
 							if isAncient then sc = sc + 420 end
 							if sp.type == "large" then sc = sc + 280 end
@@ -449,20 +439,13 @@ function M.Init(S, State, common)
 		if plan.targetLoc ~= nil then
 			plan.visitedCamps[#plan.visitedCamps + 1] = plan.targetLoc
 		end
-		-- Refresh visited list after crossing minute :00 neutral respawn
 		local curMin = math.floor(now / 60)
-		if plan.visitedMin ~= curMin then
-			plan.visitedMin = curMin
-			plan.visitedCamps = plan.targetLoc and { plan.targetLoc } or {}
-		end
-		local myTeam = GetTeam()
-		local enemyAncient = GetAncient(GetOpposingTeam())
+		if plan.visitedMin ~= curMin then plan.visitedMin, plan.visitedCamps = curMin, plan.targetLoc and { plan.targetLoc } or {} end
+		local myTeam, enemyAncient = GetTeam(), GetAncient(GetOpposingTeam())
 		local refLoc = (bot ~= nil and not bot:IsNull()) and bot:GetLocation() or plan.targetLoc
 		local botLv = (bot ~= nil and not bot:IsNull()) and bot:GetLevel() or 10
 		local nextLoc = PickEnemyJungleCamp(myTeam, enemyAncient, refLoc, plan.visitedCamps, botLv)
-		if nextLoc == nil or (plan.targetLoc ~= nil and J.GetDistance(nextLoc, plan.targetLoc) <= 500) then
-			-- All safe enemy camps cleared this minute -> end invasion cleanly instead of idling on empty dirt!
-			State.gankPlan = nil
+		if nextLoc == nil or (plan.targetLoc ~= nil and J.GetDistance(nextLoc, plan.targetLoc) <= 500) then State.gankPlan = nil
 			return nil
 		end
 		plan.targetLoc = nextLoc
@@ -587,14 +570,17 @@ function M.Init(S, State, common)
 					end
 					local nearFort = IsNearEnemyFortification(target.lastLoc, enemyAncient)
 					local canDiveFort = nearFort and S.CanSquadDiveEnemyTower ~= nil and S.CanSquadDiveEnemyTower(squadUnits, target, target.lastLoc)
-					-- Also abort deep enemy-T2 chases when behind and target retreated within 1400u of a surviving enemy T2/T3!
 					local deepBehindAbort = false
-					if not nearFort and S.IsTeamBehind() and (target.hp or 1.0) >= 0.45 then
-						local enTeamH = GetOpposingTeam()
-						for _, sl in ipairs({ TOWER_TOP_2, TOWER_MID_2, TOWER_BOT_2, TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3 }) do
-							local tw = GetTower(enTeamH, sl)
-							if tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(target.lastLoc, tw:GetLocation()) <= 1400 then
-								deepBehindAbort = true; break
+					if not nearFort and (target.hp or 1.0) >= 0.45 then
+						local enTeamH, unconfBackup = GetOpposingTeam(), 0
+						for epid, enH in pairs(State.enemies) do
+							if epid ~= plan.targetPid and enH.alive and not (enH.lastLoc ~= nil and (enH.lastLoc.x ~= 0 or enH.lastLoc.y ~= 0) and (enH.lastSeenAgo or 999) <= 8.0 and J.GetDistance(enH.lastLoc, target.lastLoc) >= 3400) then unconfBackup = unconfBackup + 1 end
+						end
+						if S.IsTeamBehind() or (#(plan.squadList or {}) <= 3 and unconfBackup >= 2) then
+							for idxD, sl in ipairs(ENEMY_FORT_TOWERS) do
+								local tw = GetTower(enTeamH, sl)
+								local lim = (idxD <= 3) and ((S.IsTeamBehind() and #(plan.squadList or {}) <= 3 and unconfBackup >= 2) and 1450 or 0) or 1850
+								if lim > 0 and tw ~= nil and not tw:IsNull() and tw:IsAlive() and J.GetDistance(target.lastLoc, tw:GetLocation()) <= lim then deepBehindAbort = true; break end
 							end
 						end
 					end
@@ -790,9 +776,15 @@ function M.Init(S, State, common)
 			if now >= invadeStart and (now - State.lastJungleInvadeAt) >= invadeCD and not enemyGroupPushingNow then
 				local botLv = (bot ~= nil and not bot:IsNull()) and bot:GetLevel() or 10
 				local safeRoute = S.PickSafeInvadeRouteForSquad and S.PickSafeInvadeRouteForSquad(myTeam, squadCenter) or nil
-				local spot = PickEnemyJungleCamp(myTeam, enemyAncient, anchorLoc, nil, botLv)
-				if spot == nil and safeRoute ~= nil and safeRoute.camps ~= nil then
-					spot = safeRoute.camps[1]
+				local campPref = (safeRoute ~= nil and safeRoute.zone ~= "small" and safeRoute.camps ~= nil and safeRoute.camps[1] ~= nil and (anchorLoc == nil or (S.GetLocationControlInfo ~= nil and S.GetLocationControlInfo(anchorLoc).quadrant == "enemy_triangle"))) and safeRoute.camps[1] or anchorLoc
+				local spot = PickEnemyJungleCamp(myTeam, enemyAncient, campPref, nil, botLv)
+				if spot == nil and safeRoute ~= nil and safeRoute.camps ~= nil and not IsNearEnemyFortification(safeRoute.camps[1], enemyAncient) then
+					local nearTwFallback, enTeamFb = 0, GetOpposingTeam()
+					for iF = 1, 6 do
+						local twF = GetTower(enTeamFb, ENEMY_FORT_TOWERS[iF])
+						if twF ~= nil and not twF:IsNull() and twF:IsAlive() and J.GetDistance(safeRoute.camps[1], twF:GetLocation()) <= 2550 then nearTwFallback = nearTwFallback + 1 end
+					end
+					if nearTwFallback < 2 then spot = safeRoute.camps[1] end
 				end
 				if spot ~= nil then
 					local tPower = math.max(maxMissingPower, 6000)

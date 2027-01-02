@@ -195,6 +195,7 @@ local BASE_THREAT_RADIUS = ____cache.BASE_THREAT_RADIUS
 local ComputeDefendFormationLoc = ____cache.ComputeDefendFormationLoc
 local getDefendState = ____cache.getDefendState
 local GetHighGroundEdgeWaitPoint = ____cache.GetHighGroundEdgeWaitPoint
+local GetSafeHighGroundApproachLoc = ____cache.GetSafeHighGroundApproachLoc
 local IsBaseThreatActive = ____cache.IsBaseThreatActive
 local IsValidBuildingTarget = ____cache.IsValidBuildingTarget
 local nTeam = ____cache.nTeam
@@ -212,84 +213,6 @@ else
     ____Customize_Enable_0 = 1
 end
 ____Customize_1.ThinkLess = ____Customize_Enable_0
---- Prevent outside-base defenders returning to a threatened T3 High Ground from walking straight
--- through >=2 sieging enemies standing at the ramp outside (e.g. Bot -> Mid T3 walking directly
--- into a 5-man Mid siege!). Reroutes safely through the enemy-free sidelane HG gate / Fountain side.
-local function GetSafeHighGroundApproachLoc(bot, dest, teamFtn, ancient)
-    if not dest or not teamFtn or not ancient then
-        return dest
-    end
-    local botLoc = bot:GetLocation()
-    local ancLoc = ancient:GetLocation()
-    local distToAnc = GetUnitToLocationDistance(bot, ancLoc)
-    local ancH = GetHeightLevel and GetHeightLevel(ancLoc) or nil
-    local ____temp_2
-    if ancH ~= nil then
-        ____temp_2 = GetHeightLevel(botLoc) >= ancH and distToAnc <= 3200
-    else
-        ____temp_2 = distToAnc <= 2200
-    end
-    local onBasePlateau = ____temp_2
-    if onBasePlateau then
-        return dest
-    end
-    local dx = dest.x - botLoc.x
-    local dy = dest.y - botLoc.y
-    local segLenSq = dx * dx + dy * dy
-    if segLenSq < 1200 * 1200 then
-        return dest
-    end
-    local enTeam = GetOpposingTeam()
-    local enIds = GetTeamPlayers(enTeam) or ({})
-    local blockers = 0
-    local bxSum = 0
-    local bySum = 0
-    for ____, pid in ipairs(enIds) do
-        if IsHeroAlive(pid) then
-            local info = GetHeroLastSeenInfo(pid)
-            if info and info[1] and info[1].location and info[1].time_since_seen <= 10 then
-                local el = info[1].location
-                local t = ((el.x - botLoc.x) * dx + (el.y - botLoc.y) * dy) / segLenSq
-                if t > 0.06 and t < 0.94 then
-                    local px = botLoc.x + t * dx
-                    local py = botLoc.y + t * dy
-                    local perpDist = math.sqrt((el.x - px) * (el.x - px) + (el.y - py) * (el.y - py))
-                    if perpDist <= 1650 then
-                        blockers = blockers + 1
-                        bxSum = bxSum + el.x
-                        bySum = bySum + el.y
-                    end
-                end
-            end
-        end
-    end
-    if blockers < 2 then
-        return dest
-    end
-    local blockCenter = Vector(bxSum / blockers, bySum / blockers, 128)
-    local cands = {teamFtn}
-    for ____, sl in ipairs({Tower.Top3, Tower.Bot3}) do
-        local tw = GetTower(nTeam, sl)
-        if tw and not tw:IsNull() then
-            cands[#cands + 1] = jmz.AdjustLocationWithOffsetTowardsFountain(
-                tw:GetLocation(),
-                350
-            )
-        end
-    end
-    local bestGate = teamFtn
-    local bestScore = -999999
-    for ____, g in ipairs(cands) do
-        local distFromBlockers = jmz.GetDistance(g, blockCenter)
-        local distFromBot = jmz.GetDistance(botLoc, g)
-        local sc = distFromBlockers * 1.6 - distFromBot * 0.45
-        if distFromBlockers >= 2000 and sc > bestScore then
-            bestScore = sc
-            bestGate = g
-        end
-    end
-    return bestGate
-end
 local function TryHighGroundCreepAggroPull(bot, edgeInside, ancient, attackRange, now)
     if attackRange > 350 or not ancient then
         return false
@@ -599,15 +522,22 @@ function ____exports.DefendThink(bot, lane)
             )
             local teamGatheredOnHG = effHealthyAtHG >= minHoldAllies or effHealthyAtHG >= effEnHG or effHealthyAtHG >= 4
             local deadCoreSoonHG = 0
+            local deadTopCoreHG = false
             do
                 local i = 1
                 while i <= 5 do
                     local m = GetTeamMember(i)
-                    if m and not m:IsNull() and not m:IsAlive() and jmz.GetPosition(m) <= 3 then
-                        local mResp = m
-                        local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
-                        if rt > 0 and rt <= 18 then
-                            deadCoreSoonHG = deadCoreSoonHG + 1
+                    if m and not m:IsNull() and not m:IsAlive() then
+                        local mPos = jmz.GetPosition(m)
+                        if mPos <= 2 then
+                            deadTopCoreHG = true
+                        end
+                        if mPos <= 3 then
+                            local mResp = m
+                            local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
+                            if rt > 0 and rt <= 22 then
+                                deadCoreSoonHG = deadCoreSoonHG + 1
+                            end
                         end
                     end
                     i = i + 1
@@ -615,9 +545,11 @@ function ____exports.DefendThink(bot, lane)
             end
             local enemyAegisHG = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
             local waitCoreRespawnHG = deadCoreSoonHG >= 1 and effHealthyAtHG <= 3 and effEnHG >= effHealthyAtHG + 2 and (hgFight.ratio < 0.95 or baseFightHG.ratio < 0.95)
-            local downBodiesOutnumberedHG = effEnHG >= 4 and effHealthyAtHG <= 3 and (effHealthyAtHG <= effEnHG - 2 or enemyAegisHG or hgSuicide or waitCoreRespawnHG)
-            local staggerHGWait = buildingTier == 3 and not ancientEmergency and effEnHG >= 3 and effHealthyAtHG < minHoldAllies and (aliveAlliesNow > effHealthyAtHG or effHealthyAtHG <= 2 or downBodiesOutnumberedHG)
-            local soloOutnumberedHG = not teamGatheredOnHG and effHealthyAtHG <= 2 and effEnHG >= effHealthyAtHG + 2 and hgSuicide and not ancientEmergency and buildingTier < 4
+            local downBodiesOutnumberedHG = effEnHG >= 4 and effHealthyAtHG <= 3 and (effHealthyAtHG <= effEnHG - 2 or enemyAegisHG or hgSuicide or waitCoreRespawnHG) or effEnHG >= 5 and effHealthyAtHG <= 4 and deadTopCoreHG and (enemyAegisHG or hgSuicide or hgFight.ratio < 0.72 or baseFightHG.ratio < 0.72)
+            local isT4DefenseHG = buildingTier >= 4 or bld ~= nil and (bld == t4aHG or bld == t4bHG)
+            local t4BothHealthyHG = IsValidBuildingTarget(t4aHG) and IsValidBuildingTarget(t4bHG) and jmz.GetHP(t4aHG) >= 0.5 and jmz.GetHP(t4bHG) >= 0.5
+            local staggerHGWait = not ancientExposedHG and not ancientEmergency and effEnHG >= 3 and (not isT4DefenseHG and (effHealthyAtHG < minHoldAllies and (aliveAlliesNow > effHealthyAtHG or effHealthyAtHG <= 2) or downBodiesOutnumberedHG) or isT4DefenseHG and t4BothHealthyHG and effHealthyAtHG <= 2 and effEnHG >= 4)
+            local soloOutnumberedHG = not teamGatheredOnHG and effHealthyAtHG <= 2 and effEnHG >= effHealthyAtHG + 2 and hgSuicide and not ancientExposedHG and not ancientEmergency and (not isT4DefenseHG or t4BothHealthyHG)
             local focusOnHGPlateau = ancHStag == nil or GetHeightLevel(focusTarget:GetLocation()) >= ancHStag
             local canFinishWoundedOnHG = focusOnHGPlateau and targetDistToHub <= 1150 and jmz.GetHP(focusTarget) <= 0.34 and jmz.GetHP(bot) >= 0.62 and effHealthyAtHG >= 2
             local severelyOutmatched = (staggerHGWait or soloOutnumberedHG) and not canFinishWoundedOnHG
@@ -661,6 +593,15 @@ function ____exports.DefendThink(bot, lane)
                     ))
                     return
                 end
+                if closestEnemyDist >= 900 and TryHighGroundCreepAggroPull(
+                    bot,
+                    edgeInside,
+                    ancient,
+                    attackRange,
+                    now
+                ) then
+                    return
+                end
                 local safeCreeps = bot:GetNearbyLaneCreeps(
                     math.min(attackRange + 80, 750),
                     true
@@ -687,12 +628,14 @@ function ____exports.DefendThink(bot, lane)
             local botLocHG = bot:GetLocation()
             local focusOffHG = ancHeight ~= nil and GetHeightLevel(focusLocHG) < ancHeight
             local botOffHG = ancHeight ~= nil and GetHeightLevel(botLocHG) < ancHeight
-            local maxChaseFromHub = buildingTier == 3 and (focusOffHG and (holdHGStrict and 380 or 620) or (holdHGStrict and 720 or 1150)) or 1150
+            local maxChaseFromHub = buildingTier == 3 and not isT4DefenseHG and (focusOffHG and (holdHGStrict and 380 or 620) or (holdHGStrict and 720 or 1150)) or 1150
             local distToFocusHG = GetUnitToUnitDistance(bot, focusTarget)
             local desiredStandRange = math.max(120, attackRange - 30)
             local attackPosHG = distToFocusHG > desiredStandRange and jmz.VectorTowards(focusLocHG, botLocHG, desiredStandRange) or botLocHG
             local attackPosOffHG = ancHeight ~= nil and GetHeightLevel(attackPosHG) < ancHeight
-            local targetOffHG = buildingTier == 3 and focusOffHG and holdHGStrict and (botOffHG or attackPosOffHG or distToFocusHG > desiredStandRange)
+            local hubAncDist = ancLocHG ~= nil and jmz.GetDistance(hub, ancLocHG) or 0
+            local attackPastT3Lip = buildingTier == 3 and not isT4DefenseHG and ancLocHG ~= nil and effHealthyAtHG < effEnHG and effEnHG >= 3 and jmz.GetDistance(focusLocHG, ancLocHG) > hubAncDist + 160 and jmz.GetDistance(attackPosHG, ancLocHG) > hubAncDist + 110 and jmz.GetHP(focusTarget) >= 0.22
+            local targetOffHG = buildingTier == 3 and focusOffHG and holdHGStrict and (botOffHG or attackPosOffHG or distToFocusHG > desiredStandRange) or attackPastT3Lip
             if (targetDistToHub > maxChaseFromHub or targetOffHG) and not ancientEmergency then
                 jmz.ClearCombatTarget(bot)
                 bot._hgHoldUntil = now + 0.65

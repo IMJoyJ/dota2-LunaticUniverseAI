@@ -358,7 +358,7 @@ function M.Register( X, state )
 			local ancLoc = ancient:GetLocation()
 			local directAncientAssault = (J.Utils and J.Utils.CountEnemyHeroesNear and J.Utils.CountEnemyHeroesNear(ancLoc, 1850) or 0) >= 1
 			local nBaseReadyAllies = 0
-			local soonOrBbAllies = 0
+			local soonRespawnAllies = 0
 			for i = 1, 5 do
 				local m = GetTeamMember(i)
 				if m ~= nil and not m:IsNull() and m ~= state.bot then
@@ -373,36 +373,79 @@ function M.Register( X, state )
 						if dAnc <= 3800 or canTpHome then
 							nBaseReadyAllies = nBaseReadyAllies + 1
 						end
-					elseif (m:GetRespawnTime() or 99) <= 10.0 or (m.HasBuyback and m:HasBuyback()) then
-						soonOrBbAllies = soonOrBbAllies + 1
+					elseif (m:GetRespawnTime() or 99) <= 10.0 then
+						soonRespawnAllies = soonRespawnAllies + 1
 					end
 				end
 			end
 			local anyHGBreachOrLowT3 = false
 			local ancHBB = (GetHeightLevel ~= nil) and GetHeightLevel(ancLoc) or nil
+			local enemyHeroLocsBB = {}
+			for _, enU in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
+				if J.IsValidHero(enU) and not J.IsSuspiciousIllusion(enU) then
+					local eLocB = enU:GetLocation()
+					if eLocB ~= nil then enemyHeroLocsBB[#enemyHeroLocsBB + 1] = eLocB end
+				end
+			end
 			if ancHBB ~= nil then
 				local onPlatEn = 0
-				for _, enU in pairs(GetUnitList(UNIT_LIST_ENEMY_HEROES) or {}) do
-					if J.IsValidHero(enU) and not J.IsSuspiciousIllusion(enU) then
-						local eLocB = enU:GetLocation()
-						if eLocB ~= nil and GetHeightLevel(eLocB) >= ancHBB and J.GetDistance(eLocB, ancLoc) <= 3250 then
-							onPlatEn = onPlatEn + 1
-						end
+				for _, eLocB in ipairs(enemyHeroLocsBB) do
+					if GetHeightLevel(eLocB) >= ancHBB and J.GetDistance(eLocB, ancLoc) <= 3250 then
+						onPlatEn = onPlatEn + 1
 					end
 				end
 				if onPlatEn >= 2 then anyHGBreachOrLowT3 = true end
 			end
 			if not anyHGBreachOrLowT3 then
-				for _, sl in ipairs({ TOWER_TOP_3, TOWER_MID_3, TOWER_BOT_3, TOWER_BASE_1, TOWER_BASE_2 }) do
-					local twB = GetTower(GetTeam(), sl)
-					if twB == nil or twB:IsNull() or not twB:IsAlive() or (twB:GetHealth() / math.max(1, twB:GetMaxHealth())) < 0.65 then
-						anyHGBreachOrLowT3 = true
-						break
+				local t3RaxPairs = {
+					{ TOWER_TOP_3, BARRACKS_TOP_MELEE, BARRACKS_TOP_RANGED },
+					{ TOWER_MID_3, BARRACKS_MID_MELEE, BARRACKS_MID_RANGED },
+					{ TOWER_BOT_3, BARRACKS_BOT_MELEE, BARRACKS_BOT_RANGED },
+				}
+				for _, pair in ipairs(t3RaxPairs) do
+					local twB = GetTower(GetTeam(), pair[1])
+					local bAnchor = nil
+					local damagedOrDead = false
+					if twB ~= nil and not twB:IsNull() and twB:IsAlive() then
+						if (twB:GetHealth() / math.max(1, twB:GetMaxHealth())) < 0.65 then
+							bAnchor = twB:GetLocation()
+							damagedOrDead = true
+						end
+					else
+						-- Only treat an already-fallen T3 lane as an active HG breach if an enemy is ACTUALLY near that lane's barracks!
+						local rM = GetBarracks(GetTeam(), pair[2])
+						local rR = GetBarracks(GetTeam(), pair[3])
+						if rM ~= nil and not rM:IsNull() and rM:IsAlive() then bAnchor = rM:GetLocation(); damagedOrDead = true
+						elseif rR ~= nil and not rR:IsNull() and rR:IsAlive() then bAnchor = rR:GetLocation(); damagedOrDead = true end
 					end
+					if damagedOrDead and bAnchor ~= nil then
+						for _, eLocB in ipairs(enemyHeroLocsBB) do
+							if J.GetDistance(eLocB, bAnchor) <= 2000 then
+								anyHGBreachOrLowT3 = true
+								break
+							end
+						end
+					end
+					if anyHGBreachOrLowT3 then break end
 				end
 			end
-			local canFormRealDefense = (nBaseReadyAllies + 1 >= math.min(3, nEnemyCount))
-				or (nBaseReadyAllies + 1 + soonOrBbAllies >= math.min(4, nEnemyCount) and nBaseReadyAllies >= 1)
+			if not anyHGBreachOrLowT3 then
+				for _, sl in ipairs({ TOWER_BASE_1, TOWER_BASE_2 }) do
+					local twB = GetTower(GetTeam(), sl)
+					if twB == nil or twB:IsNull() or not twB:IsAlive() or (twB:GetHealth() / math.max(1, twB:GetMaxHealth())) < 0.65 then
+						for _, eLocB in ipairs(enemyHeroLocsBB) do
+							if J.GetDistance(eLocB, ancLoc) <= 2600 then
+								anyHGBreachOrLowT3 = true
+								break
+							end
+						end
+					end
+					if anyHGBreachOrLowT3 then break end
+				end
+			end
+			local minDefNeeded = (nEnemyCount >= 4) and 4 or math.min(3, nEnemyCount)
+			local canFormRealDefense = (nBaseReadyAllies + 1 >= minDefNeeded)
+				or (nBaseReadyAllies + 1 + soonRespawnAllies >= minDefNeeded and nBaseReadyAllies >= 2)
 			local worthBaseBuyback = directAncientAssault or anyHGBreachOrLowT3 or nBaseReadyAllies < 3
 			if nEnemyCount > 0 and nEnemyCount >= nBaseReadyAllies and worthBaseBuyback and (directAncientAssault or canFormRealDefense)
 			then

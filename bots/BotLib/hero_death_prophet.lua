@@ -46,7 +46,7 @@ local tAllAbilityBuildList = {
 local nAbilityBuildList
 local nTalentBuildList
 
-if sRole == "pos_2"
+if sRole == "pos_1" or sRole == "pos_2"
 then
     nAbilityBuildList   = tAllAbilityBuildList[1]
     nTalentBuildList    = J.Skill.GetTalentBuild(tTalentTreeList[1])
@@ -109,7 +109,27 @@ sRoleItemsBuyList['pos_3'] = {
 	"item_moon_shard",
 }
 
-sRoleItemsBuyList['pos_1'] = sRoleItemsBuyList['pos_3']
+sRoleItemsBuyList['pos_1'] = {
+	"item_tango",
+	"item_double_branches",
+	"item_faerie_fire",
+	"item_circlet",
+
+	"item_magic_wand",
+	"item_null_talisman",
+	"item_phase_boots",
+	"item_cyclone",
+	"item_kaya_and_sange",--
+	"item_black_king_bar",--
+	"item_shivas_guard",--
+	"item_ultimate_scepter",
+	"item_aghanims_shard",
+	"item_wind_waker",--
+	"item_travel_boots",
+	"item_travel_boots_2",--
+	"item_ultimate_scepter_2",
+	"item_moon_shard",
+}
 
 sRoleItemsBuyList['pos_4'] = {
 	"item_tango",

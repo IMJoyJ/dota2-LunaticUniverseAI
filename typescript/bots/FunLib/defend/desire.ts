@@ -382,7 +382,8 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                 const needBldDef = creepsNearBaseBld >= 10 ? 2 : 1;
                 const bldLoc = furthestBuilding.GetLocation();
                 const inTpBld = getIncomingAllyTpPids(bldLoc, 2800, nowBldDef);
-                const bldCands: { pid: number; inTp: boolean; hasAegis: boolean; nearBld: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
+                const bldCands: { pid: number; inTp: boolean; hasAegis: boolean; inPushCore: boolean; nearBld: boolean; canTp: boolean; rolePrio: number; dist: number }[] = [];
+                const bldHpFrac = furthestBuilding.GetMaxHealth() > 0 ? curBldHp / furthestBuilding.GetMaxHealth() : 1.0;
                 for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
                     const m = GetTeamMember(i);
                     if (m && !m.IsNull() && m.IsAlive() && !m.IsIllusion()) {
@@ -392,13 +393,15 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
                         const p = jmz.GetPosition(m);
                         const isInTp = inTpBld[pid] === true;
                         const hasAegis = m.FindItemSlot("item_aegis") >= 0;
+                        const inPushCore = bldHpFrac > 0.35 && p <= 2 && Strategy.ShouldJoinPushCampaign !== undefined && Strategy.ShouldJoinPushCampaign(m);
                         const rolePrio = creepsNearBaseBld >= 7 ? (p === 3 ? 0 : p >= 4 ? 1 : 2) : p >= 4 ? 0 : p === 3 ? 1 : 2;
-                        bldCands.push({ pid, inTp: isInTp, hasAegis, nearBld: d <= 2200, canTp: d <= 2200 || isInTp || jmz.CanCastAbility(tp), rolePrio, dist: d });
+                        bldCands.push({ pid, inTp: isInTp, hasAegis, inPushCore, nearBld: d <= 2200, canTp: d <= 2200 || isInTp || jmz.CanCastAbility(tp), rolePrio, dist: d });
                     }
                 }
                 bldCands.sort((a, b) => {
                     if (a.inTp !== b.inTp) return a.inTp ? -1 : 1;
                     if (a.hasAegis !== b.hasAegis) return a.hasAegis ? 1 : -1;
+                    if (a.inPushCore !== b.inPushCore) return a.inPushCore ? 1 : -1;
                     if (a.nearBld !== b.nearBld) return a.nearBld ? -1 : 1;
                     if (a.canTp !== b.canTp) return a.canTp ? -1 : 1;
                     if (a.rolePrio !== b.rolePrio) return a.rolePrio - b.rolePrio;
@@ -427,6 +430,10 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
 
     // Don't abandon a team push to defend an outer T1/T2 from creeps alone (never blocks HG/T4/Ancient defense!)
     if (!panic.active && buildingTier <= 2 && defenseEval.attackerCount === 0) {
+        if (Strategy.ShouldJoinPushCampaign !== undefined && Strategy.ShouldJoinPushCampaign(bot)) {
+            setDefendReason(bot, lane, "skip_push_campaign_pure_creep");
+            return BotModeDesire.None;
+        }
         let teamIsPushing = false;
         for (let i = 1; i <= GetTeamPlayers(nTeam).length; i++) {
             const member = GetTeamMember(i);
@@ -686,29 +693,48 @@ export function GetDefendDesireHelper(bot: Unit, lane: Lane): BotModeDesire {
     const effHealthyAtTower = healthyAlliesAtTower + tpReinforceAtTower;
     const aliveAlliesDes = jmz.GetNumOfAliveHeroes(false);
     let deadCoreSoonDes = 0;
+    let deadTopCoreDes = false;
     if (buildingTier >= 3) {
         for (let i = 1; i <= 5; i++) {
             const m = GetTeamMember(i);
-            if (m && !m.IsNull() && !m.IsAlive() && jmz.GetPosition(m) <= 3) {
-                const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
-                const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
-                if (rt > 0 && rt <= 18) deadCoreSoonDes++;
+            if (m && !m.IsNull() && !m.IsAlive()) {
+                const mPos = jmz.GetPosition(m);
+                if (mPos <= 2) deadTopCoreDes = true;
+                if (mPos <= 3) {
+                    const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
+                    const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
+                    if (rt > 0 && rt <= 22) deadCoreSoonDes++;
+                }
             }
         }
     }
     const baseFightDes = buildingTier >= 3 && ancient !== null ? Strategy.EvaluateAreaFight(useAncRadiusForAllies ? ancient.GetLocation() : hub, 1800, bot) : null;
+    const enemyAegisDes = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
     const needTowerDefenders = effEnemyCountHub >= 4 ? 4 : math.min(3, math.max(2, effEnemyCountHub));
+    const isT4DefenseDes =
+        buildingTier >= 4 || (furthestBuilding !== null && (furthestBuilding === t4aDes || furthestBuilding === t4bDes));
+    const t4BothHealthyDes =
+        IsValidBuildingTarget(t4aDes) &&
+        IsValidBuildingTarget(t4bDes) &&
+        jmz.GetHP(t4aDes) >= 0.50 &&
+        jmz.GetHP(t4bDes) >= 0.50;
     const severelyStaggeredHG =
         buildingTier >= 3 &&
         !ancientExposedDesire &&
-        ((effHealthyAtTower <= 2 && effEnemyCountHub >= effHealthyAtTower + 2) ||
-            (effHealthyAtTower <= 3 &&
-                effEnemyCountHub >= 4 &&
-                (effEnemyCountHub >= effHealthyAtTower + 2 ||
-                    aliveAlliesDes > effHealthyAtTower ||
-                    (baseFightDes !== null && baseFightDes.suicide) ||
-                    (deadCoreSoonDes >= 1 && (baseFightDes === null || baseFightDes.ratio < 0.98)))));
-    const enemyAegisDes = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
+        ((effHealthyAtTower <= 2 &&
+            effEnemyCountHub >= effHealthyAtTower + 2 &&
+            (!isT4DefenseDes || t4BothHealthyDes)) ||
+            (!isT4DefenseDes &&
+                ((effHealthyAtTower <= 3 &&
+                    effEnemyCountHub >= 4 &&
+                    (effEnemyCountHub >= effHealthyAtTower + 2 ||
+                        aliveAlliesDes > effHealthyAtTower ||
+                        (baseFightDes !== null && baseFightDes.suicide) ||
+                        (deadCoreSoonDes >= 1 && (baseFightDes === null || baseFightDes.ratio < 0.98)))) ||
+                    (effHealthyAtTower <= 4 &&
+                        effEnemyCountHub >= 5 &&
+                        deadTopCoreDes &&
+                        (enemyAegisDes || (baseFightDes !== null && (baseFightDes.suicide || baseFightDes.ratio < 0.72)))))));
     const holdRampUntilEnemyClimbsHG =
         buildingTier === 3 &&
         !ancientExposedDesire &&

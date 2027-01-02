@@ -117,6 +117,15 @@ function M.Init(S, State, common)
 				end
 			end
 
+			local activeCamp = State.pushCampaign
+			local campPrioOuter = (tier <= 2) and activeCamp ~= nil and activeCamp.active and (not activeCamp.isCounterPush) and ((activeCamp.targetTier or 0) >= tier)
+			if campPrioOuter and attackerCount <= 1 then
+				for dPid, dEntry in pairs(State.assignedDefenders) do
+					if dEntry ~= nil and dEntry.lane == lane then State.assignedDefenders[dPid] = nil end
+				end
+				return { decision = "skip_push_priority", assigned = false, desire = 0, attackerCount = attackerCount, attackerNW = attackerNW, undefendable = false, needHuman = false }
+			end
+
 			-- During laning phase, let standard laning + retreat handle normal 1v1 / 2v2 lanes on T1
 			if attackerCount == 0 or (inLaningWindow and tier == 1 and attackerCount <= 2) then
 				if State.hg3ManDefense ~= nil and State.hg3ManDefense.lane == lane then
@@ -555,9 +564,11 @@ function M.Init(S, State, common)
 						local assignedNW = humanAlreadyThere and humanRespondNW or 0
 						local assignedCount = humanAlreadyThere and #humanResponders or 0
 						local behindOuterNoFarP1 = (not inLaningWindow) and (tier <= 2) and (totalLeadDef < -2500)
+						local campSqDef = (tier <= 2 and State.pushCampaign ~= nil and State.pushCampaign.active and not State.pushCampaign.isCounterPush) and State.pushCampaign.pushSquad or nil
 						for _, r in ipairs(botResponders) do
 							local skipFarP1 = behindOuterNoFarP1 and (r.ally.pos == 1) and (r.dist > 3200) and (#botResponders >= 2)
-							if not skipFarP1 and (assignedNW + towerAdvantage < effAttackerNW or assignedCount < effAttackerCount) then
+							local skipPushCarry = campSqDef ~= nil and campSqDef[r.pid] == true and (r.ally.pos == 1 or r.ally.hasAegis) and (r.dist > 2600) and (#botResponders >= 2)
+							if not skipFarP1 and not skipPushCarry and (assignedNW + towerAdvantage < effAttackerNW or assignedCount < effAttackerCount) then
 								assignedIds[r.pid] = true
 								assignedNW = assignedNW + r.ally.nw
 								assignedCount = assignedCount + 1

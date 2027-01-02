@@ -183,7 +183,7 @@ function M.Init(S, State, common)
 		if squadCount == 0 then return false end
 		local effDis = S.GetEffectiveTeamNW and S.GetEffectiveTeamNW() or nil
 		local splitTrap = tier >= 2 and nearCount >= 1 and nearCount <= 3 and ((State.totalAllyNW or 0) - (State.totalEnemyNW or 0) < 4500)
-			and not (effDis ~= nil and effDis.teamHasAegis) and (aliveEnemies + imminentTotal) >= math.max(4, nearCount + 1)
+			and (not (effDis ~= nil and effDis.teamHasAegis) or (nearCount <= 2 and aliveEnemiesNear >= 4)) and (aliveEnemies + imminentTotal) >= math.max(4, nearCount + 1)
 		if not enemyThreatImminent and not enemyThreatAliveNear and not splitTrap then return false end
 		if aliveEnemiesNear >= 2 and squadAvgHP < 0.42 and squadCount <= aliveEnemiesNear + 1 then return true end
 		if tier >= 3 and aliveEnemiesNear >= 3 and squadCount <= aliveEnemiesNear and squadHealthy <= 1 and squadAvgHP < 0.60 then return true end

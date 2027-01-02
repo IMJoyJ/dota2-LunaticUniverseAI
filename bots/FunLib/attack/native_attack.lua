@@ -469,9 +469,11 @@ local function ScoreTarget(bot, target, state, ctx)
 				if botOnPlat and tgtLowGround and SafeDist(bot, target) > math.max(120, ctx.botRawRange - 55)
 				and ((bot._hgHoldUntil or 0) > ctx.now or (hgBaseAf.enemyCount >= 2 and hgReady < hgBaseAf.enemyCount + 2)) then return 0.0 end
 				if hgBaseAf.enemyCount >= 4 and SafeDist(bot, target) > 420
-				and (hgReady <= 2 or (hgReady <= 3 and (hgReady <= hgBaseAf.enemyCount - 2 or J.GetNumOfAliveHeroes(false) > hgReady or hgBaseAf.suicide))) then return 0.0 end
+				and (hgReady <= 2 or (hgReady <= 3 and (hgReady <= hgBaseAf.enemyCount - 2 or J.GetNumOfAliveHeroes(false) > hgReady or hgBaseAf.suicide))
+					or ((bot._hgHoldUntil or 0) > ctx.now and hgReady < hgBaseAf.enemyCount and hgBaseAf.suicide)) then return 0.0 end
 			end
 			if not onOwnHG and Strategy.IsLocationNearUndefendableTower ~= nil and Strategy.IsLocationNearUndefendableTower(targetLoc, 2100) and (af.enemyCount >= 3 or (Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis())) then return 0.0 end
+			if not onOwnHG and not ancExp and ctx.allyAncient ~= nil and J.GetDistance(ctx.botLocation, ctx.allyAncient:GetLocation()) <= 4500 and Strategy.IsAssignedDefender ~= nil and Strategy.IsAssignedDefender(bot) and J.Utils.CountEnemyHeroesOnHighGround(GetTeam()) == 0 and af.enemyCount >= 3 and (af.suicide or af.ratio < 0.80) and (bot._defendReason == "prestage_hg" or (Strategy.GetEnemyGroupedPushThreat ~= nil and (Strategy.GetEnemyGroupedPushThreat().tier or 0) >= 3)) then return 0.0 end
 			local hopelessTrap = (af.allyCount <= 2 and af.enemyCount >= af.allyCount + 2 and (af.suicide or af.ratio < 0.80))
 				or (not onOwnHG and af.suicide and af.enemyCount > af.allyCount and ((af.allyCount <= 3 and af.ratio < 0.72) or af.ratio < 0.58))
 			local lowHpSquishySuicide = (not onOwnHG and not bot:IsMagicImmune() and not bot:HasModifier('modifier_aegis_reincarnation')
@@ -482,8 +484,7 @@ local function ScoreTarget(bot, target, state, ctx)
 			if not onOwnHG and not ctx.bLaning and J.GetPosition(bot) >= 4 and #ctx.alliesWithin2000 <= 2 and J.GetHP(target) >= 0.35 and (af.ratio < 1.15 or (J.GetNumOfAliveHeroes(true) - af.enemyCount >= 2 and af.ratio < 2.2)) then
 				local hasLocalCore = false
 				for _, al in ipairs(ctx.alliesWithin2000) do if J.IsValidHero(al) and J.GetPosition(al) <= 3 then hasLocalCore = true; break end end
-				local tNW = (target.GetNetWorth and target:GetNetWorth()) or 0
-				local bNW = (bot.GetNetWorth and bot:GetNetWorth()) or 0
+				local tNW, bNW = (target.GetNetWorth and target:GetNetWorth()) or 0, (bot.GetNetWorth and bot:GetNetWorth()) or 0
 				local inNeutralOrEnemy = (ctx.allyAncient ~= nil and ctx.enemyAncient ~= nil and targetLoc ~= nil and J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation()) <= J.GetDistance(targetLoc, ctx.allyAncient:GetLocation()) + 2200)
 				if not hasLocalCore and inNeutralOrEnemy and tNW > math.max(bNW * 1.35, bNW + 2200) then return 0.0 end
 			end

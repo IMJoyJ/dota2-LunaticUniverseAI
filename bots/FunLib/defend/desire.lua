@@ -397,6 +397,7 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                 local bldLoc = furthestBuilding:GetLocation()
                 local inTpBld = getIncomingAllyTpPids(bldLoc, 2800, nowBldDef)
                 local bldCands = {}
+                local bldHpFrac = furthestBuilding:GetMaxHealth() > 0 and curBldHp / furthestBuilding:GetMaxHealth() or 1
                 do
                     local i = 1
                     while i <= #GetTeamPlayers(nTeam) do
@@ -408,11 +409,13 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                             local p = jmz.GetPosition(m)
                             local isInTp = inTpBld[pid] == true
                             local hasAegis = m:FindItemSlot("item_aegis") >= 0
+                            local inPushCore = bldHpFrac > 0.35 and p <= 2 and Strategy.ShouldJoinPushCampaign ~= nil and Strategy.ShouldJoinPushCampaign(m)
                             local rolePrio = creepsNearBaseBld >= 7 and (p == 3 and 0 or (p >= 4 and 1 or 2)) or (p >= 4 and 0 or (p == 3 and 1 or 2))
                             bldCands[#bldCands + 1] = {
                                 pid = pid,
                                 inTp = isInTp,
                                 hasAegis = hasAegis,
+                                inPushCore = inPushCore,
                                 nearBld = d <= 2200,
                                 canTp = d <= 2200 or isInTp or jmz.CanCastAbility(tp),
                                 rolePrio = rolePrio,
@@ -430,6 +433,9 @@ function ____exports.GetDefendDesireHelper(bot, lane)
                         end
                         if a.hasAegis ~= b.hasAegis then
                             return a.hasAegis and 1 or -1
+                        end
+                        if a.inPushCore ~= b.inPushCore then
+                            return a.inPushCore and 1 or -1
                         end
                         if a.nearBld ~= b.nearBld then
                             return a.nearBld and -1 or 1
@@ -474,6 +480,10 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         end
     end
     if not panic.active and buildingTier <= 2 and defenseEval.attackerCount == 0 then
+        if Strategy.ShouldJoinPushCampaign ~= nil and Strategy.ShouldJoinPushCampaign(bot) then
+            setDefendReason(bot, lane, "skip_push_campaign_pure_creep")
+            return BotModeDesire.None
+        end
         local teamIsPushing = false
         do
             local i = 1
@@ -745,16 +755,23 @@ function ____exports.GetDefendDesireHelper(bot, lane)
     local effHealthyAtTower = healthyAlliesAtTower + tpReinforceAtTower
     local aliveAlliesDes = jmz.GetNumOfAliveHeroes(false)
     local deadCoreSoonDes = 0
+    local deadTopCoreDes = false
     if buildingTier >= 3 then
         do
             local i = 1
             while i <= 5 do
                 local m = GetTeamMember(i)
-                if m and not m:IsNull() and not m:IsAlive() and jmz.GetPosition(m) <= 3 then
-                    local mResp = m
-                    local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
-                    if rt > 0 and rt <= 18 then
-                        deadCoreSoonDes = deadCoreSoonDes + 1
+                if m and not m:IsNull() and not m:IsAlive() then
+                    local mPos = jmz.GetPosition(m)
+                    if mPos <= 2 then
+                        deadTopCoreDes = true
+                    end
+                    if mPos <= 3 then
+                        local mResp = m
+                        local rt = mResp.GetRespawnTime and mResp:GetRespawnTime() or 99
+                        if rt > 0 and rt <= 22 then
+                            deadCoreSoonDes = deadCoreSoonDes + 1
+                        end
                     end
                 end
                 i = i + 1
@@ -766,12 +783,14 @@ function ____exports.GetDefendDesireHelper(bot, lane)
         1800,
         bot
     ) or nil
+    local enemyAegisDes = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
     local needTowerDefenders = effEnemyCountHub >= 4 and 4 or math.min(
         3,
         math.max(2, effEnemyCountHub)
     )
-    local severelyStaggeredHG = buildingTier >= 3 and not ancientExposedDesire and (effHealthyAtTower <= 2 and effEnemyCountHub >= effHealthyAtTower + 2 or effHealthyAtTower <= 3 and effEnemyCountHub >= 4 and (effEnemyCountHub >= effHealthyAtTower + 2 or aliveAlliesDes > effHealthyAtTower or baseFightDes ~= nil and baseFightDes.suicide or deadCoreSoonDes >= 1 and (baseFightDes == nil or baseFightDes.ratio < 0.98)))
-    local enemyAegisDes = Strategy.DoesEnemyTeamHaveAegis and Strategy.DoesEnemyTeamHaveAegis()
+    local isT4DefenseDes = buildingTier >= 4 or furthestBuilding ~= nil and (furthestBuilding == t4aDes or furthestBuilding == t4bDes)
+    local t4BothHealthyDes = IsValidBuildingTarget(t4aDes) and IsValidBuildingTarget(t4bDes) and jmz.GetHP(t4aDes) >= 0.5 and jmz.GetHP(t4bDes) >= 0.5
+    local severelyStaggeredHG = buildingTier >= 3 and not ancientExposedDesire and (effHealthyAtTower <= 2 and effEnemyCountHub >= effHealthyAtTower + 2 and (not isT4DefenseDes or t4BothHealthyDes) or not isT4DefenseDes and (effHealthyAtTower <= 3 and effEnemyCountHub >= 4 and (effEnemyCountHub >= effHealthyAtTower + 2 or aliveAlliesDes > effHealthyAtTower or baseFightDes ~= nil and baseFightDes.suicide or deadCoreSoonDes >= 1 and (baseFightDes == nil or baseFightDes.ratio < 0.98)) or effHealthyAtTower <= 4 and effEnemyCountHub >= 5 and deadTopCoreDes and (enemyAegisDes or baseFightDes ~= nil and (baseFightDes.suicide or baseFightDes.ratio < 0.72))))
     local holdRampUntilEnemyClimbsHG = buildingTier == 3 and not ancientExposedDesire and enemiesPhysicallyOnHG == 0 and (effEnemyCountHub >= 2 or enemyAegisDes or Strategy.IsTeamBehind())
     local towerReadyToBrawl = not severelyStaggeredHG and not holdRampUntilEnemyClimbsHG and (#enemiesOnTower >= 1 or #baseEnemies2600 >= 1) and (effHealthyAtTower >= needTowerDefenders or effHealthyAtTower >= effEnemyCountHub)
     local keepDefendTowerControl = isT2OrHG and not ancientExposedDesire and not towerReadyToBrawl and (effEnemyCountHub >= (buildingTier >= 3 and 2 or 3) or effHealthyAtTower < effEnemyCountHub)

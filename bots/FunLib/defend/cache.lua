@@ -121,6 +121,12 @@ function ____exports.GetHighGroundEdgeWaitPoint(team, lane)
         )
         return Vector(t.x + dir.x / len * 250, t.y + dir.y / len * 250, 0)
     end
+    if jmz.IsValidBuilding(anc) then
+        return jmz.AdjustLocationWithOffsetTowardsFountain(
+            anc:GetLocation(),
+            350
+        )
+    end
     return jmz.AdjustLocationWithOffsetTowardsFountain(
         GetLaneFrontLocation(team, lane, 0),
         600
@@ -315,5 +321,118 @@ function ____exports.ShouldSpreadBeforeAttacking(bot, focusTarget, formSlot, att
         end
     end
     return otherAllies >= 2
+end
+--- Prevent outside-base defenders returning to a threatened T3 High Ground from walking straight
+-- through >=2 sieging enemies standing at the ramp outside (or cutting straight through Mid river
+-- into a 5-man enemy siege at our Mid T2!). Reroutes safely via sidelane HG gates or a wide lateral flank.
+function ____exports.GetSafeHighGroundApproachLoc(bot, dest, teamFtn, ancient)
+    if not dest or not teamFtn or not ancient then
+        return dest
+    end
+    local botLoc = bot:GetLocation()
+    local ancLoc = ancient:GetLocation()
+    local distToAnc = GetUnitToLocationDistance(bot, ancLoc)
+    local ancH = GetHeightLevel and GetHeightLevel(ancLoc) or nil
+    local ____temp_9
+    if ancH ~= nil then
+        ____temp_9 = GetHeightLevel(botLoc) >= ancH and distToAnc <= 3200
+    else
+        ____temp_9 = distToAnc <= 2200
+    end
+    local onBasePlateau = ____temp_9
+    if onBasePlateau then
+        return dest
+    end
+    local dx = dest.x - botLoc.x
+    local dy = dest.y - botLoc.y
+    local segLenSq = dx * dx + dy * dy
+    if segLenSq < 1200 * 1200 then
+        return dest
+    end
+    local enTeam = GetOpposingTeam()
+    local enIds = GetTeamPlayers(enTeam) or ({})
+    local blockers = 0
+    local bxSum = 0
+    local bySum = 0
+    for ____, pid in ipairs(enIds) do
+        if IsHeroAlive(pid) then
+            local info = GetHeroLastSeenInfo(pid)
+            if info and info[1] and info[1].location and info[1].time_since_seen <= 10 then
+                local el = info[1].location
+                local t = ((el.x - botLoc.x) * dx + (el.y - botLoc.y) * dy) / segLenSq
+                if t > 0.06 and t < 0.94 then
+                    local px = botLoc.x + t * dx
+                    local py = botLoc.y + t * dy
+                    local perpDist = math.sqrt((el.x - px) * (el.x - px) + (el.y - py) * (el.y - py))
+                    if perpDist <= 1650 then
+                        blockers = blockers + 1
+                        bxSum = bxSum + el.x
+                        bySum = bySum + el.y
+                    end
+                end
+            end
+        end
+    end
+    if blockers < 2 then
+        return dest
+    end
+    local blockCenter = Vector(bxSum / blockers, bySum / blockers, 128)
+    local cands = {teamFtn}
+    for ____, sl in ipairs({Tower.Top3, Tower.Bot3}) do
+        local tw = GetTower(____exports.nTeam, sl)
+        if tw and not tw:IsNull() then
+            cands[#cands + 1] = jmz.AdjustLocationWithOffsetTowardsFountain(
+                tw:GetLocation(),
+                350
+            )
+        end
+    end
+    local bestGate = teamFtn
+    local bestScore = -999999
+    for ____, g in ipairs(cands) do
+        local distFromBlockers = jmz.GetDistance(g, blockCenter)
+        local distFromBot = jmz.GetDistance(botLoc, g)
+        local sc = distFromBlockers * 1.6 - distFromBot * 0.45
+        if distFromBlockers >= 2000 and sc > bestScore then
+            bestScore = sc
+            bestGate = g
+        end
+    end
+    local gdx = bestGate.x - botLoc.x
+    local gdy = bestGate.y - botLoc.y
+    local gLenSq = gdx * gdx + gdy * gdy
+    if gLenSq >= 1400 * 1400 then
+        local gt = ((blockCenter.x - botLoc.x) * gdx + (blockCenter.y - botLoc.y) * gdy) / gLenSq
+        if gt > 0.08 and gt < 0.92 then
+            local gpx = botLoc.x + gt * gdx
+            local gpy = botLoc.y + gt * gdy
+            local gPerp = math.sqrt((blockCenter.x - gpx) * (blockCenter.x - gpx) + (blockCenter.y - gpy) * (blockCenter.y - gpy))
+            if gPerp < 1550 then
+                local gLen = math.sqrt(gLenSq)
+                local nx = -gdy / gLen
+                local ny = gdx / gLen
+                local function clamp(v)
+                    return math.max(
+                        -6700,
+                        math.min(6700, v)
+                    )
+                end
+                local flankA = Vector(
+                    clamp(blockCenter.x + nx * 2400),
+                    clamp(blockCenter.y + ny * 2400),
+                    128
+                )
+                local flankB = Vector(
+                    clamp(blockCenter.x - nx * 2400),
+                    clamp(blockCenter.y - ny * 2400),
+                    128
+                )
+                local scA = jmz.GetDistance(flankA, blockCenter) * 1.4 - jmz.GetDistance(botLoc, flankA) * 0.5 - jmz.GetDistance(flankA, bestGate) * 0.3
+                local scB = jmz.GetDistance(flankB, blockCenter) * 1.4 - jmz.GetDistance(botLoc, flankB) * 0.5 - jmz.GetDistance(flankB, bestGate) * 0.3
+                return scA >= scB and flankA or flankB
+            end
+        end
+    end
+    return bestGate
 end
 return ____exports

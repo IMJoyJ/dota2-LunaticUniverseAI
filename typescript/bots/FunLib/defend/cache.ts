@@ -82,7 +82,12 @@ export function GetHighGroundEdgeWaitPoint(team: Team, lane: Lane): Vector {
         return Vector(t.x + (dir.x / len) * 250, t.y + (dir.y / len) * 250, 0);
     }
 
-    // safer fallback: deeper inside base so HG hero clumps get counted
+    // Razed lane (T3 + both Rax gone): anchor safely inside High Ground next to Ancient — NEVER walk out to low-ground lane front!
+    if (jmz.IsValidBuilding(anc)) {
+        return jmz.AdjustLocationWithOffsetTowardsFountain((anc as Unit).GetLocation(), 350);
+    }
+
+    // Last-resort fallback if Ancient is somehow unavailable
     return jmz.AdjustLocationWithOffsetTowardsFountain(GetLaneFrontLocation(team, lane, 0), 600);
 }
 
@@ -301,4 +306,95 @@ export function ShouldSpreadBeforeAttacking(bot: Unit, focusTarget: Unit, formSl
         }
     }
     return otherAllies >= 2;
+}
+
+/**
+ * Prevent outside-base defenders returning to a threatened T3 High Ground from walking straight
+ * through >=2 sieging enemies standing at the ramp outside (or cutting straight through Mid river
+ * into a 5-man enemy siege at our Mid T2!). Reroutes safely via sidelane HG gates or a wide lateral flank.
+ */
+export function GetSafeHighGroundApproachLoc(bot: Unit, dest: Vector, teamFtn: Vector, ancient: Unit | null): Vector {
+    if (!dest || !teamFtn || !ancient) return dest;
+    const botLoc = bot.GetLocation();
+    const ancLoc = ancient.GetLocation();
+    const distToAnc = GetUnitToLocationDistance(bot, ancLoc);
+    const ancH = GetHeightLevel ? GetHeightLevel(ancLoc) : null;
+    const onBasePlateau = ancH !== null
+        ? (GetHeightLevel(botLoc) >= ancH && distToAnc <= 3200)
+        : (distToAnc <= 2200);
+    if (onBasePlateau) return dest;
+
+    const dx = dest.x - botLoc.x;
+    const dy = dest.y - botLoc.y;
+    const segLenSq = dx * dx + dy * dy;
+    if (segLenSq < 1200 * 1200) return dest;
+
+    const enTeam = GetOpposingTeam();
+    const enIds = GetTeamPlayers(enTeam) || [];
+    let blockers = 0;
+    let bxSum = 0;
+    let bySum = 0;
+    for (const pid of enIds) {
+        if (IsHeroAlive(pid)) {
+            const info = GetHeroLastSeenInfo(pid);
+            if (info && info[0] && info[0].location && info[0].time_since_seen <= 10.0) {
+                const el = info[0].location;
+                const t = ((el.x - botLoc.x) * dx + (el.y - botLoc.y) * dy) / segLenSq;
+                if (t > 0.06 && t < 0.94) {
+                    const px = botLoc.x + t * dx;
+                    const py = botLoc.y + t * dy;
+                    const perpDist = math.sqrt((el.x - px) * (el.x - px) + (el.y - py) * (el.y - py));
+                    if (perpDist <= 1650) {
+                        blockers++;
+                        bxSum += el.x;
+                        bySum += el.y;
+                    }
+                }
+            }
+        }
+    }
+    if (blockers < 2) return dest;
+
+    const blockCenter = Vector(bxSum / blockers, bySum / blockers, 128);
+    const cands: Vector[] = [teamFtn];
+    for (const sl of [Tower.Top3, Tower.Bot3]) {
+        const tw = GetTower(nTeam, sl);
+        if (tw && !tw.IsNull()) {
+            cands.push(jmz.AdjustLocationWithOffsetTowardsFountain(tw.GetLocation(), 350));
+        }
+    }
+    let bestGate = teamFtn;
+    let bestScore = -999999;
+    for (const g of cands) {
+        const distFromBlockers = jmz.GetDistance(g, blockCenter);
+        const distFromBot = jmz.GetDistance(botLoc, g);
+        const sc = distFromBlockers * 1.6 - distFromBot * 0.45;
+        if (distFromBlockers >= 2000 && sc > bestScore) {
+            bestScore = sc;
+            bestGate = g;
+        }
+    }
+    const gdx = bestGate.x - botLoc.x;
+    const gdy = bestGate.y - botLoc.y;
+    const gLenSq = gdx * gdx + gdy * gdy;
+    if (gLenSq >= 1400 * 1400) {
+        const gt = ((blockCenter.x - botLoc.x) * gdx + (blockCenter.y - botLoc.y) * gdy) / gLenSq;
+        if (gt > 0.08 && gt < 0.92) {
+            const gpx = botLoc.x + gt * gdx;
+            const gpy = botLoc.y + gt * gdy;
+            const gPerp = math.sqrt((blockCenter.x - gpx) * (blockCenter.x - gpx) + (blockCenter.y - gpy) * (blockCenter.y - gpy));
+            if (gPerp < 1550) {
+                const gLen = math.sqrt(gLenSq);
+                const nx = -gdy / gLen;
+                const ny = gdx / gLen;
+                const clamp = (v: number) => math.max(-6700, math.min(6700, v));
+                const flankA = Vector(clamp(blockCenter.x + nx * 2400), clamp(blockCenter.y + ny * 2400), 128);
+                const flankB = Vector(clamp(blockCenter.x - nx * 2400), clamp(blockCenter.y - ny * 2400), 128);
+                const scA = jmz.GetDistance(flankA, blockCenter) * 1.4 - jmz.GetDistance(botLoc, flankA) * 0.5 - jmz.GetDistance(flankA, bestGate) * 0.3;
+                const scB = jmz.GetDistance(flankB, blockCenter) * 1.4 - jmz.GetDistance(botLoc, flankB) * 0.5 - jmz.GetDistance(flankB, bestGate) * 0.3;
+                return scA >= scB ? flankA : flankB;
+            }
+        }
+    }
+    return bestGate;
 }

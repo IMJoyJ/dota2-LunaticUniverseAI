@@ -10,6 +10,7 @@ import {
     ComputeDefendFormationLoc,
     getDefendState,
     GetHighGroundEdgeWaitPoint,
+    GetSafeHighGroundApproachLoc,
     IsBaseThreatActive,
     IsValidBuildingTarget,
     nTeam,
@@ -19,79 +20,6 @@ import {
 import { GetFurthestBuildingOnLane, ShouldDefend } from "./threat_buildings";
 
 Customize.ThinkLess = Customize.Enable ? Customize.ThinkLess : 1;
-
-/**
- * Prevent outside-base defenders returning to a threatened T3 High Ground from walking straight
- * through >=2 sieging enemies standing at the ramp outside (e.g. Bot -> Mid T3 walking directly
- * into a 5-man Mid siege!). Reroutes safely through the enemy-free sidelane HG gate / Fountain side.
- */
-function GetSafeHighGroundApproachLoc(bot: Unit, dest: Vector, teamFtn: Vector, ancient: Unit | null): Vector {
-    if (!dest || !teamFtn || !ancient) return dest;
-    const botLoc = bot.GetLocation();
-    const ancLoc = ancient.GetLocation();
-    // Only skip rerouting when bot is ACTUALLY on our own base High Ground plateau!
-    // Low ground right outside T3 ramps is only ~2200-2600u from Ancient — never walk low-ground
-    // defenders straight through 5 enemies sieging an adjacent T3 ramp!
-    const distToAnc = GetUnitToLocationDistance(bot, ancLoc);
-    const ancH = GetHeightLevel ? GetHeightLevel(ancLoc) : null;
-    const onBasePlateau = ancH !== null
-        ? (GetHeightLevel(botLoc) >= ancH && distToAnc <= 3200)
-        : (distToAnc <= 2200);
-    if (onBasePlateau) return dest;
-
-    const dx = dest.x - botLoc.x;
-    const dy = dest.y - botLoc.y;
-    const segLenSq = dx * dx + dy * dy;
-    if (segLenSq < 1200 * 1200) return dest;
-
-    const enTeam = GetOpposingTeam();
-    const enIds = GetTeamPlayers(enTeam) || [];
-    let blockers = 0;
-    let bxSum = 0;
-    let bySum = 0;
-    for (const pid of enIds) {
-        if (IsHeroAlive(pid)) {
-            const info = GetHeroLastSeenInfo(pid);
-            if (info && info[0] && info[0].location && info[0].time_since_seen <= 10.0) {
-                const el = info[0].location;
-                const t = ((el.x - botLoc.x) * dx + (el.y - botLoc.y) * dy) / segLenSq;
-                if (t > 0.06 && t < 0.94) {
-                    const px = botLoc.x + t * dx;
-                    const py = botLoc.y + t * dy;
-                    const perpDist = math.sqrt((el.x - px) * (el.x - px) + (el.y - py) * (el.y - py));
-                    if (perpDist <= 1650) {
-                        blockers++;
-                        bxSum += el.x;
-                        bySum += el.y;
-                    }
-                }
-            }
-        }
-    }
-    if (blockers < 2) return dest;
-
-    const blockCenter = Vector(bxSum / blockers, bySum / blockers, 128);
-    // Candidate safe base entries: sidelane T3 gates (shifted slightly toward Fountain) + Fountain rear
-    const cands: Vector[] = [teamFtn];
-    for (const sl of [Tower.Top3, Tower.Bot3]) {
-        const tw = GetTower(nTeam, sl);
-        if (tw && !tw.IsNull()) {
-            cands.push(jmz.AdjustLocationWithOffsetTowardsFountain(tw.GetLocation(), 350));
-        }
-    }
-    let bestGate = teamFtn;
-    let bestScore = -999999;
-    for (const g of cands) {
-        const distFromBlockers = jmz.GetDistance(g, blockCenter);
-        const distFromBot = jmz.GetDistance(botLoc, g);
-        const sc = distFromBlockers * 1.6 - distFromBot * 0.45;
-        if (distFromBlockers >= 2000 && sc > bestScore) {
-            bestScore = sc;
-            bestGate = g;
-        }
-    }
-    return bestGate;
-}
 
 function TryHighGroundCreepAggroPull(
     bot: Unit,
@@ -379,12 +307,17 @@ export function DefendThink(bot: Unit, lane: Lane) {
             // AND when down 2+ heroes (e.g. 3v5 vs enemy Aegis, 2v5 after deaths, or waiting <=18s for a dead core!) —
             // never charge into a losing 3v5 9 seconds before our carry respawns!
             let deadCoreSoonHG = 0;
+            let deadTopCoreHG = false;
             for (let i = 1; i <= 5; i++) {
                 const m = GetTeamMember(i);
-                if (m && !m.IsNull() && !m.IsAlive() && jmz.GetPosition(m) <= 3) {
-                    const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
-                    const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
-                    if (rt > 0 && rt <= 18) deadCoreSoonHG++;
+                if (m && !m.IsNull() && !m.IsAlive()) {
+                    const mPos = jmz.GetPosition(m);
+                    if (mPos <= 2) deadTopCoreHG = true;
+                    if (mPos <= 3) {
+                        const mResp = m as Unit & { GetRespawnTime(this: Unit): number };
+                        const rt = mResp.GetRespawnTime ? mResp.GetRespawnTime() : 99;
+                        if (rt > 0 && rt <= 22) deadCoreSoonHG++;
+                    }
                 }
             }
             const enemyAegisHG = (Strategy as any).DoesEnemyTeamHaveAegis && (Strategy as any).DoesEnemyTeamHaveAegis();
@@ -394,22 +327,35 @@ export function DefendThink(bot: Unit, lane: Lane) {
                 effEnHG >= effHealthyAtHG + 2 &&
                 (hgFight.ratio < 0.95 || baseFightHG.ratio < 0.95);
             const downBodiesOutnumberedHG =
-                effEnHG >= 4 &&
-                effHealthyAtHG <= 3 &&
-                (effHealthyAtHG <= effEnHG - 2 || enemyAegisHG || hgSuicide || waitCoreRespawnHG);
+                (effEnHG >= 4 &&
+                    effHealthyAtHG <= 3 &&
+                    (effHealthyAtHG <= effEnHG - 2 || enemyAegisHG || hgSuicide || waitCoreRespawnHG)) ||
+                (effEnHG >= 5 &&
+                    effHealthyAtHG <= 4 &&
+                    deadTopCoreHG &&
+                    (enemyAegisHG || hgSuicide || hgFight.ratio < 0.72 || baseFightHG.ratio < 0.72));
+            const isT4DefenseHG = buildingTier >= 4 || (bld !== null && (bld === t4aHG || bld === t4bHG));
+            const t4BothHealthyHG =
+                IsValidBuildingTarget(t4aHG) &&
+                IsValidBuildingTarget(t4bHG) &&
+                jmz.GetHP(t4aHG) >= 0.50 &&
+                jmz.GetHP(t4bHG) >= 0.50;
             const staggerHGWait =
-                buildingTier === 3 &&
+                !ancientExposedHG &&
                 !ancientEmergency &&
                 effEnHG >= 3 &&
-                effHealthyAtHG < minHoldAllies &&
-                (aliveAlliesNow > effHealthyAtHG || effHealthyAtHG <= 2 || downBodiesOutnumberedHG);
+                ((!isT4DefenseHG &&
+                    ((effHealthyAtHG < minHoldAllies && (aliveAlliesNow > effHealthyAtHG || effHealthyAtHG <= 2)) ||
+                        downBodiesOutnumberedHG)) ||
+                    (isT4DefenseHG && t4BothHealthyHG && effHealthyAtHG <= 2 && effEnHG >= 4));
             const soloOutnumberedHG =
                 !teamGatheredOnHG &&
                 effHealthyAtHG <= 2 &&
                 effEnHG >= effHealthyAtHG + 2 &&
                 hgSuicide &&
+                !ancientExposedHG &&
                 !ancientEmergency &&
-                buildingTier < 4;
+                (!isT4DefenseHG || t4BothHealthyHG);
             const focusOnHGPlateau = ancHStag === null || GetHeightLevel(focusTarget.GetLocation()) >= ancHStag;
             // Healthy defenders on HG MUST NOT freeze-kite away when an enemy ON our High Ground plateau is already
             // wounded (<34% HP) and ready to be wiped by >=2 healthy defenders (fixes 100% HP cores letting 250 HP enemies escape!).
@@ -467,6 +413,9 @@ export function DefendThink(bot: Unit, lane: Lane) {
                     bot.Action_MoveToLocation(add(kiteLoc, jmz.RandomForwardVector(80)));
                     return;
                 }
+                if (closestEnemyDist >= 900 && TryHighGroundCreepAggroPull(bot, edgeInside, ancient, attackRange, now)) {
+                    return;
+                }
                 const safeCreeps = bot.GetNearbyLaneCreeps(math.min(attackRange + 80, 750), true);
                 if (safeCreeps && safeCreeps.length > 0 && closestEnemyDist >= math.max(580, attackRange)) {
                     for (const c of safeCreeps) {
@@ -492,17 +441,37 @@ export function DefendThink(bot: Unit, lane: Lane) {
             const botLocHG = bot.GetLocation();
             const focusOffHG = ancHeight !== null && GetHeightLevel(focusLocHG) < ancHeight;
             const botOffHG = ancHeight !== null && GetHeightLevel(botLocHG) < ancHeight;
-            const maxChaseFromHub = buildingTier === 3 ? (focusOffHG ? (holdHGStrict ? 380 : 620) : (holdHGStrict ? 720 : 1150)) : 1150;
+            const maxChaseFromHub =
+                buildingTier === 3 && !isT4DefenseHG
+                    ? focusOffHG
+                        ? holdHGStrict
+                            ? 380
+                            : 620
+                        : holdHGStrict
+                          ? 720
+                          : 1150
+                    : 1150;
             const distToFocusHG = GetUnitToUnitDistance(bot, focusTarget);
             const desiredStandRange = math.max(120, attackRange - 30);
             const attackPosHG =
                 distToFocusHG > desiredStandRange ? jmz.VectorTowards(focusLocHG, botLocHG, desiredStandRange) : botLocHG;
             const attackPosOffHG = ancHeight !== null && GetHeightLevel(attackPosHG) < ancHeight;
-            const targetOffHG =
+            const hubAncDist = ancLocHG !== null ? jmz.GetDistance(hub, ancLocHG) : 0;
+            const attackPastT3Lip =
                 buildingTier === 3 &&
-                focusOffHG &&
-                holdHGStrict &&
-                (botOffHG || attackPosOffHG || distToFocusHG > desiredStandRange);
+                !isT4DefenseHG &&
+                ancLocHG !== null &&
+                effHealthyAtHG < effEnHG &&
+                effEnHG >= 3 &&
+                jmz.GetDistance(focusLocHG, ancLocHG) > hubAncDist + 160 &&
+                jmz.GetDistance(attackPosHG, ancLocHG) > hubAncDist + 110 &&
+                jmz.GetHP(focusTarget) >= 0.22;
+            const targetOffHG =
+                (buildingTier === 3 &&
+                    focusOffHG &&
+                    holdHGStrict &&
+                    (botOffHG || attackPosOffHG || distToFocusHG > desiredStandRange)) ||
+                attackPastT3Lip;
             if ((targetDistToHub > maxChaseFromHub || targetOffHG) && !ancientEmergency) {
                 jmz.ClearCombatTarget(bot);
                 (bot as any)._hgHoldUntil = now + 0.65;

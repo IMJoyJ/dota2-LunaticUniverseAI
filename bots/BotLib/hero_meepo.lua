@@ -34,17 +34,18 @@ sRoleItemsBuyList['pos_1'] = {
     "item_boots",
     "item_magic_wand",
     "item_power_treads",
-    "item_sange_and_yasha",--
-    "item_blink",
+    "item_dragon_lance",
     "item_diffusal_blade",
+    "item_blink",
+    "item_aghanims_shard",
     "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
     "item_skadi",--
     "item_disperser",--
     "item_travel_boots",
     "item_butterfly",--
     "item_swift_blink",--
     "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -57,17 +58,18 @@ sRoleItemsBuyList['pos_2'] = {
     "item_boots",
     "item_magic_wand",
     "item_power_treads",
-    "item_sange_and_yasha",--
-    "item_blink",
+    "item_dragon_lance",
     "item_diffusal_blade",
+    "item_blink",
+    "item_aghanims_shard",
     "item_ultimate_scepter",
-    "item_ultimate_scepter_2",
     "item_skadi",--
     "item_disperser",--
     "item_travel_boots",
     "item_sheepstick",--
     "item_swift_blink",--
     "item_travel_boots_2",--
+    "item_ultimate_scepter_2",
     "item_moon_shard",
 }
 
@@ -121,6 +123,8 @@ X['sSellList'] = {
     "item_blink", "item_quelling_blade",
     "item_diffusal_blade", "item_wraith_band",
     "item_skadi", "item_magic_wand",
+    "item_butterfly", "item_dragon_lance",
+    "item_sheepstick", "item_dragon_lance",
     "item_travel_boots", "item_power_treads",
     "item_glimmer_cape", "item_blood_grenade",
     "item_lotus_orb", "item_magic_wand",
@@ -182,10 +186,14 @@ end
 local EarthBind         = bot:GetAbilityByName('meepo_earthbind')
 local Poof              = bot:GetAbilityByName('meepo_poof')
 local Dig               = bot:GetAbilityByName('meepo_petrify')
+local MegaMeepo         = bot:GetAbilityByName('meepo_megameepo')
+local MegaMeepoFling    = bot:GetAbilityByName('meepo_megameepo_fling')
 
 local EarthBindDesire, EarthBindLocation
 local PoofDesire, PoofTarget
 local DigDesire
+local MegaMeepoDesire
+local MegaMeepoFlingDesire, MegaMeepoFlingTarget
 
 local Meepos = {}
 
@@ -196,6 +204,17 @@ local nAllyHeroes
 local nEnemyHeroes
 local bAttacking
 
+local function CountRealAlliesNear(unit, radius)
+    local allies = J.GetNearbyHeroes(unit, radius, false, BOT_MODE_NONE) or {}
+    local cnt = 0
+    for _, al in ipairs(allies) do
+        if J.IsValidHero(al) and not J.IsMeepoClone(al) and not J.IsSuspiciousIllusion(al) then
+            cnt = cnt + 1
+        end
+    end
+    return cnt
+end
+
 function X.SkillsComplement()
     if J.CanNotUseAbility(bot) then return end
 
@@ -203,6 +222,8 @@ function X.SkillsComplement()
     EarthBind      = bot:GetAbilityByName('meepo_earthbind')
     Poof           = bot:GetAbilityByName('meepo_poof')
     Dig            = bot:GetAbilityByName('meepo_petrify')
+    MegaMeepo      = bot:GetAbilityByName('meepo_megameepo')
+    MegaMeepoFling = bot:GetAbilityByName('meepo_megameepo_fling')
 
     -- Cache per-tick variables
     Meepos       = J.GetMeepos()
@@ -212,11 +233,17 @@ function X.SkillsComplement()
     nEnemyHeroes = J.GetNearbyHeroes(bot, 1200, true, BOT_MODE_NONE)
     bAttacking   = J.IsAttacking(bot)
 
-    PoofDesire, PoofTarget = X.ConsiderPoof()
-    if PoofDesire > 0
+    MegaMeepoDesire = X.ConsiderMegaMeepo()
+    if MegaMeepoDesire > 0
     then
-        J.SetQueuePtToINT(bot, false)
-        bot:ActionQueue_UseAbilityOnEntity(Poof, PoofTarget)
+        bot:ActionQueue_UseAbility(MegaMeepo)
+        return
+    end
+
+    MegaMeepoFlingDesire, MegaMeepoFlingTarget = X.ConsiderMegaMeepoFling()
+    if MegaMeepoFlingDesire > 0
+    then
+        bot:ActionQueue_UseAbilityOnEntity(MegaMeepoFling, MegaMeepoFlingTarget)
         return
     end
 
@@ -224,6 +251,14 @@ function X.SkillsComplement()
     if DigDesire > 0
     then
         bot:ActionQueue_UseAbility(Dig)
+        return
+    end
+
+    PoofDesire, PoofTarget = X.ConsiderPoof()
+    if PoofDesire > 0
+    then
+        J.SetQueuePtToINT(bot, false)
+        bot:ActionQueue_UseAbilityOnEntity(Poof, PoofTarget)
         return
     end
 
@@ -428,12 +463,12 @@ function X.ConsiderPoof()
             and J.GetHP(meepo) < 0.5
             and GetUnitToUnitDistance(bot, meepo) > 1200
             then
-                local cloneAlly = J.GetNearbyHeroes(meepo, 1200, false, BOT_MODE_NONE)
+                local realAllies = CountRealAlliesNear(meepo, 1200)
                 local cloneEnemy = J.GetNearbyHeroes(meepo, 1200, true, BOT_MODE_NONE)
 
-                if cloneAlly ~= nil and cloneEnemy ~= nil
-                and #cloneAlly >= #cloneEnemy
+                if cloneEnemy ~= nil
                 and #cloneEnemy >= 1
+                and (realAllies >= #cloneEnemy or (#cloneEnemy == 1 and botHP >= 0.72 and J.GetHP(meepo) >= 0.25))
                 then
                     return BOT_ACTION_DESIRE_HIGH, meepo
                 end
@@ -450,15 +485,15 @@ function X.ConsiderPoof()
 
         if J.IsGoingOnSomeone(meepo)
         then
-            local nInRangeAlly = J.GetNearbyHeroes(meepo, 1000, false, BOT_MODE_NONE)
-            local nInRangeEnemy = J.GetNearbyHeroes(meepo, 800, true, BOT_MODE_NONE)
+            local realAllies = CountRealAlliesNear(meepo, 1100)
+            local nInRangeEnemy = J.GetNearbyHeroes(meepo, 900, true, BOT_MODE_NONE)
 
             if J.IsValidTarget(mTarget)
             and J.IsInRange(meepo, mTarget, 800)
             and not J.IsRetreating(bot)
             and not J.IsSuspiciousIllusion(mTarget)
-            and nInRangeAlly ~= nil and nInRangeEnemy
-            and #nInRangeAlly >= #nInRangeEnemy
+            and nInRangeEnemy ~= nil
+            and (realAllies >= #nInRangeEnemy or (#nInRangeEnemy <= 1 and botHP >= 0.60))
             and GetUnitToUnitDistance(bot, meepo) > 1600
             then
                 return BOT_ACTION_DESIRE_HIGH, meepo
@@ -514,46 +549,47 @@ function X.ConsiderPoof()
 
 	if J.IsRetreating(bot)
 	then
-        local nInRangeAlly = J.GetNearbyHeroes(bot,800, false, BOT_MODE_NONE)
-        local nInRangeEnemy = J.GetNearbyHeroes(bot,800, true, BOT_MODE_NONE)
+        local nRealAlly = CountRealAlliesNear(bot, 900)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, 900, true, BOT_MODE_NONE)
 
-        if nInRangeAlly ~= nil and nInRangeEnemy
-        and ((#nInRangeEnemy > #nInRangeAlly)
-            or (botHP < 0.8 and bot:WasRecentlyDamagedByAnyHero(1.3)))
+        if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+        and ((#nInRangeEnemy > nRealAlly)
+            or (botHP < 0.65 and bot:WasRecentlyDamagedByAnyHero(1.8)))
         and J.IsValidHero(nInRangeEnemy[1])
-        and J.CanCastOnNonMagicImmune(nInRangeEnemy[1])
         and J.IsInRange(bot, nInRangeEnemy[1], 1000)
-        and J.IsRunning(nInRangeEnemy[1])
-        and nInRangeEnemy[1]:IsFacingLocation(bot:GetLocation(), 30)
         and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
         then
             local targetMeepo = nil
-            local dist = 0
+            local bestFtnDist = bot:DistanceFromFountain() - 400
 
             for _, meepo in pairs(Meepos)
             do
-                if GetUnitToUnitDistance(bot, meepo) > dist
-                then
-                    targetMeepo = meepo
-                    dist = GetUnitToUnitDistance(bot, meepo)
+                if meepo ~= bot and J.IsValidHero(meepo) and meepo:IsAlive() then
+                    local mFtnDist = meepo:DistanceFromFountain()
+                    local mEnemies = J.GetNearbyHeroes(meepo, 1000, true, BOT_MODE_NONE)
+                    if (mEnemies == nil or #mEnemies == 0) and mFtnDist < bestFtnDist then
+                        targetMeepo = meepo
+                        bestFtnDist = mFtnDist
+                    end
                 end
             end
 
-            if targetMeepo ~= nil and targetMeepo ~= bot
+            if targetMeepo ~= nil
             then
                 return BOT_ACTION_DESIRE_HIGH, targetMeepo
             end
         end
 	end
 
-    if J.IsGoingOnSomeone(bot) and botHP > 0.35 then
+    if (J.IsGoingOnSomeone(bot) or J.IsInTeamFight(bot, 1000)) and botHP > 0.35 then
         if J.IsValidHero(botTarget)
         and J.CanCastOnNonMagicImmune(botTarget)
         and J.IsInRange(bot, botTarget, nRadius)
         and not J.IsSuspiciousIllusion(botTarget)
         and (J.IsDisabled(botTarget)
             or botTarget:HasModifier('modifier_meepo_earthbind')
-            or J.CanKillTarget(botTarget, nDamage, DAMAGE_TYPE_MAGICAL))
+            or J.CanKillTarget(botTarget, nDamage, DAMAGE_TYPE_MAGICAL)
+            or (J.IsInRange(bot, botTarget, math.max(220, nRadius - 60)) and botHP > 0.45))
         then
             return BOT_ACTION_DESIRE_HIGH, bot
         end
@@ -561,21 +597,19 @@ function X.ConsiderPoof()
 
     if J.IsFarming(bot)
     then
-        if bAttacking
+        local nEnemyLanecreeps = bot:GetNearbyLaneCreeps(nRadius, true)
+        if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 2
+        and J.GetMP(bot) > 0.25
+        and (bAttacking or #nEnemyLanecreeps >= 3)
         then
-            local nEnemyLanecreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-            if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 3
-            and J.GetMP(bot) > 0.33
-            then
-                return BOT_ACTION_DESIRE_HIGH, bot
-            end
+            return BOT_ACTION_DESIRE_HIGH, bot
+        end
 
-            local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
-            if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
-            and J.GetMP(bot) > 0.26
-            then
-                return BOT_ACTION_DESIRE_HIGH, bot
-            end
+        local nNeutralCreeps = bot:GetNearbyNeutralCreeps(nRadius)
+        if nNeutralCreeps ~= nil and #nNeutralCreeps >= 2
+        and J.GetMP(bot) > 0.22
+        then
+            return BOT_ACTION_DESIRE_HIGH, bot
         end
     end
 
@@ -641,54 +675,86 @@ function X.ConsiderPoof()
 	if (J.IsDefending(bot) or J.IsPushing(bot))
 	then
 		local nEnemyLanecreeps = bot:GetNearbyLaneCreeps(nRadius, true)
-		if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 4
+		if nEnemyLanecreeps ~= nil and #nEnemyLanecreeps >= 3 and J.GetMP(bot) > 0.25
 		then
 			return BOT_ACTION_DESIRE_HIGH, bot
 		end
 	end
 
-	if botHP > 0.5
+	-- Only poof healthy clones to assist another Meepo when REAL allies >= nearby enemies (NEVER use #Meepos >= #enemies!)
+	if botHP > 0.55
     and not J.IsRetreating(bot)
     then
 		for _, meepo in pairs(Meepos)
         do
-            local nInRangeAlly = J.GetNearbyHeroes(meepo, 800, false, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(meepo, 1200, true, BOT_MODE_NONE)
+            if meepo ~= bot and J.IsValidHero(meepo) and meepo:IsAlive() and not J.IsRetreating(meepo) then
+                local realAllies = CountRealAlliesNear(meepo, 1100)
+                local nInRangeEnemy = J.GetNearbyHeroes(meepo, 1100, true, BOT_MODE_NONE)
 
-			if nInRangeAlly ~= nil and nInRangeEnemy ~= nil
-            and ((#Meepos >= #nInRangeEnemy)
-                or (#nInRangeAlly >= #nInRangeEnemy))
-            and GetUnitToUnitDistance(bot, meepo) > 1600
-            and meepo:WasRecentlyDamagedByAnyHero(1.1)
-            then
-				return BOT_ACTION_DESIRE_HIGH, meepo
-			end
-		end
-	end
-
-	if botHP > 0.5
-    and not J.IsRetreating(bot)
-    then
-		for _, meepo in pairs(Meepos)
-        do
-            local nInRangeAlly = J.GetNearbyHeroes(meepo, 800, false, BOT_MODE_NONE)
-			local nInRangeEnemy = J.GetNearbyHeroes(meepo, 324, true, BOT_MODE_NONE)
-
-			if nInRangeEnemy ~= nil
-            and botHP - J.GetHP(meepo) > 0.2
-            then
-				if J.IsValidHero(nInRangeEnemy[1])
-                and ((#Meepos >= #nInRangeEnemy)
-                    or (#nInRangeAlly >= #nInRangeEnemy))
-                and not J.IsSuspiciousIllusion(nInRangeEnemy[1])
-                and not J.IsLaning(meepo)
+                if nInRangeEnemy ~= nil and #nInRangeEnemy >= 1
+                and (realAllies >= #nInRangeEnemy or (#nInRangeEnemy == 1 and J.GetHP(meepo) >= 0.40))
+                and GetUnitToUnitDistance(bot, meepo) > 1400
+                and meepo:WasRecentlyDamagedByAnyHero(1.4)
                 then
-					return BOT_ACTION_DESIRE_HIGH, meepo
-				end
-			end
+                    return BOT_ACTION_DESIRE_HIGH, meepo
+                end
+            end
 		end
 	end
 
+    return BOT_ACTION_DESIRE_NONE, nil
+end
+
+function X.ConsiderMegaMeepo()
+    if J.IsMeepoClone(bot)
+    or MegaMeepo == nil or MegaMeepo:IsNull() or not MegaMeepo:IsTrained() or MegaMeepo:IsHidden()
+    or not J.CanCastAbility(MegaMeepo) then
+        return BOT_ACTION_DESIRE_NONE
+    end
+    if nEnemyHeroes == nil or #nEnemyHeroes == 0 then
+        return BOT_ACTION_DESIRE_NONE
+    end
+    local nRadius = MegaMeepo:GetSpecialValueInt('radius')
+    if nRadius == nil or nRadius <= 0 then nRadius = 600 end
+    local nearClones = 0
+    local anyCloneDanger = false
+    for _, m in pairs(Meepos) do
+        if m ~= bot and J.IsValidHero(m) and m:IsAlive() and GetUnitToUnitDistance(bot, m) <= nRadius then
+            nearClones = nearClones + 1
+            if J.GetHP(m) < 0.55 and m:WasRecentlyDamagedByAnyHero(2.5) then
+                anyCloneDanger = true
+            end
+        end
+    end
+    if nearClones < 1 then return BOT_ACTION_DESIRE_NONE end
+    if anyCloneDanger or (botHP < 0.55 and bot:WasRecentlyDamagedByAnyHero(2.5)) then
+        return BOT_ACTION_DESIRE_ABSOLUTE
+    end
+    if (#nEnemyHeroes >= 2 or J.IsInTeamFight(bot, 1200)) and nearClones >= 2
+    and (J.IsGoingOnSomeone(bot) or J.IsDefending(bot) or bot:WasRecentlyDamagedByAnyHero(2.0)) then
+        return BOT_ACTION_DESIRE_HIGH
+    end
+    return BOT_ACTION_DESIRE_NONE
+end
+
+function X.ConsiderMegaMeepoFling()
+    if J.IsMeepoClone(bot)
+    or MegaMeepoFling == nil or MegaMeepoFling:IsNull() or not MegaMeepoFling:IsTrained() or MegaMeepoFling:IsHidden()
+    or not J.CanCastAbility(MegaMeepoFling) then
+        return BOT_ACTION_DESIRE_NONE, nil
+    end
+    local nCastRange = MegaMeepoFling:GetCastRange()
+    if nCastRange == nil or nCastRange <= 0 then nCastRange = 900 end
+    if J.IsValidHero(botTarget) and J.IsInRange(bot, botTarget, nCastRange)
+    and J.CanCastOnNonMagicImmune(botTarget) and not J.IsSuspiciousIllusion(botTarget) then
+        return BOT_ACTION_DESIRE_HIGH, botTarget
+    end
+    for _, e in pairs(nEnemyHeroes or {}) do
+        if J.IsValidHero(e) and J.IsInRange(bot, e, nCastRange)
+        and J.CanCastOnNonMagicImmune(e) and not J.IsSuspiciousIllusion(e) then
+            return BOT_ACTION_DESIRE_HIGH, e
+        end
+    end
     return BOT_ACTION_DESIRE_NONE, nil
 end
 
@@ -701,24 +767,20 @@ function X.ConsiderDig()
 
     -- Modifier awareness: skip Dig when it won't help or interferes
     if bot:HasModifier('modifier_doom_bringer_doom') then
-        -- Doom prevents all abilities/items; Dig heal is negligible, waste of time
         return BOT_ACTION_DESIRE_NONE
     end
 
     if bot:HasModifier('modifier_oracle_false_promise_timer') then
-        -- False Promise delays damage; digging during it interferes with Oracle's save
         return BOT_ACTION_DESIRE_NONE
     end
 
     if bot:HasModifier('modifier_ice_blast') then
-        -- Ice Blast prevents healing; only dig if we were recently hit (to dodge further damage)
         if not bot:WasRecentlyDamagedByAnyHero(1.5) then
             return BOT_ACTION_DESIRE_NONE
         end
-        -- If recently damaged, still consider digging for invulnerability
     end
 
-    if botHP < 0.49
+    if botHP < 0.49 and ((nEnemyHeroes ~= nil and #nEnemyHeroes >= 1) or bot:WasRecentlyDamagedByAnyHero(2.5))
     then
         return BOT_ACTION_DESIRE_HIGH
     end

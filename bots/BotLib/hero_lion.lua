@@ -101,15 +101,16 @@ sRoleItemsBuyList['pos_2'] = {
 	"item_tango",
 	"item_double_branches",
 	"item_faerie_fire",
-	"item_null_talisman",
+	"item_bottle",
 	"item_magic_wand",
+	"item_null_talisman",
 	"item_power_treads",
 	"item_blink",
-	"item_kaya",
-	"item_kaya_and_sange",
-	"item_aether_lens",
-	"item_black_king_bar",
+	"item_ultimate_scepter",
 	"item_aghanims_shard",
+	"item_kaya",
+	"item_black_king_bar",
+	"item_kaya_and_sange",
 	"item_octarine_core",
 	"item_travel_boots",
 	"item_travel_boots_2",
@@ -123,6 +124,24 @@ sRoleItemsBuyList['pos_3'] = sRoleItemsBuyList['pos_2']
 X['sBuyList'] = sRoleItemsBuyList[sRole]
 
 X['sSellList'] = {
+
+	"item_ultimate_scepter",
+	"item_bottle",
+
+	"item_ultimate_scepter",
+	"item_magic_wand",
+
+	"item_black_king_bar",
+	"item_bottle",
+
+	"item_black_king_bar",
+	"item_magic_wand",
+
+	"item_kaya_and_sange",
+	"item_bottle",
+
+	"item_kaya_and_sange",
+	"item_magic_wand",
 
 	"item_kaya_and_sange",
 	"item_null_talisman",
@@ -553,20 +572,19 @@ function X.ConsiderQ()
 	end
 
 
-	--Push
+	--Push / waveclear (Lion has Mana Drain for free mana — clear waves fast even after Scepter!)
 	if ( J.IsPushing( bot ) or J.IsDefending( bot ) or J.IsFarming( bot ) )
-		and J.IsAllowedToSpam( bot, nManaCost )
-		and nSkillLV >= 4 and DotaTime() > 9 * 60
+		and J.GetManaAfter( nManaCost ) > 0.25
+		and nSkillLV >= 3 and DotaTime() > 8 * 60
 		and #hAllyList <= 2 and #hEnemyList == 0
-		and not bot:HasScepter()
 	then
 		local laneCreepList = bot:GetNearbyLaneCreeps( 1300, true )
-		if #laneCreepList >= 5
+		if #laneCreepList >= 3
 			and J.IsValid( laneCreepList[1] )
 			and not laneCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
 			local locationAoEHurt = bot:FindAoELocation( true, false, bot:GetLocation(), nCastRange, nRadius + 90, 0, 0 )
-			if locationAoEHurt.count >= 3
+			if locationAoEHurt.count >= 2
 			then
 				nTargetLocation = locationAoEHurt.targetloc
 				return BOT_ACTION_DESIRE_HIGH, nTargetLocation, "Q-推线"..locationAoEHurt.count
@@ -981,18 +999,20 @@ function X.ConsiderE()
 
 	if X.IsOtherAbilityFullyCastable() or nSkillLV <= 1 then return 0 end
 
-	--团战吸蓝
+	--团战吸蓝 (with Aghanim's Shard, Mana Drain grants Spell Immunity + multi-target slow/drain!)
 	if J.IsInTeamFight( bot, 1000 )
 	then
+		local hasShardE = J.HasAghanimsShard( bot )
 		for _, npcEnemy in pairs( hEnemyList )
 		do
 			if J.IsValidHero( npcEnemy )
+				and not J.IsSuspiciousIllusion( npcEnemy )
 				and J.IsInRange( bot, npcEnemy, nCastRange )
 				and not npcEnemy:HasModifier( "modifier_lion_finger_of_death" )
-				and npcEnemy:GetMana() > 200
+				and ( npcEnemy:GetMana() > 200 or ( hasShardE and #hEnemyList >= 2 ) )
 				and J.CanCastOnNonMagicImmune( npcEnemy )
 				and J.CanCastOnTargetAdvanced( npcEnemy )
-				and not J.IsDisabled( npcEnemy )
+				and ( not J.IsDisabled( npcEnemy ) or hasShardE )
 				and ( not J.IsValidHero( botTarget ) or not X.MayKillTarget( botTarget ) )
 			then
 				return BOT_ACTION_DESIRE_HIGH, npcEnemy, 'E-团战吸篮:'..J.Chat.GetNormName( npcEnemy )
@@ -1067,6 +1087,46 @@ function X.ConsiderR()
 		or ( #hAllyList >= 2 and #nInRangeEnemyList >= 1 )
 		or ( nHP < 0.48 and bot:WasRecentlyDamagedByAnyHero( 2.0 ) and nSkillLV >= 1 )
 	then
+		-- Prioritize 2+ hero Scepter AoE Finger first (20s CD massive teamfight splash!)
+		if bot:HasScepter() and nRadius > 0
+		then
+			local hNearbyEnemyList = J.GetEnemyList( bot, nCastRange + nRadius + 200 )
+			local nMaxAoeCount = 1
+			local nBestAoeEnemy = nil
+			for _, npcEnemy in pairs( nInBonusEnemyList )
+			do
+				if J.IsValidHero( npcEnemy )
+					and not J.IsSuspiciousIllusion( npcEnemy )
+					and J.IsInRange( bot, npcEnemy, nCastRange + 150 )
+					and not npcEnemy:IsMagicImmune()
+					and not npcEnemy:IsInvulnerable()
+				then
+					local nAoeCount = 0
+					for _, nEnemy in pairs( hNearbyEnemyList )
+					do
+						if J.IsValidHero( nEnemy )
+							and not J.IsSuspiciousIllusion( nEnemy )
+							and J.IsInRange( npcEnemy, nEnemy, nRadius )
+							and not nEnemy:IsMagicImmune()
+							and not nEnemy:IsInvulnerable()
+						then
+							nAoeCount = nAoeCount + 1
+						end
+					end
+					if nAoeCount > nMaxAoeCount
+					then
+						nMaxAoeCount = nAoeCount
+						nBestAoeEnemy = npcEnemy
+					end
+				end
+			end
+
+			if nBestAoeEnemy ~= nil and nMaxAoeCount >= 2
+			then
+				return BOT_ACTION_DESIRE_HIGH, nBestAoeEnemy, 'R团战Aoe:'..J.Chat.GetNormName( nBestAoeEnemy )
+			end
+		end
+
 		local npcWeakestEnemy = nil
 		local npcWeakestEnemyHealth = 10000
 
@@ -1087,52 +1147,12 @@ function X.ConsiderR()
 
 		if npcWeakestEnemy ~= nil
 			and ( J.WillMagicKillTarget( bot, npcWeakestEnemy, nDamage * 1.9, nCastPoint + 0.25 )
-				or J.GetHP( npcWeakestEnemy ) < 0.78
+				or J.GetHP( npcWeakestEnemy ) < ( bot:HasScepter() and 0.90 or 0.78 )
 				or ( J.IsDefending( bot ) and J.IsInRange( bot, npcWeakestEnemy, nCastRange ) and J.GetHP( npcWeakestEnemy ) < 0.88 )
 				or nHP < 0.48 )
 		then
 			return BOT_ACTION_DESIRE_HIGH, npcWeakestEnemy, 'R团战'..J.Chat.GetNormName( npcWeakestEnemy )
 		end
-
-		--有A后的团战Aoe
-		if bot:HasScepter()
-		then
-			local hNearbyEnemyList = J.GetEnemyList( bot, nCastRange + nRadius + 200 )
-			local nMaxAoeCount = 1
-			local nBestAoeEnemy = nil
-			for _, npcEnemy in pairs( nInBonusEnemyList )
-			do
-				if J.IsValidHero( npcEnemy )
-					and J.IsInRange( bot, npcEnemy, nCastRange + 150 )
-					and not npcEnemy:IsMagicImmune()
-					and not npcEnemy:IsInvulnerable()
-				then
-					local nAoeCount = 0
-					for _, nEnemy in pairs( hNearbyEnemyList )
-					do
-						if J.IsInRange( npcEnemy, nEnemy, nRadius )
-							and not nEnemy:IsMagicImmune()
-							and not nEnemy:IsInvulnerable()
-						then
-							nAoeCount = nAoeCount + 1
-						end
-					end
-					if nAoeCount > nMaxAoeCount
-					then
-						nMaxAoeCount = nAoeCount
-						nBestAoeEnemy = npcEnemy
-					end
-				end
-			end
-
-			if nBestAoeEnemy ~= nil
-				and ( nMaxAoeCount >= 4
-					or ( nMaxAoeCount >= 3 and nHP < 0.46 ) )
-			then
-				return BOT_ACTION_DESIRE_HIGH, nBestAoeEnemy, 'R团战Aoe:'..J.Chat.GetNormName( nBestAoeEnemy )
-			end
-		end
-
 	end
 
 
@@ -1145,7 +1165,8 @@ function X.ConsiderR()
 			and X.CanCastAbilityROnTarget( botTarget )
 		then
 			if J.WillMagicKillTarget( bot, botTarget, nDamage * 1.75, nCastPoint + 0.25 )
-				or ( J.GetHP( botTarget ) < 0.70 and #hAllyList >= 2 )
+				or ( J.GetHP( botTarget ) < ( bot:HasScepter() and 0.88 or 0.75 ) and #hAllyList >= 2 )
+				or ( bot:HasScepter() and J.GetHP( botTarget ) < 0.82 )
 				or ( nHP < 0.35 )
 			then
 				return BOT_ACTION_DESIRE_HIGH, botTarget, "R打架"..J.Chat.GetNormName( botTarget )
@@ -1172,18 +1193,19 @@ function X.ConsiderR()
 	end
 
 
-	--带线
+	--带线 / 刷野 (A杖20-40秒AOE大招快速清大波兵线或叠野)
 	if bot:HasScepter()
 		and ( J.IsPushing( bot ) or J.IsFarming( bot ) or J.IsDefending( bot ) )
-		and nSkillLV >= 3
+		and nSkillLV >= 2
 		and #hEnemyList == 0
 		and #hAllyList <= 2
+		and J.GetManaAfter( nManaCost ) > 0.25
 	then
 		local nEnemyCreepList = bot:GetNearbyLaneCreeps( 1200, true )
-		if #nEnemyCreepList >= 5
+		if #nEnemyCreepList >= 4
 			and not nEnemyCreepList[1]:HasModifier( "modifier_fountain_glyph" )
 		then
-			local nMaxAoeCount = 4
+			local nMaxAoeCount = 3
 			local nBestCreep = nil
 			for _, nCreep in pairs( nEnemyCreepList )
 			do
@@ -1197,6 +1219,24 @@ function X.ConsiderR()
 			if nBestCreep ~= nil
 			then
 				return BOT_ACTION_DESIRE_HIGH, nBestCreep, "R-带线"
+			end
+		end
+		if J.IsFarming( bot ) and nSkillLV >= 3 then
+			local nNeutralList = bot:GetNearbyNeutralCreeps( nCastRange )
+			if nNeutralList ~= nil and #nNeutralList >= 3 then
+				local nBestNeut, nMaxNeut = nil, 2
+				for _, nc in pairs( nNeutralList ) do
+					if J.IsValid( nc ) and not nc:IsMagicImmune() then
+						local cntN = 0
+						for _, nc2 in pairs( nNeutralList ) do
+							if J.IsValid( nc2 ) and J.IsInRange( nc, nc2, nRadius ) then cntN = cntN + 1 end
+						end
+						if cntN > nMaxNeut then nMaxNeut, nBestNeut = cntN, nc end
+					end
+				end
+				if nBestNeut ~= nil then
+					return BOT_ACTION_DESIRE_HIGH, nBestNeut, "R-清野"
+				end
 			end
 		end
 	end

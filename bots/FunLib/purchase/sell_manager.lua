@@ -404,6 +404,38 @@ function M.ManageInventoryAndSelling(bot, state)
 		-- specific list
 		M.SetPairedItems(bot, state.sItemSellList)
 
+		-- Late-game 6-main-slot unblocker: if all 6 main slots are full while a >=800g non-consumable component
+		-- sits in Stash or Backpack (6..14), sell obsolete bottle (>=24m, >=11.5k NW, non-Wisp) or magic_wand
+		-- (>=28m, >=13.5k NW) so major items never rot in Stash behind laning leftovers!
+		if not M.HasEmptyMainSlot(bot) and currentTime >= 24 * 60 and botWorth >= 11500 then
+			local hasWaitingMajorPiece = false
+			for slotIdx = 6, 14 do
+				local itW = bot:GetItemInSlot(slotIdx)
+				if itW ~= nil then
+					local nmW = itW:GetName()
+					if nmW ~= nil and not CONSUMABLE_ITEMS[nmW] and (GetItemCost(nmW) or 0) >= 800 then
+						hasWaitingMajorPiece = true
+						break
+					end
+				end
+			end
+			if hasWaitingMajorPiece then
+				local bSoldLate = false
+				if state.botName ~= 'npc_dota_hero_wisp' and not IsProtectedByCurrentTarget(bot, 'item_bottle') then
+					local bSlot = bot:FindItemSlot('item_bottle')
+					if bSlot >= 0 and bSlot <= 8 then
+						bSoldLate = M.SafeSellItem(bot, bot:GetItemInSlot(bSlot))
+					end
+				end
+				if not bSoldLate and currentTime >= 28 * 60 and botWorth >= 13500 and not IsProtectedByCurrentTarget(bot, 'item_magic_wand') then
+					local wSlot = bot:FindItemSlot('item_magic_wand')
+					if wSlot >= 0 and wSlot <= 8 then
+						M.SafeSellItem(bot, bot:GetItemInSlot(wSlot))
+					end
+				end
+			end
+		end
+
 		if botWorth > 23000 then
 			if Item.HasItem( bot, "item_hand_of_midas" ) then
 				M.SafeSellItem( bot, bot:GetItemInSlot(bot:FindItemSlot('item_hand_of_midas')) )
