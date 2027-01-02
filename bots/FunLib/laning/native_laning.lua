@@ -281,9 +281,17 @@ local function ComputeLaneAnchor(bot, lane, s, nAllyCreeps, nEnemyCreeps, nAllyH
 		standback = math.min(standback, confidentCap)
 	end
 
+	local ownTwA = (nAllyTowers ~= nil) and nAllyTowers[1] or nil
+	local safeUnderOwnTwWave = IsCoreRole(bot) and botHp >= 0.50 and not hasRegen and threat.posture ~= 'critical'
+		and J.IsValidBuilding(ownTwA) and frontLoc ~= nil and GetUnitToLocationDistance(ownTwA, frontLoc) <= 850
+		and #J.GetEnemiesNearLoc(frontLoc, 440) == 0
+	if safeUnderOwnTwWave then
+		standback = math.min(standback, s.isRanged and 360.0 or 210.0)
+	end
+
 	local anchorLoc = GetPointBehindLaneAmount(lane, frontAmt, standback, unitsPerAmount)
 	local healthyMeleeOutranged = (not s.isRanged) and furthestEnemyRange >= 450.0 and not hasRegen and not threat.outnumbered and botHp >= 0.50 and (bot:GetHealth() or 600) > 340 and threat.posture ~= 'critical'
-	local backoffCap = healthyMeleeOutranged and 740.0 or 1350.0
+	local backoffCap = safeUnderOwnTwWave and (s.isRanged and 420.0 or 240.0) or (healthyMeleeOutranged and 740.0 or 1350.0)
 	for _ = 1, 10 do
 		if standback >= backoffCap or EvalLocationDanger(bot, anchorLoc, nEnemyTowers, nEnemyHeroes, surv, s.isRanged, hasRegen, threat, nAllyTowers, deepOutnumbered) < 10.0 then break end
 		standback = standback + 100.0
@@ -554,7 +562,7 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 						and not IsCreepPositionUnsafe(bot, creep, false, s, nEnemyTowers, threat, nAllyTowers) then
 							best.holdE = PickBetter(best.holdE, { creep = creep, isEnemy = true, dist = dist, score = tk * 200.0 + cHp * 0.35 + dist * 0.12 - valBonus })
 						end
-						if not handledInWindow and isEnemy and canLastHit and not bSupport and underOwnTower and ownTwLH:GetAttackTarget() == creep and dist <= s.attackRange + 260 then
+						if not handledInWindow and isEnemy and canLastHit and not bSupport and underOwnTower and ownTwLH:GetAttackTarget() == creep and dist <= s.attackRange + 420 then
 							local twAct = SafeNumber(creep:GetActualIncomingDamage(SafeNumber(ownTwLH:GetAttackDamage(), 95), DAMAGE_TYPE_PHYSICAL), 90)
 							local allyHits = 0
 							for k = 1, #(nAllyCreeps or {}) do if J.IsValid(nAllyCreeps[k]) and nAllyCreeps[k]:GetAttackTarget() == creep then allyHits = allyHits + 1 end end

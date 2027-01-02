@@ -406,10 +406,12 @@ local function ScoreTarget(bot, target, state, ctx)
 	if ctx.bLaning and ctx.enemyAncient ~= nil then
 		local tEnAncD = J.GetDistance(targetLoc, ctx.enemyAncient:GetLocation())
 		local freeLaneKill = (J.GetHP(target) < 0.18 and SafeDist(bot, target) <= ctx.botRawRange + 120 and ctx.botHP >= 0.50)
+		local soloOutnumbered = (#ctx.alliesWithin2000 <= 1 and #ctx.enemyHeroes >= 2)
 		for ti = 1, #ctx.enemyTowersNear do
 			local tw = ctx.enemyTowersNear[ti]
 			if J.IsValidBuilding(tw) and GetUnitToLocationDistance(tw, targetLoc) <= 1600 then
 				if (tEnAncD < J.GetDistance(tw:GetLocation(), ctx.enemyAncient:GetLocation()) - 100 and not freeLaneKill)
+				or (soloOutnumbered and not freeLaneKill and GetUnitToLocationDistance(tw, targetLoc) <= 1250)
 				or (ctx.botHP < 0.55 and J.GetHP(target) >= 0.20 and GetUnitToLocationDistance(tw, attackPos) <= 780 and not Strategy.HasSafeTowerCreepCushion(bot, tw)) then return 0.0 end
 			end
 		end
