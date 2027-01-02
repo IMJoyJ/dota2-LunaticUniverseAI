@@ -563,26 +563,33 @@ function X.ConsiderChargeOfDarkness()
         end
     end
 
-    for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES))
-    do
-        if J.IsValidHero(allyHero)
-        and J.IsGoingOnSomeone(allyHero)
-        and not J.IsMeepoClone(allyHero)
-        and not allyHero:IsIllusion()
-        and not allyHero:HasModifier('modifier_arc_warden_tempest_double')
-        then
-            local allyTarget = allyHero:GetAttackTarget()
-            if J.IsValidTarget(allyTarget)
-            and J.CanCastOnNonMagicImmune(allyTarget)
-            and not J.IsSuspiciousIllusion(allyTarget)
-            and not J.IsLocationInChrono(allyTarget:GetLocation())
+    local bInStackPull = (bot.__luaStackPullNoFarm ~= nil and (DotaTime() - bot.__luaStackPullNoFarm) <= 1.2)
+    if not bInStackPull then
+        for _, allyHero in pairs(GetUnitList(UNIT_LIST_ALLIED_HEROES))
+        do
+            if J.IsValidHero(allyHero)
+            and J.IsGoingOnSomeone(allyHero)
+            and not J.IsMeepoClone(allyHero)
+            and not allyHero:IsIllusion()
+            and not allyHero:HasModifier('modifier_arc_warden_tempest_double')
             then
-                local distance = GetUnitToUnitDistance(bot, allyTarget)
-                if (J.IsChasingTarget(allyHero, allyTarget) or J.IsAttacking(allyHero))
-                and distance > 600
-                and distance < 1900
+                local allyTarget = allyHero:GetAttackTarget()
+                if J.IsValidTarget(allyTarget)
+                and J.IsValidHero(allyTarget)
+                and J.CanCastOnNonMagicImmune(allyTarget)
+                and not J.IsSuspiciousIllusion(allyTarget)
+                and not J.IsLocationInChrono(allyTarget:GetLocation())
                 then
-                    return BOT_ACTION_DESIRE_HIGH, allyTarget
+                    local distance = GetUnitToUnitDistance(bot, allyTarget)
+                    local bLaningOk = (not J.IsInLaningPhase())
+                        or (J.GetHP(allyTarget) < 0.72 and not J.IsLocHaveTower(850, true, allyTarget:GetLocation()))
+                    if bLaningOk
+                    and (J.IsChasingTarget(allyHero, allyTarget) or J.IsAttacking(allyHero))
+                    and distance > 600
+                    and distance < 1900
+                    then
+                        return BOT_ACTION_DESIRE_HIGH, allyTarget
+                    end
                 end
             end
         end

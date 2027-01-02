@@ -25,7 +25,7 @@ local tTalentTreeList = {
 }
 
 local tAllAbilityBuildList = {
-						{1,2,1,3,1,2,1,2,2,3,3,3,6,6,6},--pos1,2,3 (Core: max Grave Chill -> Soul Assumption -> Cloak; defer uncastable Familiars)
+						{1,2,3,2,2,1,2,1,1,3,3,3,6,6,6},--pos1,2,3 (Core: Lv3 Cloak for EHP, max Soul Assumption -> Grave Chill; defer uncastable Familiars)
 						{2,1,2,3,2,3,2,3,3,1,1,1,6,6,6},--pos4,5 (Support: max Soul Assumption -> Cloak -> Grave Chill; defer uncastable Familiars)
 }
 
@@ -40,6 +40,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_double_branches",
     "item_circlet",
     "item_gauntlets",
+    "item_faerie_fire",
     "item_bracer",
     "item_magic_wand",
 
@@ -220,17 +221,17 @@ function X.SkillsComplement()
 
     botTarget = J.GetProperTarget(bot)
 
-    GraveChillDesire, GraveChillTarget = X.ConsiderGraveChill()
-    if GraveChillDesire > 0
-    then
-        bot:Action_UseAbilityOnEntity(GraveChill, GraveChillTarget)
-        return
-    end
-
     SoulAssumptionDesire, SoulAssumptionTarget = X.ConsiderSoulAssumption()
     if SoulAssumptionDesire > 0
     then
         bot:Action_UseAbilityOnEntity(SoulAssumption, SoulAssumptionTarget)
+        return
+    end
+
+    GraveChillDesire, GraveChillTarget = X.ConsiderGraveChill()
+    if GraveChillDesire > 0
+    then
+        bot:Action_UseAbilityOnEntity(GraveChill, GraveChillTarget)
         return
     end
 
@@ -356,17 +357,21 @@ function X.ConsiderGraveChill()
         end
     end
 
-    if J.IsLaning(bot) and J.GetMP(bot) > 0.28
+    if J.IsLaning(bot) and J.GetMP(bot) > 0.52 and J.GetHP(bot) >= 0.60
     then
+        local nNearAllies = J.GetAlliesNearLoc(bot:GetLocation(), 1100)
+        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
+        local nAllEnemies = J.GetEnemiesNearLoc(bot:GetLocation(), 1100)
+        local bOutnumbered = (#nAllEnemies > #nNearAllies)
         local target = nil
         local atkSpd = -1
-        local nInRangeEnemy = J.GetNearbyHeroes(bot, nCastRange, true, BOT_MODE_NONE)
         for _, enemyHero in pairs(nInRangeEnemy)
         do
             if J.IsValidTarget(enemyHero)
             and J.CanCastOnNonMagicImmune(enemyHero)
             and J.CanCastOnTargetAdvanced(enemyHero)
             and not J.IsSuspiciousIllusion(enemyHero)
+            and (not bOutnumbered or J.IsInRange(bot, enemyHero, 460))
             then
                 local currAtkSpd = enemyHero:GetAttackSpeed()
                 if currAtkSpd > atkSpd
@@ -382,8 +387,8 @@ function X.ConsiderGraveChill()
             return BOT_ACTION_DESIRE_HIGH, target
         end
 
-        -- Versus long-range or high-damage Mid opponents, steal attack/move speed from an enemy lane creep to contest CS!
-        if J.GetMP(bot) > 0.34 and not bot:HasModifier('modifier_visage_grave_chill_buff') then
+        -- Versus long-range or high-damage lane opponents, steal attack/move speed from an enemy lane creep only with abundant mana!
+        if J.GetMP(bot) > 0.64 and not bOutnumbered and not bot:HasModifier('modifier_visage_grave_chill_buff') then
             local laneCreeps = bot:GetNearbyLaneCreeps(nCastRange, true) or {}
             local bestCreep, bestHp = nil, 0
             for _, c in pairs(laneCreeps) do

@@ -86,11 +86,9 @@ local function IsCampClaimedByOther(campName, pid, targetMin, now)
 	return true
 end
 
-local function ClaimCampForStack(campName, pid, targetMin, now)
-	SharedCampStackClaim[campName] = { pid = pid, targetMin = targetMin, ts = now }
-end
+local function ClaimCampForStack(campName, pid, targetMin, now) SharedCampStackClaim[campName] = { pid = pid, targetMin = targetMin, ts = now } end
 
-local function SyncNoFarmFlag(bot, bs) if bot ~= nil and not bot:IsNull() then bot.__luaStackPullNoFarm = (bs ~= nil and bs.task ~= nil and bs.phase ~= "pull_farm") and DotaTime() or nil end end
+local function SyncNoFarmFlag(bot, bs) if bot ~= nil and not bot:IsNull() then bot.__luaStackPullNoFarm = (bs ~= nil and bs.task ~= nil) and DotaTime() or nil end end
 
 local function ResetState(bs, bot)
 	ReleaseStackClaim(bs)
@@ -824,7 +822,7 @@ function SP.Think(bot)
 			end
 		end
 		local rawDmg, isLongRanged = math.max(35, bot:GetAttackDamage() or 50), (atkRangeT >= 480)
-		local lhMult, atkPtSec = isRanged and 1.32 or 1.52, (bot.GetAttackPoint and bot:GetAttackPoint() or 0.45) / math.max(0.5, bot.GetAttackSpeed and bot:GetAttackSpeed() or 1.0)
+		local lhMult, atkPtSec = isRanged and 1.20 or 1.22, (bot.GetAttackPoint and bot:GetAttackPoint() or 0.45) / math.max(0.5, bot.GetAttackSpeed and bot:GetAttackSpeed() or 1.0)
 		local killN, lowN, killD, lowD, takingAggro = nil, nil, nil, nil, bot:WasRecentlyDamagedByCreep(0.6)
 		for _, nc in ipairs(neuts) do
 			if nc:GetAttackTarget() == bot then takingAggro = true end
@@ -834,8 +832,9 @@ function SP.Think(bot)
 				if prj ~= nil and prj.is_attack and prj.caster ~= nil and not prj.caster:IsNull() then inFlN = inFlN + ((prj.caster:GetAttackDamage() or 20) * 0.85) end
 			end
 			local act = (nc.GetActualIncomingDamage and nc:GetActualIncomingDamage(rawDmg, DAMAGE_TYPE_PHYSICAL)) or (rawDmg * 0.85)
-			local swingSecN = math.max(0, GetUnitToUnitDistance(bot, nc) - atkRangeT) / msT + atkPtSec
-			if (hp - inFlN) <= act * lhMult + hitCnt * (swingSecN * 42) and (killN == nil or hp < (killN:GetHealth() or 9999)) then killN = nc end
+			local swingSecN = math.max(0, GetUnitToUnitDistance(bot, nc) - atkRangeT) / msT + atkPtSec + 0.14
+			local incN = inFlN + math.max(0, hitCnt - (inFlN > 0 and 1 or 0)) * (swingSecN * 28)
+			if (hp - incN) <= act * lhMult and (killN == nil or hp < (killN:GetHealth() or 9999)) then killN = nc end
 			if lowN == nil or hp < (lowN:GetHealth() or 9999) then lowN = nc end
 		end
 		for _, lc in ipairs(allyPull) do
@@ -846,7 +845,7 @@ function SP.Think(bot)
 				if lowD == nil or hp < (lowD:GetHealth() or 9999) then lowD = lc end
 			end
 		end
-		if killN ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(killN, true); return true end
+		if killN ~= nil and not bot:IsDisarmed() then if not (bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() == killN) then bot:Action_AttackUnit(killN, true) end; return true end
 		local lowNHp = lowN and (lowN:GetHealth() or 9999) or 9999
 		local nearKillN, imminentNeut = (lowN ~= nil and (lowNHp <= rawDmg * 2.8 + 60 or J.GetHP(lowN) <= 0.42)), (lowN ~= nil and lowNHp <= rawDmg * 2.3 + 45)
 		if #allyPull > 0 and takingAggro then
@@ -863,7 +862,7 @@ function SP.Think(bot)
 		local target = (finishBeforeRespawn and lowN or nil) or ((not imminentNeut) and killD or nil) or (whittleNeutrals and lowN or nil)
 			or ((#allyPull > 0 and lowD ~= nil and not nearKillN) and lowD or nil) or (canSoloFinish and lowN or nil)
 		if target ~= nil and not bot:IsDisarmed() then bot:Action_AttackUnit(target, true)
-		elseif #allyPull > 0 and not takingAggro and lowN ~= nil and J.GetHP(lowN) < 0.98 and (lowNHp <= rawDmg * 4.8 + 100 or J.GetHP(lowN) <= 0.72) then
+		elseif #allyPull > 0 and not takingAggro and lowN ~= nil and J.GetHP(lowN) < 0.98 and (lowNHp <= rawDmg * 5.2 + 110 or J.GetHP(lowN) <= 0.82) then
 			local pMax, pMin = (atkRangeT <= 200) and math.max(atkRangeT - 20, 115) or math.max(atkRangeT + 15, 165), (atkRangeT <= 200) and math.max(atkRangeT - 55, 85) or math.max(atkRangeT - 25, 125)
 			local prepPt = PickPassableRayPoint(lowN:GetLocation(), bs.pullDx, bs.pullDy, pMax, pMin)
 			if GetUnitToLocationDistance(bot, prepPt) > 45 then bot:Action_MoveToLocation(prepPt) else bot:Action_ClearActions(false) end

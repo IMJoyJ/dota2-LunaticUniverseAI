@@ -361,6 +361,8 @@ function M.GetDesire(bot, state, deps)
 						end
 					end
 					if botPos >= 4 and rune.distance > 2200 then
+						local bMod = DotaTime() % 240
+						local overdueOwnBounty = rules.IsOwnTeamJungleBounty(rune.location) and DotaTime() >= 310 and bMod >= 70 and bMod <= 210
 						for i = 1, 5 do
 							local al = GetTeamMember(i)
 							if al ~= nil and not al:IsNull() and al ~= bot and al:IsAlive() and not al:IsIllusion()
@@ -368,7 +370,9 @@ function M.GetDesire(bot, state, deps)
 							and GetUnitToUnitDistance(bot, al) <= 2800 then
 								local coreEn = #J.GetEnemiesNearLoc(al:GetLocation(), 1400)
 								local coreHp = J.GetHP(al)
-								if (coreEn >= 2 and coreHp < 0.62) or (coreEn >= 1 and coreHp < 0.48) then
+								local coreHit = al.WasRecentlyDamagedByAnyHero ~= nil and al:WasRecentlyDamagedByAnyHero(3.0)
+								local duoThreshold = (overdueOwnBounty and not coreHit) and 0.48 or 0.62
+								if (coreEn >= 2 and coreHp < duoThreshold) or (coreEn >= 1 and coreHp < 0.48) then
 									return ReturnLotusOrNone()
 								end
 							end
