@@ -667,11 +667,11 @@ function M.GetDesireHelper(bot, state, deps)
         elseif bot:DistanceFromFountain() <= 8500 and (rawBotHP <= 0.21 or (J.HasItem(bot, 'item_bottle') and not hasBottleCharges and rawBotHP <= 0.26 and state.botMP <= 0.40)) then
             state.bLaningFountainRefill = true
         end
-        if state.bLaningFountainRefill and not bTeamFight and bot:DistanceFromFountain() > 1400 then
+        if state.bLaningFountainRefill and not bTeamFight and not bot:HasModifier('modifier_fountain_aura_buff') then
             nDesire = math.max(nDesire, 0.88)
         end
         if botName ~= 'npc_dota_hero_huskar'
-            and bot:DistanceFromFountain() > 1400
+            and not bot:HasModifier('modifier_fountain_aura_buff')
             and (rawBotHP <= critHpCutoff or (rawBotHP <= 0.34 and not hasActiveOrReadyHeal and not safeTowerSoak))
         then
             -- Only override LANING(0.84) at 23%-34% HP when threatened by a close/Lv6 diving enemy or critically low (<=22%);

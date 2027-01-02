@@ -54,6 +54,7 @@ sRoleItemsBuyList['pos_1'] = {
     "item_faerie_fire",
 
     "item_magic_wand",
+    "item_bracer",
     "item_power_treads",
     "item_ancient_janggo",
     "item_vladmir",--
@@ -151,6 +152,9 @@ X['sSellList'] = {
 
 	"item_desolator",
 	"item_bottle",
+
+	"item_desolator",
+	"item_bracer",
 
 	"item_black_king_bar",
 	"item_bottle",

@@ -454,6 +454,8 @@ function M.Register( X, state )
 		local nMode = state.nMode
 
 		if bot:DistanceFromFountain() < 1800 or bot:HasModifier( "modifier_tango_heal" ) or (DotaTime() - (bot._lastTangoOrderTime or -100)) < 2.2 then return 0 end
+		-- Never walk away from a camp to eat a tree during the critical stack/pull aggro+sprint seconds (:51..:59.9)!
+		if bot.__luaStackPullNoFarm ~= nil and (DotaTime() - bot.__luaStackPullNoFarm) <= 1.2 and J.GetHP(bot) >= 0.25 and ((DotaTime() % 60) >= 51.0 or bot:WasRecentlyDamagedByCreep(1.5)) then return 0 end
 
 		local nCastRange = 300 + aetherRange
 		local sCastType = 'tree'

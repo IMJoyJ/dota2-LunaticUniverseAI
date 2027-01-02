@@ -605,8 +605,24 @@ function M.Register( X, state )
 			-- Never burn TP away from our High Ground to clear an outer T1/T2 lane while enemies are marching on HG or we are severely man-down!
 			local bBlockOuterDefForHG = ( defTier <= 2 ) and ( not hasBoTTp )
 				and ( bEnemyMarchingOnHG or bBaseUnderAttack or bSevereManDownTp or ( bEnemyHasAegis and bEnemyGroupedT2Plus ) )
+			-- During laning phase, Safelane Pos 5 MUST NOT burn TP across the map to defend an empty foreign T1
+			-- (leaves Pos 1 1v2 & forces an 80s walk back, ruining Safelane Small Camp cadence!) unless an alive ally
+			-- is actively being dove under that tower.
+			local bBlockLaningPos5CrossT1 = false
+			if J.IsInLaningPhase() and defTier == 1 and ( not hasBoTTp )
+			and J.GetPosition( bot ) == 5 and nDefendLane ~= bot:GetAssignedLane() and defAnchor ~= nil then
+				local allyBeingDoveAtT1 = false
+				if #J.GetLastSeenEnemiesNearLoc( defAnchor, 1050 ) >= 1 then
+					for _, alT1 in ipairs( J.GetAlliesNearLoc( defAnchor, 1100 ) or {} ) do
+						if alT1 ~= bot and J.IsValidHero( alT1 ) and not alT1:IsIllusion() and J.GetHP( alT1 ) < 0.78 then
+							allyBeingDoveAtT1 = true; break
+						end
+					end
+				end
+				bBlockLaningPos5CrossT1 = not allyBeingDoveAtT1
+			end
 
-			local safeToChannelDefTp = ( not bTooDepletedForOuterDef ) and ( not bBlockOuterDefForHG )
+			local safeToChannelDefTp = ( not bTooDepletedForOuterDef ) and ( not bBlockOuterDefForHG ) and ( not bBlockLaningPos5CrossT1 )
 				and ( ( nEnemyCount == 0 ) or ( defTier >= 3 and J.GetEnemyCount( bot, 950 ) == 0 ) )
 			if safeToChannelDefTp and defAnchor ~= nil then
 				local distToDef = GetUnitToLocationDistance( bot, defAnchor )

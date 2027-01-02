@@ -12,51 +12,26 @@ local UNKILLABLE_HARASS_MODIFIERS = {
 }
 local CREEP_SOAK_THRESHOLDS = { 250, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200 }
 local function SafeNumber(val, fallback) return (type(val) == 'number' and val == val) and val or fallback end
-
 function M.CreateState()
-	return {
-		assignedLane = nil, lastAssignedRole = nil,
-		tangoDesire = BOT_ACTION_DESIRE_NONE, tangoTarget = nil, tangoSlot = -1,
-		nextLaneMoveTime = -100, lastAnchorLoc = nil, lastHoldCreep = nil, lastThreat = nil,
-		attackRange = 150, baseDamage = 50, creepDamage = 50, isRanged = false,
-	}
+	return { assignedLane = nil, lastAssignedRole = nil, tangoDesire = BOT_ACTION_DESIRE_NONE, tangoTarget = nil, tangoSlot = -1, nextLaneMoveTime = -100, lastAnchorLoc = nil, lastHoldCreep = nil, lastThreat = nil, attackRange = 150, baseDamage = 50, creepDamage = 50, isRanged = false }
 end
-
 local function GetState(bot, state)
 	if state ~= nil then return state end
 	local pid = (bot ~= nil and not bot:IsNull() and bot.GetPlayerID) and bot:GetPlayerID() or -1
-	local s = STATE_BY_PID[pid]
-	if s == nil then s = M.CreateState(); STATE_BY_PID[pid] = s end
-	return s
+	local s = STATE_BY_PID[pid]; if s == nil then s = M.CreateState(); STATE_BY_PID[pid] = s end; return s
 end
-
--- Role, Lane & Unit Helpers
 function M.GetBotTargetLane(bot, state)
 	if bot == nil or bot:IsNull() then return LANE_MID end
-	local gm = GetGameMode()
-	if gm == GAMEMODE_1V1MID or gm == GAMEMODE_MO then return LANE_MID end
-
-	local s = GetState(bot, state)
-	local pid = bot.GetPlayerID and bot:GetPlayerID() or nil
-	if pid ~= nil and J.Role ~= nil and J.Role._laneOverrides ~= nil and J.Role._laneOverrides[pid] ~= nil then
-		s.assignedLane = J.Role._laneOverrides[pid]
-		return s.assignedLane
-	end
-
-	-- aba_global_overrides syncs bot:GetAssignedLane() directly with Role.RoleAssignment / !pos swaps.
+	local gm = GetGameMode(); if gm == GAMEMODE_1V1MID or gm == GAMEMODE_MO then return LANE_MID end
+	local s, pid = GetState(bot, state), bot.GetPlayerID and bot:GetPlayerID() or nil
+	if pid ~= nil and J.Role ~= nil and J.Role._laneOverrides ~= nil and J.Role._laneOverrides[pid] ~= nil then s.assignedLane = J.Role._laneOverrides[pid]; return s.assignedLane end
 	local engineLane = bot:GetAssignedLane()
-	if engineLane == LANE_TOP or engineLane == LANE_MID or engineLane == LANE_BOT then
-		s.assignedLane = engineLane
-		return engineLane
-	end
-
+	if engineLane == LANE_TOP or engineLane == LANE_MID or engineLane == LANE_BOT then s.assignedLane = engineLane; return engineLane end
 	local curPos = J.GetPosition(bot)
 	if s.assignedLane ~= nil and s.lastAssignedRole == curPos then return s.assignedLane end
 	s.lastAssignedRole = curPos
 	local isRad = (GetTeam() == TEAM_RADIANT)
-	s.assignedLane = (curPos == 2 and LANE_MID)
-		or ((curPos == 1 or curPos == 5) and (isRad and LANE_BOT or LANE_TOP))
-		or (isRad and LANE_TOP or LANE_BOT)
+	s.assignedLane = (curPos == 2 and LANE_MID) or ((curPos == 1 or curPos == 5) and (isRad and LANE_BOT or LANE_TOP)) or (isRad and LANE_TOP or LANE_BOT)
 	return s.assignedLane
 end
 
@@ -507,6 +482,7 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 
 	local ownTwLH, botHpLH = (nAllyTowers ~= nil) and nAllyTowers[1] or nil, J.GetHP(bot)
 	local bSupportSalvage = bSupport and not canLastHit and not IsHumanAllyWithin(bot, 1200)
+	local csDenyGuard = (not bSupport and canLastHit) and ((bot.GetSecondsPerAttack and SafeNumber(bot:GetSecondsPerAttack(), 1.1) or 1.1) + 0.15) or 0.42
 	local function CanCoreTakeCreep(creep, tDeath)
 		for j = 1, #(nAllyHeroes or {}) do
 			local a = nAllyHeroes[j]
@@ -573,6 +549,11 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 							end
 						end
 
+						if not handledInWindow and isEnemy and canLastHit and not bSupport
+						and tk ~= nil and (valveStrikeTime < timeToDeath + 0.08) and tk <= (trueStrikeTime + csDenyGuard)
+						and not IsCreepPositionUnsafe(bot, creep, false, s, nEnemyTowers, threat, nAllyTowers) then
+							best.holdE = PickBetter(best.holdE, { creep = creep, isEnemy = true, dist = dist, score = tk * 200.0 + cHp * 0.35 + dist * 0.12 - valBonus })
+						end
 						if not handledInWindow and isEnemy and canLastHit and not bSupport and underOwnTower and ownTwLH:GetAttackTarget() == creep and dist <= s.attackRange + 260 then
 							local twAct = SafeNumber(creep:GetActualIncomingDamage(SafeNumber(ownTwLH:GetAttackDamage(), 95), DAMAGE_TYPE_PHYSICAL), 90)
 							local allyHits = 0
@@ -605,11 +586,11 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 	elseif bSupportSalvage then EvaluateList(nEnemyCreeps, true, true) end
 	EvaluateList(nAllyCreeps, false, false)
 
-	-- Cores protect their next full attack cycle for enemy CS (never burn swing CD on a deny right before an enemy creep dies!)
-	local csDenyGuard = (not bSupport and canLastHit) and ((bot.GetSecondsPerAttack and SafeNumber(bot:GetSecondsPerAttack(), 1.1) or 1.1) + 0.15) or 0.42
+	-- Cores protect their next full attack cycle for upcoming enemy CS (never burn swing CD on deny/harass right before an enemy creep dies!)
 	local soonEImminent = best.soonE ~= nil and best.soonE.timeToKillable <= (best.soonE.trueStrikeTime + csDenyGuard)
+	local holdCS = (not bSupport and canLastHit) and (best.holdE ~= nil)
 	local chosen = (bSupport and not canLastHit) and (best.salvE or best.immD or best.soonD)
-		or (best.immE or (soonEImminent and best.soonE or nil) or best.immD or best.soonE or best.soonD)
+		or (best.immE or (soonEImminent and best.soonE or nil) or (not holdCS and best.immD or nil) or best.soonE or (not holdCS and best.soonD or nil))
 
 	if chosen ~= nil then
 		local creep, creepLoc = chosen.creep, chosen.creep:GetLocation()
@@ -638,6 +619,13 @@ local function TryLastHitOrDeny(bot, s, laneAnchor, frontAmt, nAllyCreeps, nEnem
 	end
 
 	if not bSupport and best.twPrep ~= nil then IssueAttackUnit(bot, best.twPrep.creep, true); return true end
+	if holdCS then
+		local hcLoc = best.holdE.creep:GetLocation()
+		if best.holdE.dist > prepStandDist + 40 then bot:Action_MoveToLocation(J.VectorTowards(hcLoc, J.GetTeamFountain(), prepStandDist))
+		elseif not bot:IsFacingLocation(hcLoc, 50) then bot:Action_MoveToLocation(J.VectorTowards(bot:GetLocation(), hcLoc, 28))
+		elseif bot:GetCurrentActionType() == BOT_ACTION_TYPE_ATTACK and bot:GetAttackTarget() ~= best.holdE.creep then bot:Action_ClearActions(false) end
+		s.lastHoldCreep = best.holdE.creep; return true
+	end
 	if best.prep ~= nil and (not best.prep.isEnemy or canLastHit) and best.prep.dist > prepStandDist + 40 then
 		bot:Action_MoveToLocation(J.VectorTowards(best.prep.creep:GetLocation(), J.GetTeamFountain(), prepStandDist))
 		return true
@@ -742,10 +730,10 @@ local function TrySafeLaneHarass(bot, s, laneAnchor, nEnemyHeroes, nEnemyCreeps,
 	end
 	local closeEnemyCreeps, rangedEnemies = 0, 0
 	for i = 1, #(nEnemyCreeps or {}) do
-		if J.IsValid(nEnemyCreeps[i]) and GetUnitToUnitDistance(bot, nEnemyCreeps[i]) < 400 then closeEnemyCreeps = closeEnemyCreeps + 1 end
+		if J.IsValid(nEnemyCreeps[i]) and GetUnitToUnitDistance(bot, nEnemyCreeps[i]) < 480 then closeEnemyCreeps = closeEnemyCreeps + 1 end
 	end
 	for i = 1, #nEnemyHeroes do if SafeNumber(nEnemyHeroes[i]:GetAttackRange(), 150) >= 520 then rangedEnemies = rangedEnemies + 1 end end
-	local creepLimit = s.isRanged and 4 or 2
+	local creepLimit = s.isRanged and (isZoningSupport and 4 or 3) or 2
 	local maxStepOut = isZoningSupport and 280.0 or (s.isRanged and 250.0 or 220.0)
 	local maxAnchorDist = isZoningSupport and 680.0 or 540.0
 	for i = 1, #nEnemyHeroes do
@@ -768,7 +756,7 @@ local function TrySafeLaneHarass(bot, s, laneAnchor, nEnemyHeroes, nEnemyCreeps,
 					drawHeroTowerAggro or (GetUnitToLocationDistance(tw1, atkSpot) < 820 and not Strategy.HasSafeTowerCreepCushion(bot, tw1))
 				)
 				local creepSafe = s.isRanged
-					and ((dBot > 450) or (closeEnemyCreeps < creepLimit) or (eHp < 0.35))
+					and (((isZoningSupport and dBot > 450) or (closeEnemyCreeps < creepLimit)) or (eHp < 0.35))
 					or ((closeEnemyCreeps < creepLimit) or (isZoningSupport and closeEnemyCreeps <= 2) or (eHp < 0.30))
 				if not badEarlyOutrange and not underTower and creepSafe and eHp < bestHp then bestHp, bestTarget = eHp, e end
 			end

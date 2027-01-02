@@ -68,13 +68,16 @@ function M.GetWisdomAlly(vLocation)
 		if J.IsValidHero(member) and not J.IsDoingTormentor(member)
 		and not (okS and Strat ~= nil and Strat.ShouldJoinPushCampaign ~= nil and Strat.ShouldJoinPushCampaign(member)) then
 			local pos = J.GetPosition(member)
-			-- Prioritize Pos 4/5 supports; during 7:00 laning Wisdom Shrine (sits next to our Offlane!),
-			-- strongly prefer Pos 4 over Safelane Pos 5 so Pos 5 NEVER hikes across the map abandoning Pos 1 & pulls!
-			local posPenalty = (pos <= 2 and 3800) or (pos == 3 and 1600) or ((isEarlyWisdom and pos == 5) and 4500 or 0)
-			local memberScore = GetUnitToLocationDistance(member, vLocation) + posPenalty
-			if memberScore < targetScore then
-				target = member
-				targetScore = memberScore
+			local dShrine = GetUnitToLocationDistance(member, vLocation)
+			-- During 7:00 laning Wisdom Shrine (sits next to our Offlane!), NEVER pull Safelane Pos 5
+			-- across the entire map (>3500u) abandoning Pos 1, pulls, and Safelane T1!
+			if not (isEarlyWisdom and pos == 5 and dShrine > 3500) then
+				local posPenalty = (pos <= 2 and 3800) or (pos == 3 and 1600) or ((isEarlyWisdom and pos == 5) and 4500 or 0)
+				local memberScore = dShrine + posPenalty
+				if memberScore < targetScore then
+					target = member
+					targetScore = memberScore
+				end
 			end
 		end
 	end
@@ -113,6 +116,11 @@ function M.GetWisdomDesire(bot, state, vLocation, rules)
 	end
 	-- Pos 1/2 cores never hike across the map for Wisdom Shrine (only grab if already nearby <= 2000u)
 	if botPos <= 2 and distance > 2000 then
+		return 0
+	end
+	-- During 7:00 laning phase, Safelane Pos 5 NEVER hikes cross-map (>3500u) for corner Wisdom Shrine
+	local isEarlyWisdom = DotaTime() < (J.IsModeTurbo() and (6.5 * 60) or (10.5 * 60))
+	if isEarlyWisdom and botPos == 5 and distance > 3500 then
 		return 0
 	end
 

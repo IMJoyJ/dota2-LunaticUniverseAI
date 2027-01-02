@@ -10,6 +10,8 @@ if bot == nil or not bot:IsHero() or not string.find(botName, 'hero') or bot:IsI
 	return
 end
 
+local J = require(GetScriptDirectory() .. '/FunLib/jmz_func')
+local StackPull = require(GetScriptDirectory() .. '/FunLib/aba_stack_pull')
 local NativeAttack = require(GetScriptDirectory() .. '/FunLib/attack/native_attack')
 
 local state = NativeAttack.CreateState()
@@ -23,7 +25,29 @@ function GetDesire()
 	if botName == 'npc_dota_hero_juggernaut' and bot:HasModifier('modifier_juggernaut_blade_fury') then
 		return BOT_MODE_DESIRE_NONE
 	end
-	return NativeAttack.GetDesire(bot, state)
+	local des = NativeAttack.GetDesire(bot, state)
+	-- During laning phase, healthy Safelane Pos 5 yields casual lane-poke ATTACK to our :36..:58
+	-- Small Camp double-stack & stacked-camp pull cadence (never yield when an enemy is killable <38% HP
+	-- or an allied lane core is critically endangered <40% HP!).
+	if des > 0.65 and J.IsInLaningPhase() and J.GetPosition(bot) >= 4
+	and StackPull.ShouldYieldToStackPull ~= nil and StackPull.ShouldYieldToStackPull(bot) then
+		local urgentFight = false
+		for _, e in pairs(J.GetEnemiesNearLoc(bot:GetLocation(), 1050) or {}) do
+			if J.IsValidHero(e) and J.GetHP(e) < 0.38 then urgentFight = true; break end
+		end
+		if not urgentFight then
+			for _, a in pairs(J.GetAlliesNearLoc(bot:GetLocation(), 950) or {}) do
+				if a ~= bot and J.IsValidHero(a) and not a:IsIllusion() and J.GetPosition(a) <= 3
+				and J.GetHP(a) < 0.40 and #J.GetEnemiesNearLoc(a:GetLocation(), 650) >= 1 then
+					urgentFight = true; break
+				end
+			end
+		end
+		if not urgentFight then
+			return math.min(des, 0.65)
+		end
+	end
+	return des
 end
 
 function OnStart()
