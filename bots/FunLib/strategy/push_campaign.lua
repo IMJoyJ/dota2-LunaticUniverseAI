@@ -79,12 +79,12 @@ function M.Init(S, State, common)
 		end
 
 		local onRallyCooldown = (now < (State.hgRallyCooldownUntil or -100)) and not wipeWindow
-		-- Invariant I-16: Destroy at least 2 enemy T2s before normal HG siege (unless >=2 enemies dead & squad already on-site!).
+		-- Invariant I-16: Destroy at least 2 enemy T2s before normal HG siege (unless >=2 enemies dead, >=+2 man advantage & on-site!).
 		local aliveEnemyT2 = CountAliveEnemyT2()
 		local blockedByT2Rule = false
 		if aliveEnemyT2 >= 2 and not wipeWindow then
 			local onSiteAtHG = false
-			if (5 - aliveEnemies) >= 2 then
+			if (5 - aliveEnemies) >= 2 and aliveAllies >= aliveEnemies + 2 then
 				for _, bLoc in ipairs(hgLanes) do
 					local nearCnt = 0
 					for _, ally in pairs(State.allies) do
@@ -653,8 +653,8 @@ function M.Init(S, State, common)
 			end
 		end
 
-		-- Clear stale push cooldown early ONLY on a decisive >=2-enemy pickoff with >=4 alive allies!
-		if camp == nil and (5 - hgEval.aliveEnemies) >= 2 and hgEval.aliveAllies >= 4 and hgEval.aliveAllies > hgEval.aliveEnemies then
+		-- Clear stale push cooldown early ONLY on a decisive >=2-enemy pickoff with >=+2 man advantage!
+		if camp == nil and (5 - hgEval.aliveEnemies) >= 2 and hgEval.aliveAllies >= 4 and hgEval.aliveAllies >= hgEval.aliveEnemies + 2 then
 			State.pushCooldownUntil = math.min(State.pushCooldownUntil or -100, now)
 		end
 

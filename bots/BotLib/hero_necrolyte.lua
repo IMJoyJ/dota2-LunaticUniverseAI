@@ -276,6 +276,36 @@ function X.ConsiderW()
 	end
 
 	local nRadius = abilityW:GetSpecialValueInt( "slow_aoe" )
+	local nCheckRad = math.max( nRadius or 750, 700 )
+	local tableNearbyEnemyHeroes = J.GetNearbyHeroes( bot, nCheckRad, true, BOT_MODE_NONE )
+	local bInCombat = J.IsInTeamFight( bot, 1200 ) or J.IsGoingOnSomeone( bot )
+
+	-- Signature BKB + Ghost Shroud invincibility combo: debuff immunity removes magic-amp downside while granting
+	-- 100% physical immunity, +85% heal amp, and AoE slow against right-click carries!
+	if bot:IsMagicImmune() and #tableNearbyEnemyHeroes >= 1
+		and ( bInCombat or bot:WasRecentlyDamagedByAnyHero( 2.0 ) )
+	then
+		return BOT_ACTION_DESIRE_HIGH
+	end
+
+	-- Active teamfight physical peel & heal amp: Necrophos deals spell/aura DPS (not right-clicks), so Ghost Shroud
+	-- nullifies physical carries while amplifying Death Pulse / Heartstopper / Consecrated Wraps healing.
+	if bInCombat and #tableNearbyEnemyHeroes >= 1
+		and bot:WasRecentlyDamagedByAnyHero( 1.5 )
+		and J.GetHP( bot ) < 0.72
+	then
+		local nClosePhysThreat = 0
+		for _, enemyHero in pairs( tableNearbyEnemyHeroes ) do
+			if J.IsValidHero( enemyHero ) and not J.IsSuspiciousIllusion( enemyHero )
+				and ( enemyHero:GetAttackTarget() == bot or J.IsInRange( bot, enemyHero, 550 ) )
+			then
+				nClosePhysThreat = nClosePhysThreat + 1
+			end
+		end
+		if nClosePhysThreat >= 1 and ( J.GetHP( bot ) < 0.56 or bot:WasRecentlyDamagedByAnyHero( 0.8 ) ) then
+			return BOT_ACTION_DESIRE_HIGH
+		end
+	end
 
 	local SadStack = 0
 	local npcModifier = bot:NumModifiers()
